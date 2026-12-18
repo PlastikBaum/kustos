@@ -66,14 +66,17 @@ release; these additions are under `[Unreleased]`):
 - Minimal plan framework: immutable plan builder, canonical plan hash,
   in-memory plan store, challenge/confirm with single-use expiring tokens bound
   to the plan hash, and Wails/bridge methods for plan building and confirmation.
+- Plan preconditions: selected-path overlap rejection, hard-link identity
+  checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
+  and required/running application warnings.
 - Application/domain/version packages and tests.
 
 Not implemented yet:
 
 - Scan-session persistence, streaming candidate output and UI scan wiring.
   In-memory paged sessions and Wails scan bindings now exist.
-- Plan preconditions (file identity/size/time/process state), selection overlap
-  and hard-link handling.
+- Execution-time precondition revalidation (file identity/size/time/process
+  state) and hard-link behavior for tree contents.
 - Plan persistence and the authorization state-machine integration with an
   executor.
 - Trash/quarantine/recycle-bin execution, journals and undo.

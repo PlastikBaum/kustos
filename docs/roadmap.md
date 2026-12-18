@@ -107,10 +107,11 @@ is wired yet.
       candidate ordering, protected-candidate rejection, highest-risk/root
       computation and canonical plan hash.
 - [x] Freeze scan ID, preset IDs and policy versions in the plan.
-- [ ] Add parent/child selection overlap, hard-link handling and stronger
-      protected-path revalidation at plan time.
-- [ ] Record full preconditions (file ID, size, modification time, process
-      state, elevation need) and warnings in the plan.
+- [x] Reject parent/child selection overlap and duplicate hard-link file
+      identities at plan time; warn about hard-linked files and unvalidated
+      hard links inside tree candidates; re-check the hard protection policy.
+- [x] Record preconditions in the plan: file ID, size, modification time, hard
+      link count, elevation need, required/running apps and warnings.
 - [x] Add plan hashing and an immutable in-memory PlanStore; a new selection
       creates a new plan.
 - [ ] Persist plans across process lifetime and invalidate them on policy or
@@ -121,7 +122,10 @@ is wired yet.
       plans at execution time (requires the executor).
 - [x] Add tests for tampered plans, protected targets, token reuse and token
       expiry.
-- [ ] Add stale-plan tests (file identity / size / time / process-state changes).
+- [x] Add stale-plan tests for size/time changes and missing files, plus
+      overlap, hard-link, process-state and protected-path precondition tests.
+      Process-state changes are recorded as running-app preconditions/warnings;
+      execution-time revalidation is still pending with the executor.
 - [ ] Add plan-review UI: risk, evidence, dry-run report and explicit
       confirmation challenges.
 

@@ -76,6 +76,17 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Plan preconditions and overlap checks
+
+- Added file identity, hard-link counts and required/running application
+  preconditions to plans.
+- Plan building now rejects parent/child selection overlap, duplicate file
+  identities, changed files, missing files, type changes, reparse points and
+  hard-protected paths.
+- Added warnings for hard-linked files and tree candidates whose inner hard
+  links are not fully validated.
+- Included preconditions and warnings in the canonical plan hash.
+
 ### Plan and authorization framework (minimal Stage B)
 
 - Added immutable plan building from completed scan selections with canonical

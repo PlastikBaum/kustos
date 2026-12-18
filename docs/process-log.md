@@ -469,11 +469,57 @@ execution or file-mutation capability.
 
 ### Remaining before execution
 
-- Full preconditions: file identity, size, mtime, process state, warnings.
-- Parent/child overlap and hard-link handling.
+- Execution-time precondition revalidation and hard-link behavior for tree
+  contents.
 - Persistent plan storage and invalidation when policy/rules change.
 - Executor integration must consume the token and re-verify the plan hash.
 - Challenge phrases are currently deterministic for a plan (containing ID/hash);
   a future UI can add typed risk-specific challenges, but the token remains the
   authorization artifact.
 - Plan review UI and the full authorization state machine.
+
+## 2026-12-19 — Plan preconditions, overlap and hard links
+
+### Implemented
+
+- `FileSystem.Stat`/`Walk` entries now optionally carry Windows file identity
+  (volume serial + file index) and hard-link count.
+- Added Windows process enumeration via Toolhelp32 (`local.Process`); non-Windows
+  has a documented no-op fallback.
+- Plan build now:
+  - re-checks the hard protection policy;
+  - rejects parent/child overlap between a tree and another selected candidate;
+  - rejects two file candidates that resolve to the same file identity;
+  - rejects a selected file whose size or modification time changed since scan;
+  - rejects missing files, type changes and reparse points;
+  - records per-candidate preconditions: file ID, size, mtime, link count,
+    elevation, required apps, running apps and warnings;
+  - adds hard-link and tree-content warnings;
+  - includes preconditions and warnings in the canonical plan hash.
+- Wails models will expose the new plan precondition data after regeneration.
+
+### Pitfalls found and fixes
+
+1. **Tree candidates are not single files** — their `Size` is an aggregate, so
+   plan preconditions compare a tree's mtime/type but not its aggregate size
+   against a directory `Stat`.
+2. **Hard links are identity, not path** — two paths can point at the same file.
+   The planner now rejects duplicate file identities in one plan and warns when
+   a selected file has multiple links.
+3. **Tree roots hide inner hard links** — the planner can validate the tree root
+   identity but not every descendant without a fresh full scan; it emits a
+   warning rather than pretending the tree is link-safe.
+4. **Process state is a precondition, not a failure by itself** — running
+   required apps are recorded on the plan and surfaced as warnings; the future
+   executor must re-check them.
+5. **Tests needed real environment adapters** — plan tests now use a fake
+   filesystem/process/protection environment, and the fake scan candidates have
+   matching file metadata; otherwise precondition checks correctly rejected
+   them.
+
+### Remaining
+
+- Plan persistence/invalidation.
+- Executor-time revalidation and token consumption.
+- Tree-internal hard-link awareness, if the execution model needs it.
+- Plan review UI.
