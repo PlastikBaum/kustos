@@ -2,11 +2,20 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"kustos/internal/app"
+	"kustos/internal/domain"
+	"kustos/internal/engine"
+	"kustos/internal/engine/protect"
+	"kustos/internal/engine/scan"
+	"kustos/internal/platform/local"
 	"kustos/presets"
 )
 
@@ -34,10 +43,13 @@ func run(args []string) error {
 		fmt.Printf("Description: %s\n", info.Description)
 		fmt.Printf("Rule system: %s\n", info.RuleSystem)
 		fmt.Printf("Platform: %s/%s (%s)\n", info.OS, info.Arch, info.GoVersion)
+		fmt.Printf("Build: %s (%s)\n", info.Commit, info.BuildDate)
 		fmt.Printf("Presets: %d, rules: %d\n", info.PresetCount, info.RuleCount)
 		return nil
 	case "presets":
 		return runPresets(args[1:])
+	case "scan":
+		return runScan(args[1:])
 	default:
 		printUsage()
 		return fmt.Errorf("unknown command %q", args[0])
@@ -88,13 +100,117 @@ func runPresets(args []string) error {
 	}
 }
 
+type stringList []string
+
+func (s *stringList) String() string {
+	return strings.Join(*s, ",")
+}
+
+func (s *stringList) Set(value string) error {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return fmt.Errorf("preset id must not be empty")
+	}
+	*s = append(*s, value)
+	return nil
+}
+
+type scanOutput struct {
+	Summary    engine.ScanSummary `json:"summary"`
+	Candidates []domain.Candidate `json:"candidates"`
+}
+
+func runScan(args []string) error {
+	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	var presetIDs stringList
+	var asJSON bool
+	var limit int
+	flags.Var(&presetIDs, "preset", "preset id to scan; repeat for multiple packs")
+	flags.BoolVar(&asJSON, "json", false, "write the result as JSON to stdout")
+	flags.IntVar(&limit, "limit", 0, "maximum number of candidates to output; 0 means all")
+	flags.Usage = func() {
+		fmt.Fprintln(flags.Output(), "Usage: dmctl scan [--preset ID ...] [--json] [--limit N]")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+
+	loaded, err := presets.LoadBuiltin()
+	if err != nil {
+		return err
+	}
+	scanner := scan.New(local.FileSystem{}, local.SystemClock{}, loaded, protect.Default())
+
+	// Human-readable output gets a small progress line on stderr; JSON output
+	// keeps stdout clean for piping.
+	var progress func(engine.ScanProgress)
+	if !asJSON {
+		progress = func(update engine.ScanProgress) {
+			fmt.Fprintf(os.Stderr, "\rscan: %d files, %d dirs, %d bytes", update.Files, update.Dirs, update.Bytes)
+		}
+	}
+
+	candidates := make([]domain.Candidate, 0)
+	summary, err := scanner.Scan(context.Background(), engine.ScanRequest{
+		PresetIDs: presetIDs,
+		Progress:  progress,
+	}, func(candidate domain.Candidate) error {
+		candidates = append(candidates, candidate)
+		return nil
+	})
+	if !asJSON && progress != nil {
+		fmt.Fprintln(os.Stderr)
+	}
+	if err != nil {
+		return err
+	}
+
+	total := len(candidates)
+	if limit > 0 && len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+
+	if asJSON {
+		output := scanOutput{Summary: summary, Candidates: candidates}
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetEscapeHTML(false)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(output)
+	}
+
+	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
+	fmt.Fprintln(writer, "RISK\tSCOPE\tSIZE\tFILES\tPATH\tRULES")
+	for _, candidate := range candidates {
+		fmt.Fprintf(writer, "%s\t%s\t%d\t%d\t%s\t%s\n",
+			candidate.Risk, candidate.Scope, candidate.Size, candidate.Files, candidate.Path, strings.Join(candidate.RuleIDs, ","))
+	}
+	if err := writer.Flush(); err != nil {
+		return err
+	}
+	fmt.Printf("\n%d candidates", total)
+	if total != len(candidates) {
+		fmt.Printf(" (%d shown)", len(candidates))
+	}
+	fmt.Println()
+	if len(summary.Warnings) > 0 {
+		fmt.Printf("%d warnings:\n", len(summary.Warnings))
+		for _, warning := range summary.Warnings {
+			fmt.Println("  -", warning)
+		}
+	}
+	return nil
+}
+
 func printUsage() {
 	fmt.Println("Kustos command line")
 	fmt.Println()
 	fmt.Println("Usage:")
-	fmt.Println("  dmctl version                 Show build and Regelwerk summary")
-	fmt.Println("  dmctl presets list            List installed presets")
-	fmt.Println("  dmctl presets validate [path] Validate built-in or external presets")
+	fmt.Println("  dmctl version                         Show build and Regelwerk summary")
+	fmt.Println("  dmctl presets list                    List installed presets")
+	fmt.Println("  dmctl presets validate [path]         Validate built-in or external presets")
+	fmt.Println("  dmctl scan [--preset ID ...]          Read-only scan (flags: --json, --limit N)")
 	fmt.Println()
-	fmt.Println("Destructive operations are not implemented in this foundation build.")
+	fmt.Println("Scanning is read-only in this build; destructive operations are not implemented.")
 }
