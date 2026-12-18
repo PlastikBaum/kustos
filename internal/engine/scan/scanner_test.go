@@ -188,6 +188,99 @@ func TestScanRejectsUnknownPreset(t *testing.T) {
 	}
 }
 
+func TestScanSkipsDisabledRulesAndTreeExcludes(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	root := "cache"
+	fs := &fake.FileSystem{Entries: []domain.FileEntry{
+		entry(root, true, 0, now),
+		entry(filepath.Join(root, "file.bin"), false, 10, now),
+	}}
+	preset := domain.Preset{
+		ID: "test.skip",
+		Rules: []domain.Rule{
+			{ID: "test.disabled", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskSafe, EnabledByDefault: false},
+			{ID: "test.excluded-tree", Scope: domain.ScopeTree, Paths: []string{root}, Exclude: []string{"*.bin"}, Risk: domain.RiskSafe, EnabledByDefault: true},
+		},
+	}
+	scanner := New(fs, fake.Clock{NowTime: now}, []domain.Preset{preset}, protect.New(nil, nil, nil))
+	var got []domain.Candidate
+	summary, err := scanner.Scan(context.Background(), engine.ScanRequest{}, func(candidate domain.Candidate) error {
+		got = append(got, candidate)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("unexpected candidates: %+v", got)
+	}
+	if len(summary.Warnings) == 0 {
+		t.Fatal("expected a warning for the tree rule with excludes")
+	}
+}
+
+func TestScanAppliesFileExcludesAndReportsMissingPaths(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	root := "temp"
+	fs := &fake.FileSystem{Entries: []domain.FileEntry{
+		entry(root, true, 0, now),
+		entry(filepath.Join(root, "old.log"), false, 10, now.Add(-48*time.Hour)),
+		entry(filepath.Join(root, "old.lock"), false, 10, now.Add(-48*time.Hour)),
+	}}
+	preset := domain.Preset{
+		ID: "test.file",
+		Rules: []domain.Rule{
+			{ID: "test.file-rule", Scope: domain.ScopeFile, Paths: []string{root}, Exclude: []string{"*.lock"}, Conditions: domain.Conditions{MinAge: "24h"}, Risk: domain.RiskSafe, EnabledByDefault: true},
+			{ID: "test.missing", Scope: domain.ScopeFile, Paths: []string{"missing-root"}, Risk: domain.RiskSafe, EnabledByDefault: true},
+		},
+	}
+	scanner := New(fs, fake.Clock{NowTime: now}, []domain.Preset{preset}, protect.New(nil, nil, nil))
+	var got []domain.Candidate
+	summary, err := scanner.Scan(context.Background(), engine.ScanRequest{}, func(candidate domain.Candidate) error {
+		got = append(got, candidate)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if len(got) != 1 || filepath.Base(got[0].Path) != "old.log" {
+		t.Fatalf("candidates = %+v", got)
+	}
+	if len(summary.Warnings) == 0 {
+		t.Fatal("expected a missing-path warning")
+	}
+}
+
+func TestScanSkipsTreeContainingProtectedFile(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	root := "cache"
+	fs := &fake.FileSystem{Entries: []domain.FileEntry{
+		entry(root, true, 0, now),
+		entry(filepath.Join(root, "pagefile.sys"), false, 10, now),
+	}}
+	preset := domain.Preset{
+		ID: "test.protected-child",
+		Rules: []domain.Rule{
+			{ID: "test.protected-child-rule", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskSafe, EnabledByDefault: true},
+		},
+	}
+	scanner := New(fs, fake.Clock{NowTime: now}, []domain.Preset{preset}, protect.Default())
+	var got []domain.Candidate
+	summary, err := scanner.Scan(context.Background(), engine.ScanRequest{}, func(candidate domain.Candidate) error {
+		got = append(got, candidate)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("tree with protected child emitted a candidate: %+v", got)
+	}
+	if len(summary.Warnings) == 0 {
+		t.Fatal("expected a protected-child warning")
+	}
+}
+
 func TestScanHonoursCancellation(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -15,3 +15,10 @@ func TestVersionFileMatchesPackageVersion(t *testing.T) {
 		t.Fatalf("VERSION file = %q, package Version = %q", got, Version)
 	}
 }
+
+func TestStringIncludesMetadata(t *testing.T) {
+	got := String()
+	if !strings.Contains(got, Version) || !strings.Contains(got, Commit) || !strings.Contains(got, BuildDate) {
+		t.Fatalf("String() = %q, want version, commit and build date", got)
+	}
+}

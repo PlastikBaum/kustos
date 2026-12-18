@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"kustos/internal/domain"
 )
@@ -40,6 +41,35 @@ func TestWalkReadsRegularTree(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("Walk() did not visit %q", file)
+	}
+}
+
+func TestStatAndSystemClock(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "cache.bin")
+	if err := os.WriteFile(file, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := (FileSystem{}).Stat(context.Background(), file)
+	if err != nil {
+		t.Fatalf("Stat() error = %v", err)
+	}
+	if entry.IsDir || entry.Size != 5 || entry.IsReparse {
+		t.Fatalf("Stat() = %+v", entry)
+	}
+	if time.Since((SystemClock{}).Now()) >= time.Minute {
+		t.Fatal("SystemClock.Now() is not near the current time")
+	}
+}
+
+func TestStatMissingAndCancelledWalk(t *testing.T) {
+	if _, err := (FileSystem{}).Stat(context.Background(), filepath.Join(t.TempDir(), "missing")); err == nil {
+		t.Fatal("Stat() succeeded for a missing path")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := (FileSystem{}).Walk(ctx, t.TempDir(), func(domain.FileEntry) error { return nil }); err == nil {
+		t.Fatal("Walk() ignored a cancelled context")
 	}
 }
 
