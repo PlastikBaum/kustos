@@ -33,6 +33,8 @@ All notable changes to Kustos are documented here. The format follows
   `docs/frontend-plan.md`.
 - Documented the page-level user flow, navigation map, control rules and
   confirmation matrix in `docs/ux-plan.md`.
+- Added the visual direction, dashboard/chart rules, local wallpaper support
+  constraints and focus-versus-selection interaction model to the UX plan.
 
 ### Known limitations
 

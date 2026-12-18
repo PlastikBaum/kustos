@@ -218,3 +218,24 @@ be a complete operator flow, not just a library list. Decisions recorded there:
 
 This is a design document only; no UI code or backend session API was implemented
 in this step.
+
+## 2026-12-19 — Visual direction and list-selection refinement
+
+- Reviewed mature desktop patterns: VS Code (activity/sidebar separation,
+  command registry), Obsidian (local themes, CSS snippets, workspace),
+  Linear (restrained dense UI), Raycast (command-first), Notion/SillyTavern
+  (cover images/theme personalization).
+- Decided Overview is the only dashboard; six stable sidebar entries remain.
+  Advanced features go through the command palette and contextual actions.
+- Dashboard charts must show numbers and labels, have explicit empty/loading
+  error states, and avoid decorative chartjunk. Risk colours are semantic and
+  fixed across themes.
+- Wallpapers are local-only and user-controlled (blur/dim/reset), limited to
+  Overview/ambient shell areas; tables, review/execution and confirmation
+  dialogs remain opaque and high contrast.
+- Refined the two-click selection idea: row click sets focus/open details;
+  checkbox click selects. Direct checkbox click remains one click. This matches
+  the user's "first inspect, then select" intent without making selection
+  undiscoverable or requiring two clicks on the same target. Selection is still
+  never authorization.
+- No UI code was changed; frontend F1/F2 implementation still follows the plan.
