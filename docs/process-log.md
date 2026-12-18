@@ -582,3 +582,69 @@ execution or file-mutation capability.
 - History/Settings pages are still informational placeholders.
 - Execution, verification, undo and execution UI (Stage C).
 - Persistent scan sessions and plan storage.
+
+## 2026-12-19 — UI feedback pass: density, summary, overview and chrome
+
+The user's main UI criticisms were: a promotional Overview, overly loose
+result rows, too many rows per page, hidden right-hand columns, no aggregate
+scan summary, missing page count and the default native window chrome. Also
+asked where the visual inspiration came from.
+
+### Design inspiration (explicit)
+
+- Shell/sidebar and command-first structure: VS Code, Obsidian and Linear.
+- The dark slate + muted warm gold + serif display treatment is closest to
+  Obsidian's local workspace aesthetic; that is the source of the "seen it
+  before" feeling.
+- Dense table patterns: VS Code/Linear/desktop data tools; the first table
+  implementation was too loose for this density.
+- Community preset management model: SillyTavern (preset/asset import,
+  versioning, community packs), with Kustos' explicit preview/enable safety gate.
+- Landing-page-style hero copy and decorative K mark did not come from desktop
+  tools; that is exactly why it felt promotional and was removed.
+
+The next direction is a desktop **workbench**, not a landing page: progress and
+status, evidence-bearing tables, restrained serif only for section titles.
+
+### Changes
+
+- Overview replaced by a workspace dashboard: build summary cards, pipeline
+  availability, installed presets table and direct actions. Removed the hero
+  marketing block and tagline headline.
+- Scan page:
+  - 20 rows per page instead of 50;
+  - compact row padding;
+  - fixed table layout and explicit column widths so all columns fit the target
+    window width without horizontal scrolling;
+  - Rule column shows the first rule plus a count, with the full list in the
+    detail drawer/tooltip;
+  - explicit `Page X of Y` plus visible item range;
+  - whole-scan candidate summary (candidate count, sum of candidate sizes,
+    file/tree roots, scanned files/dirs/bytes and risk distribution).
+- Added `app.CandidateSummary`, computed by the session across all settled
+  candidates, not just the currently loaded page.
+- Added dark native Windows title-bar colors, title text and border; added
+  minimum window dimensions. This keeps native resize/snap/accessibility
+  behavior while removing the mismatched light chrome.
+
+### Pitfalls found and fixes
+
+1. **Per-page summary would lie** — risk/size totals computed only from the
+   loaded page are misleading. Candidate aggregates now come from the whole
+   session DTO.
+2. **Fixed table layout must be paired with column widths** — without colgroup
+   widths and ellipsis rules, fixed layout can crush or overflow columns. The
+   scan table now has explicit select/risk/size/files/rules widths.
+3. **Fewer rows per page does not help if row height is large** — both page size
+   and vertical padding were reduced.
+4. **Native chrome vs custom chrome** — full frameless title bars need custom
+   drag regions, min/max/close, double-click maximize, edge resizing, Windows
+   10/11 and high-DPI testing. This pass only re-themed the native title bar;
+   frameless remains a separate decision.
+
+### Remaining UI work
+
+- Decide whether to adopt a full frameless custom title bar.
+- Providers, hash routing, command palette and owned sidebar nav.
+- Full plan evidence/dry-run view and execution UI.
+- History and settings are intentionally still minimal.

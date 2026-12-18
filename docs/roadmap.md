@@ -61,6 +61,13 @@ authorization, journal and verification layers exist and are tested.
       unavailable by design.
 - [x] Reserve a local-only Community window as a navigation entry with no
       network, import or download capability.
+- [x] Replace the marketing-style Overview with a workspace/dashboard view:
+      build summary, pipeline status and installed presets table.
+- [x] Compact the scan result table (fixed columns, no horizontal scroll on the
+      target layout, 20 rows per page), add whole-scan candidate/risk summary
+      and explicit `Page X of Y` pagination.
+- [x] Apply a dark native Windows title-bar theme; a full frameless custom title
+      bar remains an open design decision.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.

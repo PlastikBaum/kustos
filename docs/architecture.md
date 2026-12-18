@@ -72,6 +72,8 @@ release; these additions are under `[Unreleased]`):
 - First runnable UI: overview navigation, read-only scan with paging and plan
   building, minimal plan review/challenge/confirm, a reserved local-only
   Community window and a Wails smoke-tested desktop build.
+- Whole-scan candidate/risk summary and compact fixed-column result tables;
+  dark native Windows title-bar theming.
 - Application/domain/version packages and tests.
 
 Not implemented yet:

@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### UI density and overview pass
+
+- Replaced the promotional Overview with a workspace dashboard (summary,
+  pipeline status and installed presets table).
+- Reduced scan table row density and page size to 20; added fixed column widths,
+  rule summaries and explicit `Page X of Y`.
+- Added whole-scan candidate/risk summary aggregated by the session.
+- Themed the native Windows title bar dark with matching text/border colors.
+
 ### First runnable UI pages
 
 - Wired Scan page to StartScan/GetScanPage/CancelScan/BuildPlan with preset
