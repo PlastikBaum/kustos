@@ -20,9 +20,9 @@ func colorRef(r, g, b uint32) *uint32 {
 }
 
 func main() {
-	service, err := appcore.New()
+	service, err := appcore.NewLocal()
 	if err != nil {
-		log.Fatalf("load Regelwerk presets: %v", err)
+		log.Fatalf("load Kustos and local settings: %v", err)
 	}
 
 	windowsOptions := application.WindowsOptions{}

@@ -146,12 +146,31 @@ func (m *ScanManager) SetPolicyVersions(versions []domain.PresetVersion) {
 	m.policyVersions = append([]domain.PresetVersion(nil), versions...)
 }
 
+// SetScanner replaces the scanner used by future sessions. Existing sessions
+// keep the scanner they started with.
+func (m *ScanManager) SetScanner(scanner engine.Scanner) {
+	if scanner == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.scanner = scanner
+}
+
+// SetScannerAndPolicy replaces the scanner and policy identity together so a
+// new session cannot observe a mixed old/new policy.
+func (m *ScanManager) SetScannerAndPolicy(scanner engine.Scanner, versions []domain.PresetVersion) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if scanner != nil {
+		m.scanner = scanner
+	}
+	m.policyVersions = append([]domain.PresetVersion(nil), versions...)
+}
+
 // Start creates a session and runs the scanner asynchronously. The caller must
 // poll GetPage or use Wait; no execution permission is created here.
 func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
-	if m.scanner == nil {
-		return ScanStartResult{}, errors.New("scan manager has no scanner")
-	}
 	id, err := m.idGenerator()
 	if err != nil {
 		return ScanStartResult{}, err
@@ -159,6 +178,12 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	m.mu.Lock()
+	if m.scanner == nil {
+		m.mu.Unlock()
+		cancel()
+		return ScanStartResult{}, errors.New("scan manager has no scanner")
+	}
+	scanner := m.scanner
 	session := &scanSession{
 		id:             id,
 		presetIDs:      append([]string(nil), request.PresetIDs...),
@@ -171,12 +196,12 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 	m.sessions[id] = session
 	m.mu.Unlock()
 
-	go m.run(ctx, session)
+	go m.run(ctx, session, scanner)
 	return ScanStartResult{ScanID: id, Status: ScanStatusRunning}, nil
 }
 
-func (m *ScanManager) run(ctx context.Context, session *scanSession) {
-	summary, err := m.scanner.Scan(ctx, engine.ScanRequest{
+func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner engine.Scanner) {
+	summary, err := scanner.Scan(ctx, engine.ScanRequest{
 		PresetIDs: session.presetIDs,
 		Progress: func(progress engine.ScanProgress) {
 			m.mu.Lock()

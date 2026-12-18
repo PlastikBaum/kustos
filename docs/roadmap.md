@@ -43,8 +43,10 @@ authorization, journal and verification layers exist and are tested.
       enable/disable overrides, risk-raise-only risk overrides, an immutable
       policy snapshot, and propagation of `requires` metadata onto candidates.
       The scanner now scans exactly the rules resolved by Policy.
-- [ ] Persist user rule overrides and expose policy editing; freeze the policy
-      snapshot in plans (Stage B planning).
+- [x] Persist rule enable/disable overrides in local settings and expose rule
+      policy editing/reset in Regelwerk; changes apply to future scans.
+- [ ] Persist risk-raise override editing from the UI and freeze the complete
+      effective rule/policy snapshot in plans (Stage B planning).
 - [x] Add an in-memory ScanSession manager with stable scan IDs, paged reads,
       cancellation, status/error reporting and copy-safe page DTOs.
 - [ ] Persist/fetch scan sessions beyond process lifetime; keep large result
@@ -102,9 +104,10 @@ placeholder and Settings/Info. History and full execution remain placeholders.
 Stage A (read-only input) is complete for this iteration: in-memory paged
 ScanSession, Policy resolver/snapshot, cross-pack additive precedence,
 enable/disable and risk-raise overrides, per-scan policy versions and
-`requires` metadata on candidates. User-override persistence/UI, session
-persistence/streaming/events and full policy snapshot freezing in plans remain
-deferred.
+`requires` metadata on candidates. Rule enable/disable overrides now persist in
+the local settings store and can be edited/reset in the Regelwerk task page;
+session persistence/streaming/events, risk-raise editing UI, profile settings
+and full policy snapshot freezing in plans remain deferred.
 
 Current P0 scan limitations (recorded for the next iteration):
 
@@ -114,7 +117,8 @@ Current P0 scan limitations (recorded for the next iteration):
   two rules inspect the same tree.
 - Tree rules with `exclude` patterns are skipped with a warning until the plan
   layer can guarantee excluded children are not removed.
-- No user policy override yet; rules use `enabledByDefault` as the default.
+- Rule enable/disable overrides are persisted locally; risk-raise editing UI,
+  profile/scan-root settings and full policy snapshot freezing remain pending.
 
 ## 1b. Frontend ownership foundation (F1, before feature UI)
 
@@ -201,10 +205,14 @@ is wired yet.
 
 ## 5. Policy, settings and audit (P1)
 
-- [ ] Define local data layout and atomic persistence under
-      `%LOCALAPPDATA%\Kustos`.
-- [ ] Implement settings and user policy: scan roots, protection extensions,
-      risk thresholds, confirmation levels, trash strategy and retention.
+- [~] Define local data layout and atomic persistence under
+      `%LOCALAPPDATA%\Kustos`: versioned `settings.json` with atomic replace is
+      implemented; plans, scans and audit data still need persistence.
+- [~] Settings/user policy: local rule enable/disable overrides and reset UI
+      are implemented; risk-raise editing, scan roots, protection extensions,
+      risk thresholds, confirmation levels, trash strategy and retention remain.
+- [x] Settings page shows data folder, settings version, rule override count,
+      and application build information.
 - [ ] Add profile selection (Office / Developer / Both) and default preset
       enablement.
 - [ ] Implement append-only audit records and execution journals.

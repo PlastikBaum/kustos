@@ -17,6 +17,7 @@ import (
 	"kustos/internal/engine/protect"
 	"kustos/internal/engine/scan"
 	"kustos/internal/platform/local"
+	"kustos/internal/store"
 	"kustos/presets"
 )
 
@@ -142,7 +143,15 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := policy.New(loaded).Resolve(nil)
+	settingsStore, err := store.OpenDefault()
+	if err != nil {
+		return err
+	}
+	settings, err := settingsStore.LoadSettings()
+	if err != nil {
+		return err
+	}
+	resolved, err := policy.New(loaded).Resolve(settings.RuleOverrides)
 	if err != nil {
 		return err
 	}

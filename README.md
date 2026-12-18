@@ -10,11 +10,11 @@ allows it.
 
 **Status: 0.1.0 foundation tag plus P0 read-only scan work in `[Unreleased]`.**
 The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
-engine and a minimal in-memory plan/authorization framework are in place. The
-initial UI flow for scan → select → build plan → review → confirm is wired and
-the Community navigation window is reserved as a local-only placeholder.
-Execution, history and full settings are deliberately not wired yet, and there
-is no destructive operation in this build.
+engine, local rule-policy settings and a minimal in-memory plan/authorization
+framework are in place. The initial UI flow for scan → select → build plan →
+review → confirm is wired and the Community navigation window is reserved as a
+local-only placeholder. Execution, history and full settings are deliberately
+not wired yet, and there is no destructive operation in this build.
 
 ## Stack
 
@@ -90,6 +90,11 @@ go run ./cmd/dmctl scan --preset builtin.office --json
 # Full local verification (frontend build + Go vet/test + CLI validation)
 .\scripts\verify.ps1
 ```
+
+Local settings are stored at `%LOCALAPPDATA%\Kustos\settings.json`. Set
+`KUSTOS_DATA_DIR` to use an explicit data directory for testing or portable
+support sessions. Rule enable/disable overrides are editable from Regelwerk and
+apply to future scans; existing scans keep the policy they started with.
 
 `scripts/wails.ps1` adds `$(go env GOPATH)/bin` and Git's `usr/bin` to PATH for
 the current process, because Wails' generated Taskfile calls `wails3`, `uname`,

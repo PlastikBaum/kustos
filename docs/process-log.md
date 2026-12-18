@@ -1030,3 +1030,63 @@ still felt AI-generated and asked how to reference Kugou Music more concretely.
 - WebView2 visual capture showed the logo + left-aligned nav, open metric band,
   workflow rows and dialog footer.
 - Temporary screenshots were removed after review.
+
+## 2026-12-19 — Round 1: local settings persistence and rule overrides
+
+Priority selected: the first blocker in the feature-completeness checklist,
+local persistence plus a real user policy surface. This round covers settings
+and rule enable/disable overrides only; plan/scan/audit persistence is next.
+
+### Implemented
+
+- `internal/store` now owns the local data directory and a versioned
+  `settings.json`:
+  - `%LOCALAPPDATA%\Kustos\settings.json` on Windows;
+  - `KUSTOS_DATA_DIR` as an explicit test/support override;
+  - schema version and rule override validation;
+  - atomic write via same-directory temp file, `Sync`, close and rename;
+  - missing file returns defaults; corrupt/future files fail loudly.
+- Moved `RuleOverride` into the domain package and kept a policy alias.
+- Policy now exposes `EffectiveRules`, including disabled rules and effective
+  risk, while preserving the existing `Resolve` scanner snapshot semantics.
+- App service:
+  - `New()` remains the deterministic in-memory constructor used by tests;
+  - `NewLocal()` loads persisted settings for the desktop host;
+  - `NewWithStore()` supports tests and explicit data directories;
+  - `GetPolicySettings()`, `SetRuleEnabled()`, `ResetRuleOverrides()`;
+  - saving validates/resolves before applying, writes settings before swapping
+    scanner/policy, and applies new policy to future scans only.
+- `ScanManager` now captures its scanner under lock and can atomically swap
+  scanner + policy versions for future scans. Running scans keep their original
+  policy identity.
+- Wails facade exposes the three settings methods; bridge and generated
+  bindings were regenerated.
+- Regelwerk page now has a rule-policy section with per-rule checkboxes,
+  risk/default markers and "Reset overrides"; failures appear as an Alert.
+- Settings page shows the local data folder, settings version and override
+  count.
+- `dmctl scan` reads the same local settings store before resolving policy.
+
+### Verification
+
+- `internal/store` tests: missing file defaults, round-trip, atomic replacement,
+  corrupt file, future version, duplicate/invalid overrides and env override.
+- Policy tests cover `EffectiveRules` with disabled rules and enable/risk
+  overrides.
+- App tests cover loading persisted overrides, toggling, persistence across a
+  reconstructed service, no-op default removal, risk override preservation,
+  reset and policy snapshot changes.
+- Frontend tests: 7 files, 25 tests pass; typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- End-to-end WebView2 check:
+  - toggled `builtin.core/core.user-temp` off;
+  - `settings.json` in the temporary data directory was written with one
+    override;
+  - restarted the app and confirmed the checkbox remained off.
+- Wails desktop build and launch smoke test pass.
+
+### Next priority
+
+Plan and scan-session persistence, including restart recovery and invalidation
+when rules or policy change. After that: profile/scan-root settings and
+risk-raise editing.

@@ -50,6 +50,13 @@ export function GetPlan(planID: string): $CancellablePromise<domain$0.Plan> {
 }
 
 /**
+ * GetPolicySettings returns all rules with the current local user overrides.
+ */
+export function GetPolicySettings(): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(3629089487);
+}
+
+/**
  * GetScanPage returns a paged view of a scan session.
  */
 export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise<app$0.ScanPage> {
@@ -75,6 +82,20 @@ export function ListPresets(): $CancellablePromise<app$0.PresetSummary[] | null>
  */
 export function PlanChallenge(planID: string): $CancellablePromise<string> {
     return $Call.ByID(2329157176, planID);
+}
+
+/**
+ * ResetRuleOverrides removes all local rule overrides.
+ */
+export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(702941490);
+}
+
+/**
+ * SetRuleEnabled toggles one rule and persists the local override.
+ */
+export function SetRuleEnabled(presetID: string, ruleID: string, enabled: boolean): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(2681783391, presetID, ruleID, enabled);
 }
 
 /**

@@ -76,6 +76,17 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Local settings persistence and rule overrides
+
+- Added a versioned, atomically written local `settings.json` under
+  `%LOCALAPPDATA%\Kustos`; `KUSTOS_DATA_DIR` can override the directory.
+- Persisted rule enable/disable overrides and exposed them in Regelwerk with a
+  reset action; Settings now shows the data folder, settings version and
+  override count.
+- Added a policy effective-rule view, app settings constructors, Wails/bridge
+  methods and tests for reloading persisted overrides.
+- `dmctl scan` now uses the same persisted rule overrides.
+
 ### Epic-inspired flat navigation and typography
 
 - Flattened the sidebar surface and active navigation state; nav labels now use

@@ -3,9 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
+import RulesPage from "../features/rules/RulesPage";
 import { bridge, ScanStatus } from "../lib/bridge";
 import {
   samplePlan,
+  samplePolicySettings,
   samplePresets,
   sampleScanPage,
 } from "./mockBridge";
@@ -65,5 +67,28 @@ describe("application pages", () => {
     expect(screen.getByText("No plan is awaiting review.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Open scan" }));
     expect(onOpenScan).toHaveBeenCalledTimes(1);
+  });
+
+  it("toggles a local rule override and resets overrides", async () => {
+    const user = userEvent.setup();
+    const onRuleToggle = vi.fn();
+    const onResetRules = vi.fn();
+    const policy = { ...samplePolicySettings(), ruleOverrideCount: 1 };
+
+    render(
+      <RulesPage
+        presets={samplePresets()}
+        policy={policy}
+        onRuleToggle={onRuleToggle}
+        onResetRules={onResetRules}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", { name: /User temporary files/ });
+    await user.click(checkbox);
+    expect(onRuleToggle).toHaveBeenCalledWith("builtin.core", "core.user-temp", false);
+
+    await user.click(screen.getByRole("button", { name: "Reset overrides" }));
+    expect(onResetRules).toHaveBeenCalledTimes(1);
   });
 });

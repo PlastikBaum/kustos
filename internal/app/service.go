@@ -3,8 +3,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"sort"
+	"sync"
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
@@ -12,6 +14,7 @@ import (
 	"kustos/internal/engine/protect"
 	scanengine "kustos/internal/engine/scan"
 	"kustos/internal/platform/local"
+	"kustos/internal/store"
 	"kustos/internal/version"
 	"kustos/presets"
 )
@@ -56,17 +59,55 @@ type Service struct {
 	authorizer     *Authorizer
 	policyResolver *policy.Resolver
 	policySnapshot policy.Snapshot
+
+	settingsStore *store.Store
+	settings      store.Settings
+	settingsMu    sync.RWMutex
 }
 
-// New loads the embedded Regelwerk presets, resolves the default policy and
-// wires the read-only scanner.
+// New loads the embedded Regelwerk presets and resolves the default policy.
+// It is the deterministic, in-memory constructor used by tests and callers
+// that explicitly do not want local settings.
 func New() (*Service, error) {
 	loaded, err := presets.LoadBuiltin()
 	if err != nil {
 		return nil, err
 	}
+	return newService(loaded, store.DefaultSettings(), nil)
+}
+
+// NewLocal loads embedded presets plus persisted user settings from the local
+// data directory. Desktop hosts should use this constructor.
+func NewLocal() (*Service, error) {
+	st, err := store.OpenDefault()
+	if err != nil {
+		return nil, err
+	}
+	return NewWithStore(st)
+}
+
+// NewWithStore loads settings from an explicit store and applies the persisted
+// rule overrides to the policy and scanner. It is useful for tests and future
+// profile/data-directory selection.
+func NewWithStore(st *store.Store) (*Service, error) {
+	if st == nil {
+		return nil, errors.New("settings store is required")
+	}
+	loaded, err := presets.LoadBuiltin()
+	if err != nil {
+		return nil, err
+	}
+	settings, err := st.LoadSettings()
+	if err != nil {
+		return nil, err
+	}
+	return newService(loaded, settings, st)
+}
+
+func newService(loaded []domain.Preset, settings store.Settings, settingsStore *store.Store) (*Service, error) {
+	settings = settings.Clone()
 	resolver := policy.New(loaded)
-	resolved, err := resolver.Resolve(nil)
+	resolved, err := resolver.Resolve(settings.RuleOverrides)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +127,8 @@ func New() (*Service, error) {
 		authorizer:     NewAuthorizer(plans, local.SystemClock{}, nil),
 		policyResolver: resolver,
 		policySnapshot: resolved,
+		settingsStore:  settingsStore,
+		settings:       settings,
 	}, nil
 }
 

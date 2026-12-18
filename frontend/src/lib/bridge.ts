@@ -1,6 +1,7 @@
 import { KustosService } from "../../bindings/kustos";
 import type {
   Info,
+  PolicySettings,
   PresetSummary,
   ScanPage,
   ScanPageRequest,
@@ -18,6 +19,7 @@ export type {
   Info,
   Plan,
   PlanRequest,
+  PolicySettings,
   PresetSummary,
   ScanPage,
   ScanPageRequest,
@@ -32,6 +34,10 @@ export type {
 export const bridge = {
   info: () => KustosService.Info(),
   listPresets: () => KustosService.ListPresets(),
+  getPolicySettings: () => KustosService.GetPolicySettings(),
+  setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>
+    KustosService.SetRuleEnabled(presetID, ruleID, enabled),
+  resetRuleOverrides: () => KustosService.ResetRuleOverrides(),
   startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
   getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),
   cancelScan: (scanID: string) => KustosService.CancelScan(scanID),

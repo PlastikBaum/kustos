@@ -50,6 +50,50 @@ func TestResolveAppliesDefaults(t *testing.T) {
 	}
 }
 
+func TestEffectiveRulesIncludesDisabledAndAppliesDefaults(t *testing.T) {
+	resolver := New(testPresets())
+	statuses, versions, err := resolver.EffectiveRules(nil)
+	if err != nil {
+		t.Fatalf("EffectiveRules() error = %v", err)
+	}
+	if len(statuses) != 3 {
+		t.Fatalf("statuses = %d, want 3 (including default-disabled)", len(statuses))
+	}
+	disabled := statuses[1]
+	if disabled.Rule.ID != "one.disabled" || disabled.Enabled || disabled.DefaultEnabled {
+		t.Fatalf("unexpected disabled status: %+v", disabled)
+	}
+	if disabled.DefaultRisk != domain.RiskCaution || disabled.Rule.Risk != domain.RiskCaution {
+		t.Fatalf("unexpected default/effective risk: %+v", disabled)
+	}
+	if len(versions) != 2 || versions[0].EnabledRules != 1 || versions[1].EnabledRules != 1 {
+		t.Fatalf("versions = %+v", versions)
+	}
+}
+
+func TestEffectiveRulesAppliesEnableAndRiskOverrides(t *testing.T) {
+	resolver := New(testPresets())
+	statuses, versions, err := resolver.EffectiveRules([]RuleOverride{
+		{PresetID: "builtin.one", RuleID: "one.enabled", Enabled: boolPtr(false)},
+		{PresetID: "builtin.one", RuleID: "one.disabled", Enabled: boolPtr(true), Risk: riskPtr(domain.RiskDangerous)},
+	})
+	if err != nil {
+		t.Fatalf("EffectiveRules() error = %v", err)
+	}
+	if statuses[0].Enabled || !statuses[0].DefaultEnabled {
+		t.Fatalf("enabled-by-default rule should be disabled by override: %+v", statuses[0])
+	}
+	if !statuses[1].Enabled || statuses[1].DefaultEnabled {
+		t.Fatalf("disabled-by-default rule should be enabled by override: %+v", statuses[1])
+	}
+	if statuses[1].Rule.Risk != domain.RiskDangerous || statuses[1].DefaultRisk != domain.RiskCaution {
+		t.Fatalf("risk override not represented: %+v", statuses[1])
+	}
+	if versions[0].EnabledRules != 1 {
+		t.Fatalf("versions = %+v", versions)
+	}
+}
+
 func TestResolveAppliesEnableDisableAndRiskOverrides(t *testing.T) {
 	resolver := New(testPresets())
 	snapshot, err := resolver.Resolve([]RuleOverride{

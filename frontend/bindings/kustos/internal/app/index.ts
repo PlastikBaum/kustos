@@ -8,6 +8,8 @@ export {
 export type {
     CandidateSummary,
     Info,
+    PolicyRule,
+    PolicySettings,
     PresetSummary,
     ScanPage,
     ScanPageRequest,

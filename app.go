@@ -26,6 +26,21 @@ func (k *KustosService) ListPresets() []app.PresetSummary {
 	return k.service.ListPresets()
 }
 
+// GetPolicySettings returns all rules with the current local user overrides.
+func (k *KustosService) GetPolicySettings() (app.PolicySettings, error) {
+	return k.service.GetPolicySettings()
+}
+
+// SetRuleEnabled toggles one rule and persists the local override.
+func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
+	return k.service.SetRuleEnabled(presetID, ruleID, enabled)
+}
+
+// ResetRuleOverrides removes all local rule overrides.
+func (k *KustosService) ResetRuleOverrides() (app.PolicySettings, error) {
+	return k.service.ResetRuleOverrides()
+}
+
 // StartScan starts a read-only scan session.
 func (k *KustosService) StartScan(request app.ScanStartRequest) (app.ScanStartResult, error) {
 	return k.service.StartScan(request)

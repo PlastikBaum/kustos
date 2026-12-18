@@ -24,6 +24,16 @@ func (r Risk) Valid() bool {
 	}
 }
 
+// RuleOverride is an explicit user override for one rule in one preset.
+// Risk may only be raised: lowering risk would reduce the friction required
+// for a destructive action and must be done by editing or forking the preset.
+type RuleOverride struct {
+	PresetID string `json:"presetId"`
+	RuleID   string `json:"ruleId"`
+	Enabled  *bool  `json:"enabled,omitempty"`
+	Risk     *Risk  `json:"risk,omitempty"`
+}
+
 // Scope describes what a rule matches.
 type Scope string
 

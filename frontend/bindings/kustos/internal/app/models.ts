@@ -40,6 +40,36 @@ export interface Info {
 }
 
 /**
+ * PolicyRule is the rule-level view used by the local Regelwerk management UI.
+ */
+export interface PolicyRule {
+    "presetId": string;
+    "presetName": string;
+    "presetVersion": string;
+    "ruleId": string;
+    "ruleName": string;
+    "description"?: string;
+    "category"?: string;
+    "scope": domain$0.Scope;
+    "risk": domain$0.Risk;
+    "defaultRisk": domain$0.Risk;
+    "enabled": boolean;
+    "defaultEnabled": boolean;
+    "requires": domain$0.Requires;
+}
+
+/**
+ * PolicySettings is the complete current local policy view.
+ */
+export interface PolicySettings {
+    "dataDir"?: string;
+    "version": number;
+    "ruleOverrideCount": number;
+    "rules": PolicyRule[] | null;
+    "versions"?: domain$0.PresetVersion[] | null;
+}
+
+/**
  * PresetSummary is the lightweight form of a preset used by list views.
  */
 export interface PresetSummary {

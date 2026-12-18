@@ -57,7 +57,8 @@ Invariants:
 Implemented as of the P0 scan milestone (0.1.0 tag remains the foundation
 release; these additions are under `[Unreleased]`):
 
-- Wails shell and one bound `KustosService` (Info, ListPresets).
+- Wails shell and one bound `KustosService` (Info, presets, policy settings,
+  scans, plans and authorization).
 - Regelwerk loader/validator and embedded built-in presets.
 - CLI `dmctl` for version, preset validation and read-only scanning.
 - Engine ports, fake adapters, safe path resolution, hard protection policy,
@@ -87,7 +88,9 @@ Not implemented yet:
 - Trash/quarantine/recycle-bin execution, journals and undo.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
-- Store and audit files.
+- Plan, scan-session and audit persistence. The local settings store exists:
+  versioned `settings.json` is written atomically under the Kustos local data
+  directory and persists rule enable/disable overrides.
 - User-defined preset import UI and signing.
 
 Nothing in the current build can delete or move files.

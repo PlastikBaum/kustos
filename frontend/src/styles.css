@@ -808,6 +808,73 @@ button {
   margin-top: auto;
 }
 
+.policy-groups {
+  display: flex;
+  flex-direction: column;
+}
+
+.policy-group {
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.policy-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.policy-group:last-child {
+  padding-bottom: 0;
+}
+
+.policy-group__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.policy-group__head .preset-id {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.policy-rule-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.policy-rule {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(232, 238, 245, 0.035);
+}
+
+.policy-rule:first-child {
+  border-top: 0;
+}
+
+.policy-rule > .k-checkbox {
+  flex: 1;
+  min-width: 0;
+}
+
+.policy-rule__meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 320px;
+  padding-top: 2px;
+  font-size: 11px;
+  text-align: right;
+}
+
 .empty-card {
   padding: 42px;
 }

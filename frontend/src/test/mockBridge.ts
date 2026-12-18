@@ -4,6 +4,7 @@ import type {
   Candidate,
   Info,
   Plan,
+  PolicySettings,
   PresetSummary,
   ScanPage as ScanPageModel,
 } from "../lib/bridge";
@@ -120,8 +121,35 @@ export function samplePlan(overrides: Partial<Plan> = {}): Plan {
   };
 }
 
+export function samplePolicySettings(): PolicySettings {
+  return {
+    dataDir: "C:\\Users\\test\\AppData\\Local\\Kustos",
+    version: 1,
+    ruleOverrideCount: 0,
+    rules: [
+      {
+        presetId: "builtin.core",
+        presetName: "Core",
+        presetVersion: "0.1.0",
+        ruleId: "core.user-temp",
+        ruleName: "User temporary files",
+        description: "Files in the current user's temporary directory older than 24 hours.",
+        category: "temp",
+        scope: Scope.ScopeFile,
+        risk: Risk.RiskSafe,
+        defaultRisk: Risk.RiskSafe,
+        enabled: true,
+        defaultEnabled: true,
+        requires: { elevation: false, appClosed: [] },
+      },
+    ],
+    versions: [{ id: "builtin.core", version: "0.1.0", rules: 4, enabledRules: 4 }],
+  };
+}
+
 export function installMockBridge(info: Info = sampleInfo(), presets: PresetSummary[] = samplePresets()) {
   const infoSpy = vi.spyOn(bridge, "info").mockResolvedValue(info);
   const presetsSpy = vi.spyOn(bridge, "listPresets").mockResolvedValue(presets);
-  return { infoSpy, presetsSpy };
+  const policySpy = vi.spyOn(bridge, "getPolicySettings").mockResolvedValue(samplePolicySettings());
+  return { infoSpy, presetsSpy, policySpy };
 }

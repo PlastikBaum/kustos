@@ -1,3 +1,3 @@
-// Package store will own local persistence for settings, plans, executions and
-// append-only audit records.
+// Package store owns local persistence for Kustos. Settings persistence is
+// implemented; plans, scans and append-only audit records will follow.
 package store

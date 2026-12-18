@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog } from "../components/ui";
-import { bridge, type Info, type Plan, type PresetSummary } from "../lib/bridge";
+import { bridge, type Info, type Plan, type PolicySettings, type PresetSummary } from "../lib/bridge";
 import TitleBar from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
@@ -74,6 +74,9 @@ export default function App() {
   const [scanId, setScanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [policySettings, setPolicySettings] = useState<PolicySettings | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+  const [policyBusy, setPolicyBusy] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [backStack, setBackStack] = useState<SectionId[]>([]);
@@ -84,10 +87,15 @@ export default function App() {
     setError(null);
     async function load() {
       try {
-        const [nextInfo, nextPresets] = await Promise.all([bridge.info(), bridge.listPresets()]);
+        const [nextInfo, nextPresets, nextPolicy] = await Promise.all([
+          bridge.info(),
+          bridge.listPresets(),
+          bridge.getPolicySettings(),
+        ]);
         if (!cancelled) {
           setInfo(nextInfo);
           setPresets(nextPresets ?? []);
+          setPolicySettings(nextPolicy);
         }
       } catch (cause) {
         if (!cancelled) {
@@ -129,6 +137,32 @@ export default function App() {
   };
 
   const isTask = section === "scan" || section === "review";
+
+  const handleRuleToggle = async (presetID: string, ruleID: string, enabled: boolean) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setRuleEnabled(presetID, ruleID, enabled);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
+  const handleResetRules = async () => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.resetRuleOverrides();
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
 
   const options = [
     { id: "settings", label: "Settings", onSelect: () => navigate("settings", true) },
@@ -243,9 +277,18 @@ export default function App() {
                 <ReviewPage plan={plan} onOpenScan={() => navigate("scan", true)} />
               )}
               {section === "history" && <HistoryPage />}
-              {section === "rules" && <RulesPage presets={presets} />}
+              {section === "rules" && (
+                <RulesPage
+                  presets={presets}
+                  policy={policySettings}
+                  busy={policyBusy}
+                  error={policyError}
+                  onRuleToggle={handleRuleToggle}
+                  onResetRules={handleResetRules}
+                />
+              )}
               {section === "community" && <CommunityPage />}
-              {section === "settings" && <SettingsPage info={info} />}
+              {section === "settings" && <SettingsPage info={info} policy={policySettings} />}
             </>
           )}
             </div>
