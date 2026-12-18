@@ -104,12 +104,17 @@ release changelog.
 
 ### Verification at this checkpoint
 
-- `go test ./internal/... ./cmd/... ./presets` passes; a full `go test ./...`
-  check is run after documentation updates.
+- `scripts/verify.ps1` passes: frontend build, `go vet ./...`, `go test ./...`,
+  `go build ./cmd/dmctl`, and built-in preset validation.
 - `go run ./cmd/dmctl scan --preset builtin.office --limit 5` succeeds and finds
   candidates without modifying files.
+- `dmctl scan --preset builtin.office --json --limit 1` emits valid JSON with
+  `summary.candidates = 2` and three missing-path warnings on this machine.
 - `go mod tidy` promoted `golang.org/x/sys` to a direct dependency for Windows
   reparse checks.
+- Atomic commits for this checkpoint: `f44ad7c` (ports/paths/protection),
+  `c3fee6b` (rules/local adapter/scanner/CLI), `798465a` (docs). The foundation
+  commit `9036601` is tagged `v0.1.0`.
 
 ### Next entry
 
