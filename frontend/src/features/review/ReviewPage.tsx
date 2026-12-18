@@ -1,38 +1,312 @@
-const riskLevels = [
-  ["Safe", "Re-creatable, small blast radius. Still requires an approved plan."],
-  ["Caution", "May need an application closed or a fresh download after cleanup."],
-  ["Dangerous", "Irreversible or broad. Requires the strongest confirmation."],
-  ["Protected", "Never executable. Enforced by the engine, not by a preset."],
-];
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  PathDisplay,
+  type BadgeTone,
+} from "../../components/ui";
+import { bridge, Risk, type Plan } from "../../lib/bridge";
+import { formatBytes, formatDateTime, shortHash, titleCase } from "../../lib/format";
 
-export default function ReviewPage() {
+type Props = {
+  plan: Plan | null;
+  onOpenScan: () => void;
+};
+
+function riskTone(risk: Risk): BadgeTone {
+  switch (risk) {
+    case Risk.RiskSafe:
+      return "safe";
+    case Risk.RiskCaution:
+      return "caution";
+    case Risk.RiskDangerous:
+      return "dangerous";
+    case Risk.RiskProtected:
+      return "protected";
+    default:
+      return "neutral";
+  }
+}
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+export default function ReviewPage({ plan, onOpenScan }: Props) {
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [tokenIssued, setTokenIssued] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setChallenge(null);
+    setAnswer("");
+    setTokenIssued(false);
+    setError(null);
+  }, [plan?.id]);
+
+  if (!plan) {
+    return (
+      <EmptyState
+        eyebrow="The gate"
+        title="No plan is awaiting review."
+        description="Build a plan from scan candidates first. Plans are immutable; changing the selection creates a new plan instead of editing this one."
+      >
+        <Button variant="primary" onClick={onOpenScan}>
+          Open scan
+        </Button>
+      </EmptyState>
+    );
+  }
+
+  const candidates = plan.candidates ?? [];
+  const preconditions = plan.preconditions ?? [];
+  const warnings = plan.warnings ?? [];
+  const totalSize = candidates.reduce((sum, candidate) => sum + candidate.size, 0);
+
+  const requestChallenge = async () => {
+    setError(null);
+    setRequesting(true);
+    try {
+      const phrase = await bridge.planChallenge(plan.id);
+      setChallenge(phrase);
+      setAnswer("");
+      setTokenIssued(false);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setRequesting(false);
+    }
+  };
+
+  const confirmPlan = async () => {
+    if (!challenge || answer.trim() === "") {
+      return;
+    }
+    setError(null);
+    setConfirming(true);
+    try {
+      await bridge.confirmPlan(plan.id, answer);
+      setTokenIssued(true);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   return (
-    <>
-      <section className="card empty-card">
-        <p className="eyebrow">The gate</p>
-        <h2>No plan is awaiting review.</h2>
-        <p className="muted">
-          Plans become immutable once built. If a selection changes, Kustos creates a new plan
-          instead of mutating this one. The review screen is the only route to execution.
+    <div className="review-page">
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Immutable plan</p>
+            <h3>Review {plan.id}</h3>
+          </div>
+          <div className="header-actions">
+            <Badge tone={riskTone(plan.risk)}>{titleCase(plan.risk)} risk</Badge>
+            <Button onClick={onOpenScan}>Back to scan</Button>
+          </div>
+        </div>
+        <p className="muted panel-intro">
+          Review the frozen selection and its preconditions. Building a plan does not execute it;
+          execution is not available in this build.
         </p>
+
+        <dl className="detail-grid">
+          <div>
+            <dt>Plan hash</dt>
+            <dd className="mono" title={plan.hash}>
+              {shortHash(plan.hash, 16)}
+            </dd>
+          </div>
+          <div>
+            <dt>Scan</dt>
+            <dd className="mono">{plan.scanId}</dd>
+          </div>
+          <div>
+            <dt>Created</dt>
+            <dd>{formatDateTime(plan.createdAt)}</dd>
+          </div>
+          <div>
+            <dt>Elevation</dt>
+            <dd>{plan.requiresRoot ? "Required" : "Not required"}</dd>
+          </div>
+          <div>
+            <dt>Candidates</dt>
+            <dd>{candidates.length}</dd>
+          </div>
+          <div>
+            <dt>Estimated size</dt>
+            <dd>{formatBytes(totalSize)}</dd>
+          </div>
+          <div>
+            <dt>Preset IDs</dt>
+            <dd>{(plan.presetIds ?? []).join(", ") || "—"}</dd>
+          </div>
+          <div>
+            <dt>Policy versions</dt>
+            <dd>
+              {(plan.policyVersions ?? []).map((version) => `${version.id}@${version.version}`).join(" · ") || "—"}
+            </dd>
+          </div>
+        </dl>
+
+        {warnings.length > 0 ? (
+          <Alert tone="warning" title={`${warnings.length} plan warning${warnings.length === 1 ? "" : "s"}`}>
+            <ul className="warning-list">
+              {warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Language of consequences</p>
-            <h3>Risk levels</h3>
+            <p className="eyebrow">Frozen selection</p>
+            <h3>Candidates</h3>
           </div>
+          <span className="muted">{formatBytes(totalSize)}</span>
         </div>
-        <div className="risk-list">
-          {riskLevels.map(([name, detail]) => (
-            <div className="risk-row" key={name}>
-              <span className={`risk-badge risk-${name.toLowerCase()}`}>{name}</span>
-              <p>{detail}</p>
-            </div>
-          ))}
+        <div className="data-table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Risk</th>
+                <th>Size</th>
+                <th>Files</th>
+                <th>Rules</th>
+              </tr>
+            </thead>
+            <tbody>
+              {candidates.map((candidate) => (
+                <tr key={candidate.id}>
+                  <td>
+                    <PathDisplay path={candidate.path} />
+                  </td>
+                  <td>
+                    <Badge tone={riskTone(candidate.risk)}>{titleCase(candidate.risk)}</Badge>
+                  </td>
+                  <td className="num">{formatBytes(candidate.size)}</td>
+                  <td className="num">{candidate.files}</td>
+                  <td className="rule-cell">{(candidate.ruleIds ?? []).join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </section>
-    </>
+
+      {preconditions.length > 0 ? (
+        <section className="panel">
+          <div className="panel-head">
+            <div>
+              <p className="eyebrow">Checked at build time</p>
+              <h3>Preconditions</h3>
+            </div>
+          </div>
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Candidate</th>
+                  <th>File identity</th>
+                  <th>Links</th>
+                  <th>Running apps</th>
+                  <th>Warnings</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preconditions.map((precondition) => (
+                  <tr key={precondition.candidateId}>
+                    <td className="mono">{precondition.candidateId}</td>
+                    <td className="mono" title={precondition.fileId}>
+                      {shortHash(precondition.fileId || "", 18) || "unavailable"}
+                    </td>
+                    <td className="num">{precondition.linkCount ?? 0}</td>
+                    <td>{precondition.runningApps?.join(", ") || "—"}</td>
+                    <td className="precondition-warnings">
+                      {precondition.warnings?.join(" ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Explicit consent</p>
+            <h3>Confirm this plan</h3>
+          </div>
+        </div>
+        <p className="muted panel-intro">
+          Confirm binds a single-use token to this exact plan hash. Execution is not implemented
+          in this build, so a token cannot perform a file action.
+        </p>
+
+        <div className="challenge-box">
+          {!challenge ? (
+            <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
+              Request confirmation phrase
+            </Button>
+          ) : (
+            <>
+              <p className="muted">Type this phrase exactly:</p>
+              <code className="challenge-phrase">{challenge}</code>
+              <div className="challenge-form">
+                <Field label="Confirmation phrase" htmlFor="plan-answer">
+                  <Input
+                    id="plan-answer"
+                    value={answer}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => setAnswer(event.target.value)}
+                  />
+                </Field>
+                <div className="action-row">
+                  <Button
+                    variant="primary"
+                    loading={confirming}
+                    disabled={answer.trim() === "" || tokenIssued}
+                    onClick={() => void confirmPlan()}
+                  >
+                    Confirm plan
+                  </Button>
+                  <Button disabled={requesting || tokenIssued} onClick={() => void requestChallenge()}>
+                    New phrase
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {tokenIssued ? (
+          <Alert tone="success" title="Confirmation token issued">
+            The challenge was accepted. Execution and file-change verification are not available
+            in this build.
+          </Alert>
+        ) : null}
+        {error ? (
+          <Alert tone="danger" title="Confirmation failed">
+            {error}
+          </Alert>
+        ) : null}
+      </section>
+    </div>
   );
 }

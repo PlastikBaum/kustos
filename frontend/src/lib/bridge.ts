@@ -7,10 +7,14 @@ import type {
   ScanStartRequest,
   ScanStartResult,
 } from "../../bindings/kustos/internal/app/models";
-import type { Plan } from "../../bindings/kustos/internal/domain/models";
+import { ScanStatus } from "../../bindings/kustos/internal/app/models";
+import type { Candidate, Plan } from "../../bindings/kustos/internal/domain/models";
+import { Risk } from "../../bindings/kustos/internal/domain/models";
 import type { PlanRequest } from "../../bindings/kustos/internal/engine/models";
 
+export { Risk, ScanStatus };
 export type {
+  Candidate,
   Info,
   Plan,
   PlanRequest,

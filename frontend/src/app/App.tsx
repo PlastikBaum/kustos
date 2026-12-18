@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
-import { bridge, type Info, type PresetSummary } from "../lib/bridge";
+import { bridge, type Info, type Plan, type PresetSummary } from "../lib/bridge";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
 import HistoryPage from "../features/history/HistoryPage";
 import RulesPage from "../features/rules/RulesPage";
+import CommunityPage from "../features/community/CommunityPage";
 import SettingsPage from "../features/settings/SettingsPage";
 
-type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "settings";
+type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "community" | "settings";
 
 const sections: { id: SectionId; label: string; index: string }[] = [
   { id: "overview", label: "Overview", index: "01" },
@@ -15,13 +16,16 @@ const sections: { id: SectionId; label: string; index: string }[] = [
   { id: "review", label: "Review", index: "03" },
   { id: "history", label: "History", index: "04" },
   { id: "rules", label: "Regelwerk", index: "05" },
-  { id: "settings", label: "Settings", index: "06" },
+  { id: "community", label: "Community", index: "06" },
+  { id: "settings", label: "Settings", index: "07" },
 ];
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
   const [info, setInfo] = useState<Info | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [scanId, setScanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,11 +120,31 @@ export default function App() {
 
           {!loading && !error && info && (
             <>
-              {section === "overview" && <OverviewPage info={info} presets={presets} />}
-              {section === "scan" && <ScanPage />}
-              {section === "review" && <ReviewPage />}
+              {section === "overview" && (
+                <OverviewPage
+                  info={info}
+                  presets={presets}
+                  onOpenScan={() => setSection("scan")}
+                  onOpenRules={() => setSection("rules")}
+                />
+              )}
+              {section === "scan" && (
+                <ScanPage
+                  presets={presets}
+                  initialScanId={scanId}
+                  onScanStarted={setScanId}
+                  onPlanBuilt={(nextPlan) => {
+                    setPlan(nextPlan);
+                    setSection("review");
+                  }}
+                />
+              )}
+              {section === "review" && (
+                <ReviewPage plan={plan} onOpenScan={() => setSection("scan")} />
+              )}
               {section === "history" && <HistoryPage />}
               {section === "rules" && <RulesPage presets={presets} />}
+              {section === "community" && <CommunityPage />}
               {section === "settings" && <SettingsPage info={info} />}
             </>
           )}

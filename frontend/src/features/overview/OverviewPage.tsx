@@ -1,8 +1,11 @@
+import { Button } from "../../components/ui";
 import type { Info, PresetSummary } from "../../lib/bridge";
 
 type Props = {
   info: Info;
   presets: PresetSummary[];
+  onOpenScan: () => void;
+  onOpenRules: () => void;
 };
 
 const safetySteps = [
@@ -13,7 +16,7 @@ const safetySteps = [
   ["05", "Verify", "Check the outcome and restore from the chosen trash strategy when possible."],
 ];
 
-export default function OverviewPage({ info, presets }: Props) {
+export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }: Props) {
   return (
     <>
       <section className="hero card">
@@ -27,6 +30,10 @@ export default function OverviewPage({ info, presets }: Props) {
           <div className="hero-meta">
             <span className="pill pill-accent">No destructive actions in {info.version}</span>
             <span className="muted">{info.os} / {info.arch}</span>
+          </div>
+          <div className="hero-actions">
+            <Button variant="primary" onClick={onOpenScan}>Open scan</Button>
+            <Button onClick={onOpenRules}>Open Regelwerk</Button>
           </div>
         </div>
         <div className="hero-mark" aria-hidden="true">K</div>

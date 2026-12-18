@@ -1,6 +1,13 @@
 import { vi } from "vitest";
-import type { Info, PresetSummary } from "../lib/bridge";
-import { bridge } from "../lib/bridge";
+import { Scope } from "../../bindings/kustos/internal/domain/models";
+import type {
+  Candidate,
+  Info,
+  Plan,
+  PresetSummary,
+  ScanPage as ScanPageModel,
+} from "../lib/bridge";
+import { bridge, Risk, ScanStatus } from "../lib/bridge";
 
 export function sampleInfo(): Info {
   return {
@@ -28,6 +35,79 @@ export function samplePresets(): PresetSummary[] {
       ruleCount: 4,
     },
   ];
+}
+
+export function sampleCandidate(): Candidate {
+  return {
+    id: "cand_test_1",
+    path: "C:\\temp\\cache.bin",
+    scope: Scope.ScopeFile,
+    size: 1024,
+    files: 1,
+    risk: Risk.RiskSafe,
+    requires: { elevation: false, appClosed: [] },
+    ruleIds: ["core.temp"],
+    evidence: ["builtin.core/core.temp"],
+    modified: "2026-12-18T10:00:00.000Z",
+    protected: false,
+  };
+}
+
+export function sampleScanPage(overrides: Partial<ScanPageModel> = {}): ScanPageModel {
+  return {
+    scanId: "scan_ui",
+    status: ScanStatus.ScanStatusCompleted,
+    offset: 0,
+    limit: 50,
+    total: 1,
+    candidates: [sampleCandidate()],
+    summary: {
+      files: 1,
+      dirs: 0,
+      bytes: 1024,
+      candidates: 1,
+      warnings: [],
+    },
+    progress: { phase: "complete", files: 1, dirs: 0, bytes: 1024 },
+    policyVersions: [
+      { id: "builtin.core", version: "0.1.0", rules: 4, enabledRules: 4 },
+    ],
+    startedAt: "2026-12-19T04:00:00.000Z",
+    completedAt: "2026-12-19T04:00:01.000Z",
+    ...overrides,
+  };
+}
+
+export function samplePlan(overrides: Partial<Plan> = {}): Plan {
+  return {
+    id: "plan_ui",
+    hash: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+    scanId: "scan_ui",
+    presetIds: ["builtin.core"],
+    policyVersions: [
+      { id: "builtin.core", version: "0.1.0", rules: 4, enabledRules: 4 },
+    ],
+    createdAt: "2026-12-19T04:01:00.000Z",
+    risk: Risk.RiskSafe,
+    requiresRoot: false,
+    candidates: [sampleCandidate()],
+    preconditions: [
+      {
+        candidateId: "cand_test_1",
+        path: "C:\\temp\\cache.bin",
+        fileId: "00000001:0000000000000001",
+        size: 1024,
+        modified: "2026-12-18T10:00:00.000Z",
+        linkCount: 1,
+        elevation: false,
+        appClosed: [],
+        runningApps: [],
+        warnings: [],
+      },
+    ],
+    warnings: [],
+    ...overrides,
+  };
 }
 
 export function installMockBridge(info: Info = sampleInfo(), presets: PresetSummary[] = samplePresets()) {
