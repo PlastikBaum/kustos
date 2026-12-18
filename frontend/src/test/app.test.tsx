@@ -31,4 +31,22 @@ describe("Kustos shell", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();
   });
+
+  it("opens scan as a task and returns through the page back button", async () => {
+    const user = userEvent.setup();
+    installMockBridge();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+
+    const navigation = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(navigation.textContent).not.toContain("Scan");
+    expect(navigation.textContent).not.toContain("Review");
+
+    await user.click(screen.getByRole("button", { name: "Open scan" }));
+    expect(await screen.findByText("Read-only discovery")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Back" }) as HTMLButtonElement).disabled).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();
+  });
 });

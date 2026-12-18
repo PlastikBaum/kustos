@@ -3,6 +3,7 @@ import {
   Alert,
   Badge,
   Button,
+  Dialog,
   EmptyState,
   Field,
   Input,
@@ -45,12 +46,14 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
   const [requesting, setRequesting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     setChallenge(null);
     setAnswer("");
     setTokenIssued(false);
     setError(null);
+    setConfirmOpen(false);
   }, [plan?.id]);
 
   if (!plan) {
@@ -255,12 +258,30 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
             <p className="eyebrow">Explicit consent</p>
             <h3>Confirm this plan</h3>
           </div>
+          <Button variant="primary" onClick={() => setConfirmOpen(true)}>
+            Review confirmation…
+          </Button>
         </div>
         <p className="muted panel-intro">
-          Confirm binds a single-use token to this exact plan hash. Execution is not implemented
-          in this build, so a token cannot perform a file action.
+          Confirmation is a separate, focused step. It binds a single-use token to this exact plan
+          hash; execution is not implemented in this build, so a token cannot perform a file action.
         </p>
 
+        {tokenIssued && !confirmOpen ? (
+          <Alert tone="success" title="Confirmation token issued">
+            The challenge was accepted. Execution and file-change verification are not available
+            in this build.
+          </Alert>
+        ) : null}
+      </section>
+
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title="Confirm this plan"
+        description={`Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
+        footer={<Button onClick={() => setConfirmOpen(false)}>Close</Button>}
+      >
         <div className="challenge-box">
           {!challenge ? (
             <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
@@ -309,7 +330,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
             {error}
           </Alert>
         ) : null}
-      </section>
+      </Dialog>
     </div>
   );
 }

@@ -1,10 +1,13 @@
 import { Badge, Button, type BadgeTone } from "../../components/ui";
-import type { Info, PresetSummary } from "../../lib/bridge";
+import type { Info, Plan, PresetSummary } from "../../lib/bridge";
+import { shortHash } from "../../lib/format";
 
 type Props = {
   info: Info;
   presets: PresetSummary[];
+  plan: Plan | null;
   onOpenScan: () => void;
+  onOpenReview: () => void;
   onOpenRules: () => void;
 };
 
@@ -39,7 +42,14 @@ const workflow: { step: string; title: string; detail: string; status: string; t
   },
 ];
 
-export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }: Props) {
+export default function OverviewPage({
+  info,
+  presets,
+  plan,
+  onOpenScan,
+  onOpenReview,
+  onOpenRules,
+}: Props) {
   return (
     <>
       <section className="section overview-head">
@@ -56,6 +66,22 @@ export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }:
           <Button onClick={onOpenRules}>Open Regelwerk</Button>
         </div>
       </section>
+
+      {plan ? (
+        <section className="section pending-plan" aria-label="Pending plan">
+          <div className="pending-plan__body">
+            <div>
+              <p className="eyebrow">Pending review</p>
+              <h3>Plan {shortHash(plan.hash, 16)} is waiting for review</h3>
+              <p className="muted">
+                The frozen selection is ready. Open it as a separate task to inspect preconditions
+                and confirmation without mixing it into the Overview.
+              </p>
+            </div>
+            <Button variant="primary" onClick={onOpenReview}>Open review</Button>
+          </div>
+        </section>
+      ) : null}
 
       <section className="stat-grid" aria-label="Workspace summary">
         <article className="stat">

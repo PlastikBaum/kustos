@@ -44,6 +44,7 @@ describe("application pages", () => {
     const onOpenScan = vi.fn();
 
     render(<ReviewPage plan={plan} onOpenScan={onOpenScan} />);
+    await user.click(screen.getByRole("button", { name: "Review confirmation…" }));
     await user.click(screen.getByRole("button", { name: "Request confirmation phrase" }));
 
     expect(await screen.findByText(challenge)).toBeTruthy();

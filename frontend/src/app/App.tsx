@@ -12,14 +12,22 @@ import SettingsPage from "../features/settings/SettingsPage";
 
 type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "community" | "settings";
 
-const sections: { id: SectionId; label: string; index: string }[] = [
+const navSections: { id: SectionId; label: string; index: string }[] = [
   { id: "overview", label: "Overview", index: "01" },
-  { id: "scan", label: "Scan", index: "02" },
-  { id: "review", label: "Review", index: "03" },
-  { id: "history", label: "History", index: "04" },
-  { id: "rules", label: "Regelwerk", index: "05" },
-  { id: "community", label: "Community", index: "06" },
+  { id: "history", label: "History", index: "02" },
+  { id: "rules", label: "Regelwerk", index: "03" },
+  { id: "community", label: "Community", index: "04" },
 ];
+
+const pageMeta: Record<SectionId, { label: string; index: string }> = {
+  overview: { label: "Overview", index: "01" },
+  scan: { label: "Scan", index: "Task 1" },
+  review: { label: "Review", index: "Task 2" },
+  history: { label: "History", index: "02" },
+  rules: { label: "Regelwerk", index: "03" },
+  community: { label: "Community", index: "04" },
+  settings: { label: "Settings", index: "Options" },
+};
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
@@ -60,11 +68,7 @@ export default function App() {
     };
   }, [reloadToken]);
 
-  const sectionMeta = sections.find((entry) => entry.id === section) ?? {
-    id: "settings" as SectionId,
-    label: "Settings",
-    index: "—",
-  };
+  const sectionMeta = pageMeta[section];
 
   const navigate = (next: SectionId, pushHistory = false) => {
     if (next === section) {
@@ -87,6 +91,8 @@ export default function App() {
     setSection(previous);
   };
 
+  const isTask = section === "scan" || section === "review";
+
   const options = [
     { id: "settings", label: "Settings", onSelect: () => navigate("settings", true) },
     { id: "reload", label: "Reload workspace data", onSelect: () => setReloadToken((value) => value + 1) },
@@ -100,7 +106,7 @@ export default function App() {
         <div className="app-shell">
           <aside className="sidebar">
             <nav className="nav" aria-label="Main navigation">
-          {sections.map((entry) => (
+          {navSections.map((entry) => (
             <button
               key={entry.id}
               type="button"
@@ -128,7 +134,7 @@ export default function App() {
               type="button"
               className="page-back"
               aria-label="Back"
-              title="Back"
+              title={backStack.length === 0 ? "No previous page" : "Back"}
               disabled={backStack.length === 0}
               onClick={goBack}
             >
@@ -142,6 +148,7 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-meta">
+            {isTask ? <span className="pill">Task</span> : null}
             <span className="pill">Preview build</span>
             <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
           </div>
@@ -170,8 +177,10 @@ export default function App() {
                 <OverviewPage
                   info={info}
                   presets={presets}
-                  onOpenScan={() => navigate("scan")}
-                  onOpenRules={() => navigate("rules")}
+                  plan={plan}
+                  onOpenScan={() => navigate("scan", true)}
+                  onOpenReview={() => navigate("review", true)}
+                  onOpenRules={() => navigate("rules", true)}
                 />
               )}
               {section === "scan" && (
@@ -186,7 +195,7 @@ export default function App() {
                 />
               )}
               {section === "review" && (
-                <ReviewPage plan={plan} onOpenScan={() => navigate("scan")} />
+                <ReviewPage plan={plan} onOpenScan={() => navigate("scan", true)} />
               )}
               {section === "history" && <HistoryPage />}
               {section === "rules" && <RulesPage presets={presets} />}

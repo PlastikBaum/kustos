@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -24,6 +25,14 @@ func main() {
 		log.Fatalf("load Regelwerk presets: %v", err)
 	}
 
+	windowsOptions := application.WindowsOptions{}
+	if os.Getenv("KUSTOS_WEBVIEW_DEBUG") == "1" {
+		windowsOptions.AdditionalBrowserArgs = []string{
+			"--remote-debugging-port=9222",
+			"--remote-allow-origins=*",
+		}
+	}
+
 	applicationInstance := application.New(application.Options{
 		Name:        appcore.Name,
 		Description: appcore.Description,
@@ -36,6 +45,7 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		Windows: windowsOptions,
 	})
 
 	applicationInstance.Window.NewWithOptions(application.WebviewWindowOptions{
