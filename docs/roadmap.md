@@ -62,7 +62,7 @@ authorization, journal and verification layers exist and are tested.
 - [x] Reserve a local-only Community window as a navigation entry with no
       network, import or download capability.
 - [x] Replace the marketing-style Overview with a workspace/dashboard view:
-      build summary, pipeline status and installed presets table.
+      build summary, pipeline status and installed presets snapshot.
 - [x] Compact the scan result table (fixed columns, no horizontal scroll on the
       target layout, 20 rows per page), add whole-scan candidate/risk summary
       and explicit `Page X of Y` pagination.
@@ -88,9 +88,11 @@ authorization, journal and verification layers exist and are tested.
       error boundary.
 - [x] Fix checkbox selection jumping the page by keeping the native checkbox
       input at the visual box instead of an off-flow 1x1 element.
-- [x] Adopt a layered navigation scheme: logo + centered sidebar destinations,
-      task pages above them, modal confirmation above tasks, and Overview as a
-      snapshot rather than a duplicate Regelwerk manager.
+- [x] Adopt a layered navigation scheme: logo + left-aligned sidebar
+      destinations, task pages above them, modal confirmation above tasks, and
+      Overview as a snapshot rather than a duplicate Regelwerk manager.
+- [x] Replace Overview stat cards and status pills with an editorial metric
+      band, open pipeline rows and plain status dots.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.

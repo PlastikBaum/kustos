@@ -35,7 +35,7 @@
 
 ### 全局元素
 
-- **Sidebar**：只放 4 个工作区目的地：Overview、History、Regelwerk、Community；Community 当前是预留窗口。Scan 和 Review 是任务页，不作为一级标签；待审计划从 Overview 的待审提示进入。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。顶部使用 Kustos logo/品牌，导航标签居中并带线性图标；底部显示当前 Profile、卷选择、本地状态和版本。
+- **Sidebar**：只放 4 个工作区目的地：Overview、History、Regelwerk、Community；Community 当前是预留窗口。Scan 和 Review 是任务页，不作为一级标签；待审计划从 Overview 的待审提示进入。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。顶部使用 Kustos logo/品牌，导航标签左对齐并带线性图标（英文标签长度不一致，左对齐更稳定）；底部显示当前 Profile、卷选择、本地状态和版本。
 - **Top bar（主页面层级）**：位于右侧主页面内部，左侧是返回按钮和当前页面标题/面包屑；右侧放当前页面的主操作、Profile/卷选择器和 `Ctrl+K` 命令入口。返回按钮靠近侧边栏，只在主页面层级内工作。
 - **Window title bar（窗口级 chrome）**：纯自绘、视觉淡化的 42px 顶栏；左侧是空闲的窗口拖动区域，品牌已经移入 Sidebar；右侧是常驻三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
 - **两个系统**：侧边栏负责品牌和 4 个工作区一级入口；右侧主页面负责页面标题、层级返回和内容。窗口标题栏是第三个全局层，只承载全局 Options 和窗口控制；品牌不在这里重复。
@@ -79,6 +79,8 @@
 ## 3. Overview 首页
 
 首页不让用户面对一片空白，而是永远回答三个问题：**现在是什么状态、下一步做什么、数据是否可信**。
+
+当前预览阶段的实现刻意减少卡片：构建信息用开放式 metric band，流程用无边框行，Regelwerk 用紧凑快照和 `Manage Regelwerk` 入口；不把每个区域都做成独立卡片。
 
 ### 有最近一次扫描时
 
@@ -392,7 +394,7 @@ Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮�
 
 成熟桌面工具的共同点不是“入口越多”，而是**一级入口少、主动作随上下文出现、高级功能可搜索**：
 
-- **Sidebar**：只放 4 个一级入口：Overview、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Scan/Review 是任务页，不作为 Sidebar 标签。Settings 放在标题栏 Options 菜单里，不占主导航。顶部是 logo/品牌；导航文字更大、居中并配线性图标；每条都有当前态；侧边栏可折叠，折叠后保留图标和 tooltip。
+- **Sidebar**：只放 4 个一级入口：Overview、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Scan/Review 是任务页，不作为 Sidebar 标签。Settings 放在标题栏 Options 菜单里，不占主导航。顶部是 logo/品牌；导航文字更大、左对齐并配线性图标；每条都有当前态；侧边栏可折叠，折叠后保留图标和 tooltip。
 - **顶栏**：放当前页面的主操作（Overview 的 `Run scan`、Review 的 `Review plan`、执行页的 `Cancel`），避免主按钮散落在内容区。
 - **Overview 就是 Dashboard**：不新增“Dashboard”与“Overview”两个重复入口。
 - **高级功能**：命令面板（`Ctrl+K`）、设置、详情抽屉中的上下文操作；不把每个规则开关做成侧边栏项目。

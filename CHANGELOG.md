@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Left-aligned navigation and editorial Overview
+
+- Left-aligned sidebar labels and the logo block for the English interface;
+  removed numeric indices while keeping larger labels and linear icons.
+- Replaced Overview stat cards with an open metric band, and replaced pipeline
+  status pills with plain semantic status dots; removed duplicate Local only
+  pipeline badge.
+- Documented the Kugou-inspired hierarchy mapping.
+
 ### Sidebar identity and clearer hierarchy
 
 - Moved the Kustos logo into the sidebar, enlarged and centered navigation labels,

@@ -981,3 +981,44 @@ Fix:
   unchanged; the checked count still updates. A programmatic click on an
   off-screen row may still scroll that row into view, which is expected browser
   behavior.
+
+## 2026-12-19 — Left-aligned English labels and a less card-like Overview
+
+The user corrected the previous centered-sidebar pass: with variable-length
+English labels, left alignment scans better. They also said the Overview cards
+still felt AI-generated and asked how to reference Kugou Music more concretely.
+
+### Changes
+
+- Sidebar nav labels now left-align with a 12px icon gap; the logo/brand block
+  is left-aligned and the index numbers remain removed.
+- Sidebar destination labels keep the larger 15px type while the English word
+  lengths no longer create uneven centered whitespace.
+- Overview's four stat cards were replaced with an open metric band: no borders,
+  backgrounds or rounded boxes; four values share one horizontal rhythm.
+- Pipeline status pills were replaced by small semantic dots and plain labels;
+  the duplicate `Local only` badge was removed from the pipeline header.
+- Overview now reads as an editorial summary (metric band → pipeline rows →
+  compact preset snapshot) instead of a grid of generated-looking cards.
+
+### Kugou reference, concrete mapping
+
+- Kugou's persistent sidebar: Kustos puts logo, left-aligned nav and icons in the
+  sidebar rather than in the window titlebar or as top tabs.
+- Kugou's home content lists and row density: Kustos uses an open metric band,
+  plain workflow rows and a compact pack snapshot instead of a uniform card grid.
+- Kugou's local main-content tabs: Kustos uses task pages (Scan/Review) with the
+  main-page back control, so a task never becomes a heavy sidebar tab.
+- Kugou's global player is a global layer; Kustos keeps global window controls
+  and Options at window level and does not fabricate a fake player/status layer.
+- The reusable rule is structural: persistent primary navigation, lighter home
+  content, task/detail layers above it, and authoritative management on its own
+  page.
+
+### Verification
+
+- Tests: 7 files, 24 tests.
+- Typecheck, full verify, Wails build and smoke test pass.
+- WebView2 visual capture showed the logo + left-aligned nav, open metric band,
+  workflow rows and dialog footer.
+- Temporary screenshots were removed after review.
