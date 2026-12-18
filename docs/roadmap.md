@@ -88,6 +88,9 @@ authorization, journal and verification layers exist and are tested.
       error boundary.
 - [x] Fix checkbox selection jumping the page by keeping the native checkbox
       input at the visual box instead of an off-flow 1x1 element.
+- [x] Adopt a layered navigation scheme: logo + centered sidebar destinations,
+      task pages above them, modal confirmation above tasks, and Overview as a
+      snapshot rather than a duplicate Regelwerk manager.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.

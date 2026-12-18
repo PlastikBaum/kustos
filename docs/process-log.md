@@ -906,6 +906,57 @@ it may have come from an older binary.
 - The debug-only env flag adds a WebView2 remote-debugging port only when set;
   normal launches remain remote-debugging-free.
 
+## 2026-12-19 — Sidebar identity, Overview/Regelwerk division and confirmation footer
+
+The user asked for larger centered sidebar labels with a logo, a cleaner
+confirmation window, and a deliberate hierarchy between the Overview preset
+entry and the Regelwerk tab. The Tencent Cloud console screenshot and Kugou
+Music were used as references.
+
+### Decisions
+
+- Sidebar now carries the Kustos brand at the top and linear icons for the four
+  workspace destinations; labels are larger, centered and no longer use numeric
+  indices.
+- The window title bar no longer repeats the brand; it is purely global chrome
+  for Options and window controls. The empty left side is the drag region.
+- Overview no longer duplicates the full preset table or offers a second
+  `Open Regelwerk` hero button. It shows a compact preset snapshot and a single
+  `Manage Regelwerk` link; Regelwerk remains the authoritative management page.
+- The plan confirmation modal moved its actions into the standard footer:
+  `Close` plus `Request confirmation phrase` before a phrase exists, then
+  `Close`, `New phrase`, `Confirm plan`. The body now contains only the step
+  explanation, challenge phrase and input. This removes the odd left-aligned
+  button inside a large bordered box.
+
+### Hierarchy scheme
+
+- L0 window chrome: Options, window controls, drag area; no workspace nav.
+- L1 Sidebar: Kustos logo + Overview / History / Regelwerk / Community.
+- L2 Task pages: Scan / Review, entered from Overview or a task CTA, back in the
+  main page topbar, `Task` marker; not Sidebar tabs.
+- L3 Modal: plan confirmation.
+- Overview is a dashboard/snapshot; Regelwerk is the single management surface.
+  Scan is an action/task rather than a persistent tab.
+
+### Reference analysis
+
+- Kugou Music: persistent library sidebar, main-content local tabs, global player
+  layer; home cards are shortcuts, not replacements for library pages.
+- Tencent Cloud console: global top bar, product-domain tabs, dashboard resource
+  cards/quick access, with management kept in product pages.
+- The shared pattern is short persistent primary navigation, task/detail layers
+  above it, and dashboard shortcuts that do not recreate management pages.
+
+### Verification
+
+- Frontend tests: 7 files, 24 tests pass.
+- Typecheck, full verify, Wails build and smoke test pass.
+- Live WebView2 checks confirmed the sidebar shows logo + four centered entries,
+  Overview scan navigation keeps Back enabled, and plan confirmation renders its
+  actions in the dialog footer.
+- Temporary UI screenshots were used for visual review and removed afterward.
+
 ### Checkbox page jump: root cause and fix
 
 The second user report showed the entire page moving up with a large blank area

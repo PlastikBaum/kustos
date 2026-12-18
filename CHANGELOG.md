@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Sidebar identity and clearer hierarchy
+
+- Moved the Kustos logo into the sidebar, enlarged and centered navigation labels,
+  added linear icons, and removed duplicate branding from the window title bar.
+- Replaced the Overview management table with a compact preset snapshot and a
+  single `Manage Regelwerk` link; removed the duplicate hero entry.
+- Moved confirmation modal actions into a conventional footer with consistent
+  Close / secondary / primary ordering.
+
 ### Checkbox focus-scroll fix
 
 - Fixed candidate checkbox clicks jumping the page: the hidden native input was

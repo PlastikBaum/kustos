@@ -17,7 +17,7 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Window title bar: Brand / Options / Window controls                    │
+│ Window title bar: Options / Window controls (global chrome)            │
 │ Sidebar              │ Top bar: Back / Title / Context actions        │
 │ Kustos               │                                                │
 │  ├ Overview          │                                                │
@@ -35,10 +35,10 @@
 
 ### 全局元素
 
-- **Sidebar**：只放 4 个工作区目的地：Overview、History、Regelwerk、Community；Community 当前是预留窗口。Scan 和 Review 是任务页，不作为一级标签；待审计划从 Overview 的待审提示进入。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。
+- **Sidebar**：只放 4 个工作区目的地：Overview、History、Regelwerk、Community；Community 当前是预留窗口。Scan 和 Review 是任务页，不作为一级标签；待审计划从 Overview 的待审提示进入。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。顶部使用 Kustos logo/品牌，导航标签居中并带线性图标；底部显示当前 Profile、卷选择、本地状态和版本。
 - **Top bar（主页面层级）**：位于右侧主页面内部，左侧是返回按钮和当前页面标题/面包屑；右侧放当前页面的主操作、Profile/卷选择器和 `Ctrl+K` 命令入口。返回按钮靠近侧边栏，只在主页面层级内工作。
-- **Window title bar（窗口级 chrome）**：纯自绘、视觉淡化的 42px 顶栏；左侧是静态 Kustos/Regelwerk 品牌，不是菜单或首页入口；右侧是常驻三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
-- **两个系统**：侧边栏负责工作区一级入口；右侧主页面负责页面标题、层级返回和内容。窗口标题栏是第三个全局层，只承载品牌、全局 Options 和窗口控制。
+- **Window title bar（窗口级 chrome）**：纯自绘、视觉淡化的 42px 顶栏；左侧是空闲的窗口拖动区域，品牌已经移入 Sidebar；右侧是常驻三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
+- **两个系统**：侧边栏负责品牌和 4 个工作区一级入口；右侧主页面负责页面标题、层级返回和内容。窗口标题栏是第三个全局层，只承载全局 Options 和窗口控制；品牌不在这里重复。
 - **Status bar**：显示扫描/计划/执行状态、警告数量、是否需要管理员、`Local only`。点击任务状态跳转到对应页面。
 - **Command palette**：`Ctrl+K`；只列出当前状态可用的命令，例如 Start scan、Open Regelwerk、Open review。不可用命令显示原因，不安静消失。
 - **导航原则**：一级入口保持少量（当前 4 个）；扫描和方案审查属于任务页，从 Overview 进入并通过主页面返回按钮退出；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
@@ -46,6 +46,18 @@
   1. Sidebar 工作区页：Overview / History / Regelwerk / Community。
   2. 任务页：Scan 和 Review，主页面内显示 `Task` 标识和返回按钮；不作为 Sidebar 标签。
   3. 更高层确认：`Confirm this plan` 使用模态对话框，避免把高风险确认混在审查列表中；扫描中的二次确认也优先使用模态层，而不是新增侧栏页。
+- **Overview 与 Regelwerk 分工**：Overview 是聚合和快照层，只显示已安装 pack 的精简列表与 `Manage Regelwerk` 入口；Regelwerk 标签页是唯一的管理层。Overview 不再重复完整预设表和 `Open Regelwerk` 主按钮，避免两个地方同时承担管理职责。
+
+### 参考与取舍（酷狗音乐、腾讯云控制台）
+
+- **酷狗音乐**：左侧是持久化的库导航，右侧是内容区，顶部搜索/分类属于当前内容区的局部工具，底部播放器是全局层；首页的卡片和推荐是快捷入口，不替代“我的音乐”等库页面。
+- **腾讯云控制台**：顶部是全局账户/搜索/工具层，下面产品域用页签，工作台首页用资源卡和“最近访问”做聚合；真正的资源管理留在对应产品页。首页快捷入口与管理页可以有交叉，但不会在首页重建一套完整管理表。
+- **Kustos 当前方案**：
+  - L0 窗口 chrome：无品牌，只有 Options 和窗口控制；
+  - L1 Sidebar：logo + 工作区四个入口；
+  - L2 任务页：Scan / Review，主页面返回；
+  - L3 模态：方案确认；
+  - Overview 只做快照和快捷入口，Regelwerk 是唯一管理页；Scan 不是 Sidebar 标签，从 Overview 进入，避免保留一个厚重的常驻扫描页。
 
 ### 路由与跳转
 
@@ -59,7 +71,7 @@
 | `#/execute/:executionId` | 执行进度/结果 | 确认执行后 |
 | `#/history` | 历史与审计 | Sidebar、执行完成页 |
 | `#/history/:executionId` | 执行详情 | 历史列表、执行结果 |
-| `#/regelwerk` | Preset 列表 | Sidebar、首页规则卡 |
+| `#/regelwerk` | Preset 列表 | Sidebar、Overview 快照入口 |
 | `#/regelwerk/:packId` | Pack 详情 | Regelwerk 列表、扫描结果中的规则链接 |
 | `#/community` | 社区窗口预留页 | Sidebar；当前无网络能力 |
 | `#/settings` | 设置 | 标题栏 Options 菜单（不占 Sidebar） |
@@ -292,7 +304,7 @@ Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮�
 - 如果菜单里**只有 Settings**，直接使用一个齿轮/Settings 按钮更清楚，点击层级更少。
 - Options 的价值在于承载**应用级动作**，而不是换一种方式进入设置：目前至少包括 Settings、Reload workspace data、About Kustos；后续还可扩展键盘快捷键、打开本地数据目录、导出诊断、更新检查（仅用户主动）。
 - 因此当前保留 Options；如果未来菜单缩减到只剩 Settings，应改回直接 Settings 按钮，避免为了保留菜单而保留菜单。
-- Kustos logo 保持静态品牌/拖动区域，不承担菜单或首页导航功能。
+- Kustos logo 放在 Sidebar 顶部作为静态品牌，不承担菜单或首页导航功能。
 
 - Profile（Office / Developer / Both）及默认 Preset；显示启用包的影响范围。
 - 扫描根/卷、保护路径扩展、风险阈值、确认等级、回收策略、保留期、审计导出。
@@ -380,7 +392,7 @@ Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮�
 
 成熟桌面工具的共同点不是“入口越多”，而是**一级入口少、主动作随上下文出现、高级功能可搜索**：
 
-- **Sidebar**：只放 4 个一级入口：Overview、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Scan/Review 是任务页，不作为 Sidebar 标签。Settings 放在标题栏 Options 菜单里，不占主导航。每条都有图标 + 文字、当前态；侧边栏可折叠，折叠后保留图标和 tooltip。
+- **Sidebar**：只放 4 个一级入口：Overview、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Scan/Review 是任务页，不作为 Sidebar 标签。Settings 放在标题栏 Options 菜单里，不占主导航。顶部是 logo/品牌；导航文字更大、居中并配线性图标；每条都有当前态；侧边栏可折叠，折叠后保留图标和 tooltip。
 - **顶栏**：放当前页面的主操作（Overview 的 `Run scan`、Review 的 `Review plan`、执行页的 `Cancel`），避免主按钮散落在内容区。
 - **Overview 就是 Dashboard**：不新增“Dashboard”与“Overview”两个重复入口。
 - **高级功能**：命令面板（`Ctrl+K`）、设置、详情抽屉中的上下文操作；不把每个规则开关做成侧边栏项目。
