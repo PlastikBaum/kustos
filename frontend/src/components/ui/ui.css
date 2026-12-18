@@ -394,6 +394,19 @@
   display: inline-flex;
 }
 
+.k-menu__trigger {
+  min-width: 32px;
+  padding: 4px 8px;
+  border-color: var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--text);
+}
+
+.k-menu__trigger:hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-bg-hover);
+}
+
 .k-menu__trigger[aria-expanded="true"] {
   background: var(--ui-bg-hover);
   color: var(--text);

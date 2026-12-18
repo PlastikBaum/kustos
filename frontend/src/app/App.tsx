@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Menu } from "../components/ui";
 import { bridge, type Info, type Plan, type PresetSummary } from "../lib/bridge";
+import TitleBar from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
@@ -71,17 +72,12 @@ export default function App() {
   ];
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">K</span>
-          <span>
-            <span className="brand-name">Kustos</span>
-            <span className="brand-sub">Regelwerk</span>
-          </span>
-        </div>
-
-        <nav className="nav" aria-label="Main navigation">
+    <>
+      <div className="window-shell">
+        <TitleBar onHome={() => setSection("overview")} />
+        <div className="app-shell">
+          <aside className="sidebar">
+            <nav className="nav" aria-label="Main navigation">
           {sections.map((entry) => (
             <button
               key={entry.id}
@@ -97,20 +93,30 @@ export default function App() {
         </nav>
 
         <div className="sidebar-foot">
-          <span className="status-dot" aria-hidden="true" />
-          <span>Local only</span>
-          <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
-        </div>
-      </aside>
+              <span className="status-dot" aria-hidden="true" />
+              <span>Local only</span>
+              <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
+            </div>
+          </aside>
 
-      <main className="main">
+          <main className="main">
         <header className="topbar">
           <div>
             <p className="eyebrow">{sectionMeta.index} / Kustos</p>
             <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
           </div>
           <div className="topbar-meta">
-            <Menu label="Options" items={options} />
+            <Menu
+              ariaLabel="Options"
+              label={
+                <svg className="options-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="3" r="1.2" />
+                  <circle cx="8" cy="8" r="1.2" />
+                  <circle cx="8" cy="13" r="1.2" />
+                </svg>
+              }
+              items={options}
+            />
             <span className="pill">Preview build</span>
             <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
           </div>
@@ -163,8 +169,10 @@ export default function App() {
               {section === "settings" && <SettingsPage info={info} onBack={() => setSection("overview")} />}
             </>
           )}
+            </div>
+          </main>
         </div>
-      </main>
+      </div>
 
       <Dialog
         open={aboutOpen}
@@ -196,6 +204,6 @@ export default function App() {
           </div>
         </dl>
       </Dialog>
-    </div>
+    </>
   );
 }

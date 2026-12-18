@@ -10,8 +10,160 @@ body,
 }
 
 html {
+  height: 100%;
   scrollbar-color: rgba(232, 238, 245, 0.16) transparent;
   scrollbar-width: thin;
+}
+
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+}
+
+.window-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 34px;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(7, 9, 12, 0.96);
+  color: var(--muted);
+  user-select: none;
+  --wails-draggable: drag;
+}
+
+.titlebar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  --wails-draggable: no-drag;
+}
+
+.titlebar__brand:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.titlebar__mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--accent);
+  border-radius: 6px 2px 6px 2px;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.titlebar__name {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+
+.titlebar__sub {
+  margin-left: 2px;
+  color: var(--faint);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.titlebar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.window-controls {
+  display: flex;
+  align-self: stretch;
+  margin-left: 8px;
+  --wails-draggable: no-drag;
+}
+
+.window-control {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  --wails-draggable: no-drag;
+}
+
+.window-control:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+.window-control--close:hover {
+  background: #a84747;
+  color: #fff;
+}
+
+.window-control:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+
+.window-control svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.4;
+}
+
+.window-shell .app-shell {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.window-shell .sidebar {
+  position: static;
+  height: 100%;
+}
+
+.window-shell .main {
+  height: 100%;
+  overflow-y: auto;
+}
+
+.options-icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.k-menu__trigger {
+  min-width: 30px;
 }
 
 html::-webkit-scrollbar {
@@ -998,6 +1150,20 @@ button {
   .sticky-actions {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+
+  .window-shell .app-shell {
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  .window-shell .sidebar {
+    height: auto;
+  }
+
+  .window-shell .main {
+    height: auto;
+    overflow: visible;
   }
 }
 
