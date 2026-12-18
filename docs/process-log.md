@@ -239,3 +239,27 @@ in this step.
   undiscoverable or requiring two clicks on the same target. Selection is still
   never authorization.
 - No UI code was changed; frontend F1/F2 implementation still follows the plan.
+
+## 2026-12-19 — Ownership rule elevated to a hard requirement
+
+The user clarified that "atomic modules are all self-owned" is the most
+important prerequisite: both foundational operations and UI controls must be
+owned by Kustos so requirements, visuals and extensions can change without
+rewriting feature code.
+
+- Added ADR 0002 (`docs/adr/0002-owned-atomic-modules.md`).
+- Updated `docs/frontend-plan.md` with the ownership principle and F1 primitive
+  contract/test requirements.
+- Added roadmap section 1b for the frontend ownership foundation.
+- Boundary clarified: "owned" means Kustos owns contract, semantics,
+  accessibility, variants, tokens and tests; we do not reimplement the browser,
+  Win32 or a rendering engine. Third-party headless/logic libraries are allowed
+  only as implementation details behind adapters.
+- Backend already follows this direction: `os`/syscalls are behind platform
+  adapters; domain/engine depend on consumer-owned ports; Wails is confined to
+  the thin facade.
+- Frontend feature pages must not import Radix, TanStack, router internals or
+  Wails runtime directly. The same rule applies to shared route keys, query
+  keys, command IDs and event names.
+- Risk: wrapper sprawl. Keep the primitive API small, test every state that
+  matters and add primitives only when a feature needs them.

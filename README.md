@@ -109,6 +109,10 @@ in [docs/frontend-plan.md](docs/frontend-plan.md). The page-level user flow,
 navigation map, control rules and confirmation matrix are in
 [docs/ux-plan.md](docs/ux-plan.md).
 
+**Ownership rule:** every atomic operation and UI control is Kustos-owned;
+third-party libraries stay behind our adapters. See
+[docs/adr/0002-owned-atomic-modules.md](docs/adr/0002-owned-atomic-modules.md).
+
 ## Versioning
 
 Application releases use Semantic Versioning. Version information is centralised

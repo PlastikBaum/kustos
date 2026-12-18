@@ -16,6 +16,27 @@ confirmation matrix are in [docs/ux-plan.md](ux-plan.md).
 - Stay independent of Wails internals: feature code talks only to a typed bridge
   facade, which can be mocked in tests.
 
+## Ownership principle (hard requirement)
+
+Every atomic operation and every UI control is owned by Kustos. **Owned** means
+Kustos defines the API, semantic states, accessibility, visual rendering and
+tests. Third-party libraries may implement internals behind our contracts, but
+feature code never imports them directly.
+
+- Backend: OS/file/path/scan/plan/execute/store operations live in their own
+  modules with consumer-owned ports; no raw `os`, `syscall`, Wails or Windows
+  calls in features.
+- Frontend: features import only `components/ui` and `lib` adapters. Radix,
+  TanStack, router internals and Wails runtime stay inside primitive or
+  infrastructure wrappers.
+- Every primitive has variants/states (hover, focus-visible, disabled, loading,
+  error, selected, read-only) and tests before a feature uses it.
+- Changes to a theme, wallpaper, density policy or third-party widget library
+  should not require edits in feature code.
+- `lib/bridge.ts` is the only module importing generated Wails bindings.
+
+The full decision is in [ADR 0002](adr/0002-owned-atomic-modules.md).
+
 ## Tech stack
 
 | Concern | Choice | Reason |
@@ -26,7 +47,7 @@ confirmation matrix are in [docs/ux-plan.md](ux-plan.md).
 | Async data | `@tanstack/react-query` | Cache, invalidation and pagination around binding calls |
 | UI-only state | `zustand` | Small, explicit state for selection/filters/panels |
 | Large tables | `@tanstack/react-table` + `@tanstack/react-virtual` | Sorting/filtering/virtualized rows for scan results |
-| Primitives | Radix UI | Accessible unstyled primitives; visual language stays ours |
+| Primitives | Radix UI, wrapped by Kustos primitives | Accessible behaviour inside our API; visual language stays ours |
 | Styling | CSS variables + CSS Modules | Design tokens and isolated feature styles; no component-kit look |
 | Commands/keyboard | custom command registry + `cmdk` | Command palette and keyboard-first workflows |
 | Icons | `lucide-react` | Consistent small icon set |
@@ -64,8 +85,13 @@ Feature rules:
   through `app` or `lib`, not directly into another feature's internals.
 - `lib/bridge.ts` is the only module importing generated Wails bindings. Feature
   code receives typed DTOs and calls the facade.
+- Feature code does not import `@radix-ui/*`, `@tanstack/*`, React Router
+  internals or `@wailsio/runtime`; those stay in `components/ui` or `lib/*`.
 - The UI never imports presets or filesystem code. The Go layer remains the
   source of truth.
+- Names shared between layers are owned too: route helpers, query keys, command
+  IDs and event names are defined once in owned modules, not duplicated as
+  strings.
 
 ## State model
 
@@ -105,6 +131,9 @@ still mean "plan and confirm first".
 - Add providers: QueryClient, error boundary, theme/tokens, command palette.
 - Add routing and feature directories; move the current shell into `app`.
 - Add design tokens for colour, spacing, typography, risk levels and density.
+- Define the owned primitive contracts and implement the first set with keyboard,
+  focus and state tests: Button, Checkbox, Dialog, Field/Input, Badge, Tooltip,
+  Drawer, Progress, EmptyState, Alert, Kbd and PathDisplay.
 - Add the command registry and keyboard shortcut help.
 - Keep all pages read-only.
 

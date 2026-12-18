@@ -59,6 +59,22 @@ Current P0 scan limitations (recorded for the next iteration):
   layer can guarantee excluded children are not removed.
 - No user policy override yet; rules use `enabledByDefault` as the default.
 
+## 1b. Frontend ownership foundation (F1, before feature UI)
+
+- [x] Record the ownership rule in ADR 0002: every atomic operation and UI
+      control is Kustos-owned; third-party libraries stay behind adapters.
+- [ ] Define design tokens (colour, typography, spacing, density, risk colours,
+      motion, wallpaper/theme variables).
+- [ ] Define primitive contracts and implement the first set with state,
+      keyboard and focus tests: Button, Checkbox, Dialog, Field/Input, Badge,
+      Tooltip, Drawer, Progress, EmptyState, Alert, Kbd, PathDisplay.
+- [ ] Add Vitest + Testing Library + mock bridge; test focus, disabled, loading,
+      error, selected and read-only states.
+- [ ] Establish component import rules: features import only `components/ui` and
+      `lib` adapters, never Radix/TanStack/router/Wails runtime directly.
+- [ ] Add a visual/accessibility check for each primitive; keep primitive API
+      small and documented before feature use.
+
 ## 2. Planning and approval (P0)
 
 - [ ] Implement immutable plan building: selection, parent/child overlap,

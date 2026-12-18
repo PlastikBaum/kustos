@@ -36,6 +36,13 @@ All notable changes to Kustos are documented here. The format follows
 - Added the visual direction, dashboard/chart rules, local wallpaper support
   constraints and focus-versus-selection interaction model to the UX plan.
 
+### Documentation
+
+- Added ADR 0002 making Kustos-owned atomic operations and UI primitives a hard
+  architectural requirement.
+- Updated the frontend plan and roadmap with the ownership rule, primitive
+  contract/test requirements and F1 checklist.
+
 ### Known limitations
 
 - Scanner output is buffered/merged before emission; paging and streaming to the
