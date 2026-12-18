@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Visual hierarchy refinement
+
+- Raised the frameless title bar to 42px and removed button borders in favor of
+  fill, hover and focus hierarchy.
+- Widened the sidebar and increased navigation row size and spacing.
+- Reduced panel/table line contrast and shadows, added restrained warm and
+  semantic color accents, and increased main content spacing.
+- Documented the Options-versus-direct-Settings decision in the UX plan.
+
 ### Faded title bar, back stack and persistent Options
 
 - Moved the three-dot Options menu into the window title bar so it is available

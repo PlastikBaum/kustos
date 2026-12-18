@@ -797,3 +797,41 @@ logo for a menu is dubious, and asked for page-stack back navigation.
 - `SettingsPage` and `ReviewPage` no longer carry their own duplicated back
   buttons; the titlebar owns the navigation affordance.
 - A fade/back test covers the enabled Back button and the Settings round trip.
+
+## 2026-12-19 — Titlebar scale, sidebar presence and reducing AI-like uniformity
+
+### Changes
+
+- Raised the custom title bar from 34px to 42px; enlarged brand and window
+  controls.
+- Removed borders from the shared Button primitive and the titlebar Options
+  trigger; hierarchy now comes from fill, hover, focus ring and text weight
+  rather than outlines.
+- Sidebar widened from 236px to 252px; nav rows are taller with larger labels and
+  an accent bar/gradient for the active item instead of an outlined active box.
+- Lowered global border contrast and panel shadows, reduced panel/table line
+  weight, and increased main-content padding.
+- Added restrained color accents (version stat, execution state, active nav) while
+  keeping risk colors semantic.
+
+### Options versus direct Settings
+
+- A standalone Options menu is justified only when it carries multiple
+  application-level actions. Current items: Settings, Reload workspace data,
+  About Kustos.
+- If the menu ever shrinks to just Settings, replace it with a direct settings
+  button. This decision is now recorded in the UX plan.
+
+### Pitfalls / judgment calls
+
+1. **Borderless buttons can lose affordance** — the primary button keeps a
+   filled accent, secondary/ghost buttons keep hover fills, and all buttons keep
+   focus-visible outlines. The visible control hierarchy is now less box-like.
+2. **Lower contrast can hurt accessibility** — semantic risk colors and
+   focus-visible outlines were intentionally left stronger than decorative
+   borders.
+3. **Wider sidebar reduces content width** — the scan table still fits at the
+   current minimum width; this should be rechecked if more columns are added.
+4. **Reducing "AI feel" is not a single toggle** — this pass varies hierarchy,
+   spacing, line weight and color emphasis while preserving consistent interaction
+   behavior. It should be reviewed visually, not only through tests.

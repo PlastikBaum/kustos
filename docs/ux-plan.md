@@ -282,6 +282,13 @@ Regelwerk                                      [Import pack] [Open folder]
 
 Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮打开一个菜单，包含 Settings、Reload workspace data 和 About Kustos。进入 Settings 后，标题栏返回按钮回到上一级页面。
 
+### Options 与直接 Settings 按钮的取舍
+
+- 如果菜单里**只有 Settings**，直接使用一个齿轮/Settings 按钮更清楚，点击层级更少。
+- Options 的价值在于承载**应用级动作**，而不是换一种方式进入设置：目前至少包括 Settings、Reload workspace data、About Kustos；后续还可扩展键盘快捷键、打开本地数据目录、导出诊断、更新检查（仅用户主动）。
+- 因此当前保留 Options；如果未来菜单缩减到只剩 Settings，应改回直接 Settings 按钮，避免为了保留菜单而保留菜单。
+- Kustos logo 保持静态品牌/拖动区域，不承担菜单或首页导航功能。
+
 - Profile（Office / Developer / Both）及默认 Preset；显示启用包的影响范围。
 - 扫描根/卷、保护路径扩展、风险阈值、确认等级、回收策略、保留期、审计导出。
 - 用户 pin/“重要”标记列表；始终在引擎硬保护之上叠加。
@@ -423,6 +430,7 @@ Overview 的数据区采用“数字优先、图表辅助”：
 验收：
 
 - [ ] Sidebar 只有 6 个一级入口（Community 为预留占位）；Settings 通过标题栏 Options 菜单进入，Overview 同时承担 Dashboard 职责。
+- [ ] Options 至少包含两个应用级动作时才保留为菜单；只剩 Settings 时改为直接 Settings 按钮。
 - [ ] 每个 Dashboard 图表都有数字、标签、空状态和加载/错误状态。
 - [ ] 行焦点与 checkbox 选中具有不同视觉状态；勾选不会被行点击误触发。
 - [ ] 壁纸仅使用本地图片；可模糊/暗化/重置；安全确认区和数据表保持可读。
