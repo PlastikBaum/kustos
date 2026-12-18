@@ -14,12 +14,39 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as app$0 from "./internal/app/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as domain$0 from "./internal/domain/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as engine$0 from "./internal/engine/models.js";
+
+/**
+ * BuildPlan freezes selected candidates into an immutable plan.
+ */
+export function BuildPlan(request: engine$0.PlanRequest): $CancellablePromise<domain$0.Plan> {
+    return $Call.ByID(4164978311, request);
+}
 
 /**
  * CancelScan requests cancellation of a running scan session.
  */
 export function CancelScan(scanID: string): $CancellablePromise<void> {
     return $Call.ByID(4190152963, scanID);
+}
+
+/**
+ * ConfirmPlan validates the typed challenge and returns a single-use token.
+ */
+export function ConfirmPlan(planID: string, answer: string): $CancellablePromise<string> {
+    return $Call.ByID(1430789935, planID, answer);
+}
+
+/**
+ * GetPlan returns an immutable plan by ID.
+ */
+export function GetPlan(planID: string): $CancellablePromise<domain$0.Plan> {
+    return $Call.ByID(1109709107, planID);
 }
 
 /**
@@ -41,6 +68,13 @@ export function Info(): $CancellablePromise<app$0.Info> {
  */
 export function ListPresets(): $CancellablePromise<app$0.PresetSummary[] | null> {
     return $Call.ByID(3812862656);
+}
+
+/**
+ * PlanChallenge issues a confirmation phrase for a plan.
+ */
+export function PlanChallenge(planID: string): $CancellablePromise<string> {
+    return $Call.ByID(2329157176, planID);
 }
 
 /**

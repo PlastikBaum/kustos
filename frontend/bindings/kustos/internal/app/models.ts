@@ -7,9 +7,6 @@ import * as domain$0 from "../domain/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as engine$0 from "../engine/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as policy$0 from "../engine/policy/models.js";
 
 /**
  * Info is the application summary exposed to hosts.
@@ -51,7 +48,7 @@ export interface ScanPage {
     "candidates": domain$0.Candidate[] | null;
     "summary": engine$0.ScanSummary;
     "progress": engine$0.ScanProgress;
-    "policyVersions"?: policy$0.PresetVersion[] | null;
+    "policyVersions"?: domain$0.PresetVersion[] | null;
     "error"?: string;
     "startedAt": string;
     "completedAt": string;

@@ -2,10 +2,12 @@
 package app
 
 import (
+	"context"
 	"runtime"
 	"sort"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine"
 	"kustos/internal/engine/policy"
 	"kustos/internal/engine/protect"
 	scanengine "kustos/internal/engine/scan"
@@ -49,6 +51,9 @@ type PresetSummary struct {
 type Service struct {
 	presets        []domain.Preset
 	scans          *ScanManager
+	plans          PlanStore
+	planner        *PlanManager
+	authorizer     *Authorizer
 	policyResolver *policy.Resolver
 	policySnapshot policy.Snapshot
 }
@@ -68,9 +73,13 @@ func New() (*Service, error) {
 	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
 	scans := NewScanManager(scanner, local.SystemClock{}, nil)
 	scans.SetPolicyVersions(resolved.Versions)
+	plans := NewMemoryPlanStore()
 	return &Service{
 		presets:        loaded,
 		scans:          scans,
+		plans:          plans,
+		planner:        NewPlanManager(scans, plans, local.SystemClock{}, nil),
+		authorizer:     NewAuthorizer(plans, local.SystemClock{}, nil),
 		policyResolver: resolver,
 		policySnapshot: resolved,
 	}, nil
@@ -89,6 +98,27 @@ func (s *Service) GetScanPage(request ScanPageRequest) (ScanPage, error) {
 // CancelScan requests cancellation of a running scan session.
 func (s *Service) CancelScan(scanID string) error {
 	return s.scans.Cancel(scanID)
+}
+
+// BuildPlan freezes the selected candidates into an immutable plan.
+func (s *Service) BuildPlan(request engine.PlanRequest) (domain.Plan, error) {
+	return s.planner.Build(context.Background(), request)
+}
+
+// GetPlan returns an immutable plan by ID.
+func (s *Service) GetPlan(planID string) (domain.Plan, error) {
+	return s.plans.Get(planID)
+}
+
+// PlanChallenge issues a confirmation phrase for a plan.
+func (s *Service) PlanChallenge(planID string) (string, error) {
+	return s.authorizer.Challenge(context.Background(), planID)
+}
+
+// ConfirmPlan validates the typed challenge and returns a single-use token.
+// The token cannot execute anything until the executor stage exists.
+func (s *Service) ConfirmPlan(planID, answer string) (string, error) {
+	return s.authorizer.Confirm(context.Background(), planID, answer)
 }
 
 // Info returns a summary of the current build and rule set.

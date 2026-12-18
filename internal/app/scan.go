@@ -11,7 +11,6 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
-	"kustos/internal/engine/policy"
 )
 
 const (
@@ -51,6 +50,19 @@ type ScanPageRequest struct {
 	Limit  int    `json:"limit"`
 }
 
+// ScanSnapshot is the full copy-safe view used by the plan builder. It is not
+// exposed through Wails; callers must page results instead of receiving this.
+type ScanSnapshot struct {
+	ScanID         string
+	Status         ScanStatus
+	PresetIDs      []string
+	Candidates     []domain.Candidate
+	Summary        engine.ScanSummary
+	Progress       engine.ScanProgress
+	PolicyVersions []domain.PresetVersion
+	Error          string
+}
+
 // ScanPage is a bounded, copy-safe view of one scan session.
 type ScanPage struct {
 	ScanID         string                 `json:"scanId"`
@@ -61,7 +73,7 @@ type ScanPage struct {
 	Candidates     []domain.Candidate     `json:"candidates"`
 	Summary        engine.ScanSummary     `json:"summary"`
 	Progress       engine.ScanProgress    `json:"progress"`
-	PolicyVersions []policy.PresetVersion `json:"policyVersions,omitempty"`
+	PolicyVersions []domain.PresetVersion `json:"policyVersions,omitempty"`
 	Error          string                 `json:"error,omitempty"`
 	StartedAt      time.Time              `json:"startedAt"`
 	CompletedAt    time.Time              `json:"completedAt"`
@@ -76,7 +88,7 @@ type scanSession struct {
 	candidates     []domain.Candidate
 	summary        engine.ScanSummary
 	progress       engine.ScanProgress
-	policyVersions []policy.PresetVersion
+	policyVersions []domain.PresetVersion
 	err            string
 	startedAt      time.Time
 	completedAt    time.Time
@@ -92,7 +104,7 @@ type ScanManager struct {
 
 	mu             sync.RWMutex
 	sessions       map[string]*scanSession
-	policyVersions []policy.PresetVersion
+	policyVersions []domain.PresetVersion
 }
 
 // NewScanManager creates a manager around an injected Scanner and Clock.
@@ -114,10 +126,10 @@ func NewScanManager(scanner engine.Scanner, clock engine.Clock, idGenerator func
 
 // SetPolicyVersions records which resolved rule-set versions future scans use.
 // It is copied at Start so each session keeps its own policy identity.
-func (m *ScanManager) SetPolicyVersions(versions []policy.PresetVersion) {
+func (m *ScanManager) SetPolicyVersions(versions []domain.PresetVersion) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.policyVersions = append([]policy.PresetVersion(nil), versions...)
+	m.policyVersions = append([]domain.PresetVersion(nil), versions...)
 }
 
 // Start creates a session and runs the scanner asynchronously. The caller must
@@ -139,7 +151,7 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 		cancel:         cancel,
 		done:           make(chan struct{}),
 		status:         ScanStatusRunning,
-		policyVersions: append([]policy.PresetVersion(nil), m.policyVersions...),
+		policyVersions: append([]domain.PresetVersion(nil), m.policyVersions...),
 		startedAt:      m.clock.Now(),
 	}
 	m.sessions[id] = session
@@ -226,10 +238,37 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 		Candidates:     candidates,
 		Summary:        summary,
 		Progress:       session.progress,
-		PolicyVersions: append([]policy.PresetVersion(nil), session.policyVersions...),
+		PolicyVersions: append([]domain.PresetVersion(nil), session.policyVersions...),
 		Error:          session.err,
 		StartedAt:      session.startedAt,
 		CompletedAt:    session.completedAt,
+	}, nil
+}
+
+// Snapshot returns a full copy of a scan session for internal use by the plan
+// builder. The result is never sent wholesale through Wails.
+func (m *ScanManager) Snapshot(scanID string) (ScanSnapshot, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	session, ok := m.sessions[scanID]
+	if !ok {
+		return ScanSnapshot{}, ErrScanNotFound
+	}
+	candidates := make([]domain.Candidate, 0, len(session.candidates))
+	for _, candidate := range session.candidates {
+		candidates = append(candidates, cloneCandidate(candidate))
+	}
+	summary := session.summary
+	summary.Warnings = append([]string(nil), session.summary.Warnings...)
+	return ScanSnapshot{
+		ScanID:         session.id,
+		Status:         session.status,
+		PresetIDs:      append([]string(nil), session.presetIDs...),
+		Candidates:     candidates,
+		Summary:        summary,
+		Progress:       session.progress,
+		PolicyVersions: append([]domain.PresetVersion(nil), session.policyVersions...),
+		Error:          session.err,
 	}, nil
 }
 

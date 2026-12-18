@@ -1,6 +1,10 @@
 package main
 
-import "kustos/internal/app"
+import (
+	"kustos/internal/app"
+	"kustos/internal/domain"
+	"kustos/internal/engine"
+)
 
 // KustosService is the thin Wails binding facade. All behaviour lives in the
 // application, engine and platform layers; this type only exposes DTOs.
@@ -35,4 +39,24 @@ func (k *KustosService) GetScanPage(request app.ScanPageRequest) (app.ScanPage, 
 // CancelScan requests cancellation of a running scan session.
 func (k *KustosService) CancelScan(scanID string) error {
 	return k.service.CancelScan(scanID)
+}
+
+// BuildPlan freezes selected candidates into an immutable plan.
+func (k *KustosService) BuildPlan(request engine.PlanRequest) (domain.Plan, error) {
+	return k.service.BuildPlan(request)
+}
+
+// GetPlan returns an immutable plan by ID.
+func (k *KustosService) GetPlan(planID string) (domain.Plan, error) {
+	return k.service.GetPlan(planID)
+}
+
+// PlanChallenge issues a confirmation phrase for a plan.
+func (k *KustosService) PlanChallenge(planID string) (string, error) {
+	return k.service.PlanChallenge(planID)
+}
+
+// ConfirmPlan validates the typed challenge and returns a single-use token.
+func (k *KustosService) ConfirmPlan(planID, answer string) (string, error) {
+	return k.service.ConfirmPlan(planID, answer)
 }

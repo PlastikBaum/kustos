@@ -8,5 +8,7 @@ export {
 
 export type {
     Candidate,
+    Plan,
+    PresetVersion,
     Requires
 } from "./models.js";

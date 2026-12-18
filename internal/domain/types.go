@@ -166,14 +166,24 @@ func HigherRisk(a, b Risk) Risk {
 	return b
 }
 
+// PresetVersion records which rule-set version contributed enabled rules.
+type PresetVersion struct {
+	ID           string `json:"id"`
+	Version      string `json:"version"`
+	Rules        int    `json:"rules"`
+	EnabledRules int    `json:"enabledRules"`
+}
+
 // Plan is an immutable, hashable proposal. It is the only input accepted by
 // the future executor.
 type Plan struct {
-	ID           string      `json:"id"`
-	Hash         string      `json:"hash"`
-	PresetIDs    []string    `json:"presetIds"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	Risk         Risk        `json:"risk"`
-	RequiresRoot bool        `json:"requiresRoot"`
-	Candidates   []Candidate `json:"candidates"`
+	ID             string          `json:"id"`
+	Hash           string          `json:"hash"`
+	ScanID         string          `json:"scanId"`
+	PresetIDs      []string        `json:"presetIds"`
+	PolicyVersions []PresetVersion `json:"policyVersions,omitempty"`
+	CreatedAt      time.Time       `json:"createdAt"`
+	Risk           Risk            `json:"risk"`
+	RequiresRoot   bool            `json:"requiresRoot"`
+	Candidates     []Candidate     `json:"candidates"`
 }

@@ -22,21 +22,16 @@ type RuleOverride struct {
 	Risk     *domain.Risk `json:"risk,omitempty"`
 }
 
-// PresetVersion records which rule-set version contributed enabled rules.
-type PresetVersion struct {
-	ID           string `json:"id"`
-	Version      string `json:"version"`
-	Rules        int    `json:"rules"`
-	EnabledRules int    `json:"enabledRules"`
-}
+// PresetVersion is the domain record of the rule-set version used by a policy.
+type PresetVersion = domain.PresetVersion
 
 // Snapshot is the immutable result of policy resolution. Presets contains
 // copies with only enabled rules and is safe to pass to a scanner. Versions
 // records the source version and rule counts for plan/audit use.
 type Snapshot struct {
-	Presets  []domain.Preset `json:"presets"`
-	Versions []PresetVersion `json:"versions,omitempty"`
-	Warnings []string        `json:"warnings,omitempty"`
+	Presets  []domain.Preset        `json:"presets"`
+	Versions []domain.PresetVersion `json:"versions,omitempty"`
+	Warnings []string               `json:"warnings,omitempty"`
 }
 
 // Resolver resolves overrides against a fixed set of loaded presets.
@@ -107,7 +102,7 @@ func (r *Resolver) Resolve(overrides []RuleOverride) (Snapshot, error) {
 			enabledRules = append(enabledRules, cloneRule(rule))
 		}
 
-		snapshot.Versions = append(snapshot.Versions, PresetVersion{
+		snapshot.Versions = append(snapshot.Versions, domain.PresetVersion{
 			ID:           preset.ID,
 			Version:      preset.Version,
 			Rules:        len(preset.Rules),

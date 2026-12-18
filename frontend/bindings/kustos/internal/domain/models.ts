@@ -19,6 +19,32 @@ export interface Candidate {
 }
 
 /**
+ * Plan is an immutable, hashable proposal. It is the only input accepted by
+ * the future executor.
+ */
+export interface Plan {
+    "id": string;
+    "hash": string;
+    "scanId": string;
+    "presetIds": string[] | null;
+    "policyVersions"?: PresetVersion[] | null;
+    "createdAt": string;
+    "risk": Risk;
+    "requiresRoot": boolean;
+    "candidates": Candidate[] | null;
+}
+
+/**
+ * PresetVersion records which rule-set version contributed enabled rules.
+ */
+export interface PresetVersion {
+    "id": string;
+    "version": string;
+    "rules": number;
+    "enabledRules": number;
+}
+
+/**
  * Requires describes preconditions for a Rule.
  */
 export interface Requires {

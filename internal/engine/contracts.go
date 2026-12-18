@@ -72,11 +72,10 @@ type Scanner interface {
 	Scan(ctx context.Context, request ScanRequest, sink CandidateSink) (ScanSummary, error)
 }
 
-// PlanRequest turns a user's selection into an immutable plan.
+// PlanRequest turns a scan selection into an immutable plan.
 type PlanRequest struct {
-	ScanID     string   `json:"scanId"`
-	Selected   []string `json:"selected"`
-	RulePackID string   `json:"rulePackId"`
+	ScanID   string   `json:"scanId"`
+	Selected []string `json:"selected"`
 }
 
 // Planner builds an immutable plan; it must not perform file actions.
@@ -89,6 +88,7 @@ type Planner interface {
 type Authorizer interface {
 	Challenge(ctx context.Context, planID string) (string, error)
 	Confirm(ctx context.Context, planID, answer string) (string, error)
+	Consume(ctx context.Context, token string) (planID string, err error)
 }
 
 // ExecutionProgress is an intentionally small, batchable progress event.

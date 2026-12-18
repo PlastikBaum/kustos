@@ -7,8 +7,19 @@ import type {
   ScanStartRequest,
   ScanStartResult,
 } from "../../bindings/kustos/internal/app/models";
+import type { Plan } from "../../bindings/kustos/internal/domain/models";
+import type { PlanRequest } from "../../bindings/kustos/internal/engine/models";
 
-export type { Info, PresetSummary, ScanPage, ScanPageRequest, ScanStartRequest, ScanStartResult };
+export type {
+  Info,
+  Plan,
+  PlanRequest,
+  PresetSummary,
+  ScanPage,
+  ScanPageRequest,
+  ScanStartRequest,
+  ScanStartResult,
+};
 
 /**
  * The only module allowed to import generated Wails bindings.
@@ -20,4 +31,8 @@ export const bridge = {
   startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
   getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),
   cancelScan: (scanID: string) => KustosService.CancelScan(scanID),
+  buildPlan: (request: PlanRequest) => KustosService.BuildPlan(request),
+  getPlan: (planID: string) => KustosService.GetPlan(planID),
+  planChallenge: (planID: string) => KustosService.PlanChallenge(planID),
+  confirmPlan: (planID: string, answer: string) => KustosService.ConfirmPlan(planID, answer),
 };
