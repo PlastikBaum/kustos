@@ -8,18 +8,17 @@
   gap: 8px;
   min-height: 36px;
   padding: 7px 14px;
-  border: 1px solid var(--ui-border);
+  border: 0;
   border-radius: var(--radius-sm);
   background: var(--ui-bg);
   color: var(--text);
   font: 600 12px/1.2 var(--font-sans);
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .k-button:hover:not(:disabled) {
   background: var(--ui-bg-hover);
-  border-color: var(--ui-border-strong);
 }
 
 .k-button:active:not(:disabled) {
@@ -43,18 +42,15 @@
 }
 
 .k-button--primary {
-  border-color: var(--accent);
   background: var(--accent);
   color: #15181c;
 }
 
 .k-button--primary:hover:not(:disabled) {
   background: #efc784;
-  border-color: #efc784;
 }
 
 .k-button--ghost {
-  border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
@@ -65,7 +61,6 @@
 }
 
 .k-button--danger {
-  border-color: var(--ui-danger);
   background: var(--ui-danger-bg);
   color: var(--danger);
 }
@@ -397,14 +392,14 @@
 .k-menu__trigger {
   min-width: 32px;
   padding: 4px 8px;
-  border-color: var(--ui-border);
-  background: var(--ui-bg);
-  color: var(--text);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
 }
 
 .k-menu__trigger:hover:not(:disabled) {
-  border-color: var(--ui-border-strong);
   background: var(--ui-bg-hover);
+  color: var(--text);
 }
 
 .k-menu__trigger[aria-expanded="true"] {
