@@ -76,6 +76,16 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Task pages and higher-level confirmation
+
+- Removed Scan and Review from the sidebar; they are now task pages opened from
+  Overview and navigated through the main-page Back stack.
+- Added a pending-plan callout on Overview.
+- Moved plan confirmation into a modal Dialog and added an app-level render error
+  boundary with a Reload action.
+- In-page transitions now push history, so Back works after Overview CTAs and
+  task transitions; sidebar top-level navigation resets the stack.
+
 ### Page-level hierarchy
 
 - Moved page Back navigation from the window title bar into the right-hand page

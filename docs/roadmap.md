@@ -82,6 +82,10 @@ authorization, journal and verification layers exist and are tested.
       keeping native scrollbars; candidate tables remain paginated at 20/page.
 - [x] Move Settings out of the sidebar into a topbar Options menu with Settings,
       Reload workspace data and About Kustos; Settings page has a back action.
+- [x] Reduce the sidebar to workspace destinations; make Scan and Review task
+      pages with a main-page back stack.
+- [x] Put plan confirmation into a modal Dialog and add an app-level render
+      error boundary.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.

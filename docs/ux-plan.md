@@ -35,22 +35,26 @@
 
 ### 全局元素
 
-- **Sidebar**：固定 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；Community 当前是预留窗口。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。Review 有待处理计划时显示一个小红点/数字，不使用弹窗打断。
+- **Sidebar**：只放 4 个工作区目的地：Overview、History、Regelwerk、Community；Community 当前是预留窗口。Scan 和 Review 是任务页，不作为一级标签；待审计划从 Overview 的待审提示进入。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。
 - **Top bar（主页面层级）**：位于右侧主页面内部，左侧是返回按钮和当前页面标题/面包屑；右侧放当前页面的主操作、Profile/卷选择器和 `Ctrl+K` 命令入口。返回按钮靠近侧边栏，只在主页面层级内工作。
 - **Window title bar（窗口级 chrome）**：纯自绘、视觉淡化的 42px 顶栏；左侧是静态 Kustos/Regelwerk 品牌，不是菜单或首页入口；右侧是常驻三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
 - **两个系统**：侧边栏负责工作区一级入口；右侧主页面负责页面标题、层级返回和内容。窗口标题栏是第三个全局层，只承载品牌、全局 Options 和窗口控制。
 - **Status bar**：显示扫描/计划/执行状态、警告数量、是否需要管理员、`Local only`。点击任务状态跳转到对应页面。
 - **Command palette**：`Ctrl+K`；只列出当前状态可用的命令，例如 Start scan、Open Regelwerk、Open review。不可用命令显示原因，不安静消失。
-- **导航原则**：一级入口不超过 6 个；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
+- **导航原则**：一级入口保持少量（当前 4 个）；扫描和方案审查属于任务页，从 Overview 进入并通过主页面返回按钮退出；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
+- **页面层级**：
+  1. Sidebar 工作区页：Overview / History / Regelwerk / Community。
+  2. 任务页：Scan 和 Review，主页面内显示 `Task` 标识和返回按钮；不作为 Sidebar 标签。
+  3. 更高层确认：`Confirm this plan` 使用模态对话框，避免把高风险确认混在审查列表中；扫描中的二次确认也优先使用模态层，而不是新增侧栏页。
 
 ### 路由与跳转
 
 | 路由 | 页面 | 入口 |
 |---|---|---|
 | `#/overview` | 首页 | 启动默认页、Sidebar |
-| `#/scan` | 扫描设置和结果 | 首页主 CTA、Sidebar、命令面板 |
-| `#/scan/:scanId` | 某次扫描结果 | 扫描完成、历史详情 |
-| `#/review` | 待审计划 | Review 徽标、首页待审提示 |
+| `#/scan` | 扫描任务：设置和结果 | 首页主 CTA、命令面板；不是 Sidebar 标签 |
+| `#/scan/:scanId` | 某次扫描任务 | 扫描完成、历史详情 |
+| `#/review` | 待审计划任务 | 首页待审提示、Build plan 后 |
 | `#/review/:planId` | 计划审查 | Build plan 后 |
 | `#/execute/:executionId` | 执行进度/结果 | 确认执行后 |
 | `#/history` | 历史与审计 | Sidebar、执行完成页 |
@@ -376,7 +380,7 @@ Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮�
 
 成熟桌面工具的共同点不是“入口越多”，而是**一级入口少、主动作随上下文出现、高级功能可搜索**：
 
-- **Sidebar**：只放 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Settings 放在标题栏 Options 菜单里，不占主导航。每条都有图标 + 文字、当前态、可选徽标（如待审计划数量）。侧边栏可折叠，折叠后保留图标和 tooltip。
+- **Sidebar**：只放 4 个一级入口：Overview、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Scan/Review 是任务页，不作为 Sidebar 标签。Settings 放在标题栏 Options 菜单里，不占主导航。每条都有图标 + 文字、当前态；侧边栏可折叠，折叠后保留图标和 tooltip。
 - **顶栏**：放当前页面的主操作（Overview 的 `Run scan`、Review 的 `Review plan`、执行页的 `Cancel`），避免主按钮散落在内容区。
 - **Overview 就是 Dashboard**：不新增“Dashboard”与“Overview”两个重复入口。
 - **高级功能**：命令面板（`Ctrl+K`）、设置、详情抽屉中的上下文操作；不把每个规则开关做成侧边栏项目。
@@ -430,7 +434,7 @@ Overview 的数据区采用“数字优先、图表辅助”：
 
 验收：
 
-- [ ] Sidebar 只有 6 个一级入口（Community 为预留占位）；Settings 通过标题栏 Options 菜单进入，Overview 同时承担 Dashboard 职责。
+- [ ] Sidebar 只有 4 个一级入口（Community 为预留占位）；Scan/Review 是任务页；Settings 通过标题栏 Options 菜单进入，Overview 同时承担 Dashboard 职责。
 - [ ] Options 至少包含两个应用级动作时才保留为菜单；只剩 Settings 时改为直接 Settings 按钮。
 - [ ] 每个 Dashboard 图表都有数字、标签、空状态和加载/错误状态。
 - [ ] 行焦点与 checkbox 选中具有不同视觉状态；勾选不会被行点击误触发。

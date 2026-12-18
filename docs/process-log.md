@@ -856,3 +856,52 @@ sidebar. Sections should also be less card-like.
   main-page Back control.
 - Clarified in the UX plan that the sidebar, the main page and window chrome are
   three separate layers.
+
+## 2026-12-19 — Scan/Review become task pages; higher-level confirmation
+
+The user reported that the Scan sidebar tab felt heavy, that the Back button did
+nothing after some transitions, and that scan results / plan confirmation should
+use a higher layer to separate functions.
+
+### Implemented
+
+- Sidebar reduced to four workspace destinations: Overview, History, Regelwerk,
+  Community.
+- Scan and Review are now task pages reached from Overview or the pending-plan
+  callout. Their page metadata shows `Task 1` / `Task 2`; they no longer appear as
+  sidebar tabs.
+- Overview shows a pending-plan callout when a plan exists, with a direct
+  `Open review` action.
+- In-page CTA navigation pushes the previous page onto the main-page back stack;
+  sidebar top-level navigation still resets it. The Back button now has an
+  explicit disabled tooltip at root.
+- Plan confirmation moved from an inline section into an owned modal `Dialog`
+  (`Review confirmation…`). The modal contains the typed phrase, token issue and
+  error feedback. The success alert is shown outside only after the modal closes
+  to avoid duplicate messages.
+- Added `AppErrorBoundary` so an unexpected render error does not leave a blank
+  window; it shows the error message and a Reload Kustos action.
+
+### Checkbox render-error investigation
+
+The reported checkbox render error could not be reproduced against the current
+build. Using optional WebView2 CDP debugging (`KUSTOS_WEBVIEW_DEBUG=1`), the
+Selection was exercised against both the two-candidate Office scan and the
+36k-candidate full scan; no React exception was logged, and the selected count,
+size and Build plan button updated correctly. The only console errors were
+missing Wails `custom.js`/favicon resources.
+
+The error boundary and a reproducible build are now in place. If the issue
+recurs, capture the error text from the fallback or WebView2 console; otherwise
+it may have come from an older binary.
+
+### Verification
+
+- Frontend: 7 test files, 24 tests pass.
+- Full `scripts/verify.ps1` passes; Wails desktop build and launch smoke test
+  pass.
+- Live WebView2 check: sidebar shows Overview/History/Regelwerk/Community;
+  Overview -> Scan keeps Back enabled and Back returns to Overview; Scan/Review
+  do not appear as sidebar tabs.
+- The debug-only env flag adds a WebView2 remote-debugging port only when set;
+  normal launches remain remote-debugging-free.
