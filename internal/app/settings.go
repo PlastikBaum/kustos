@@ -175,9 +175,14 @@ func (s *Service) commitSettingsLocked(settings store.Settings, resolved policy.
 			return fmt.Errorf("persist settings: %w", err)
 		}
 	}
+	signature, err := policySignature(resolved)
+	if err != nil {
+		return err
+	}
 	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
-	s.scans.SetScannerAndPolicy(scanner, resolved.Versions)
+	s.scans.SetScannerAndPolicy(scanner, resolved.Versions, signature)
 	s.settings = settings
 	s.policySnapshot = resolved
+	s.policySignature = signature
 	return nil
 }

@@ -1090,3 +1090,66 @@ and rule enable/disable overrides only; plan/scan/audit persistence is next.
 Plan and scan-session persistence, including restart recovery and invalidation
 when rules or policy change. After that: profile/scan-root settings and
 risk-raise editing.
+
+## 2026-12-19 — Round 2: durable scans, plans and history
+
+Priority selected: scan-session and plan persistence, restart recovery and
+policy invalidation. This round adds durable state and a minimal History page;
+execution journals/audit history remain pending.
+
+### Implemented
+
+- Local JSON file helpers in `internal/store`:
+  - atomic `WriteJSON`, missing-aware `ReadJSON`, safe `ListFiles`;
+  - path traversal rejection and owner-only directory creation;
+  - `ErrCorrupt` for decode failures; settings now uses the shared writer.
+- Scan persistence:
+  - terminal scan records written to `scans/<scanId>.json` on completion,
+    cancellation or failure;
+  - archive restore on startup;
+  - restored sessions expose paging, summary, candidate summary, policy
+    signature and list entries;
+  - running scans are not resumed after process exit.
+- Plan persistence:
+  - plans written to `plans/<planId>.json` through an atomic file store;
+  - hash verified on every read;
+  - duplicate IDs rejected;
+  - policy signature stored in the plan/hash;
+  - scans carry the effective policy signature, and plan building rejects a
+    scan whose signature no longer matches;
+  - stale plans are rejected by `GetPlan` and skipped by `ListPlans`.
+- Policy signature:
+  - SHA-256 fingerprint over sorted effective rule definitions, effective risk,
+    conditions, paths, requirements and version/enabled counts;
+  - recomputed whenever local rule overrides change;
+  - future scans use the new signature; existing scans retain the old one.
+- Service startup:
+  - `NewLocal()` / `NewWithStore()` construct the file plan store, load the
+    scan archive and restore terminal scans;
+  - `New()` remains deterministic and in-memory for tests.
+- New APIs: `ListScans()`, `ListPlans()`, `GetScanPage` and `GetPlan` operate on
+  restored data; Wails bindings regenerated.
+- History page now lists persisted scans and valid plans with `Open scan` and
+  `Open plan` actions; plan errors surface in the page.
+- App History state refreshes when entering History and after workspace reload.
+
+### Verification
+
+- Store file helper tests: round-trip, missing file, traversal rejection and
+  corrupt JSON.
+- Scan archive tests: completed scan persisted, restored page/candidates/policy
+  identity and list entry.
+- Plan file-store tests: persistence across reopen, duplicate rejection, hash
+  tamper rejection, policy-stale rejection and list filtering.
+- Service tests: restart restores scans and plans; policy change invalidates
+  persisted plans while preserving scan history; plan build rejects a scan from
+  a different policy signature.
+- Frontend tests: 7 files, 26 tests; typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- End-to-end WebView2 check:
+  - created an Office scan and a plan, saw both files under the temporary data
+    directory;
+  - restarted the app;
+  - History showed one persisted scan and one valid plan;
+  - `Open plan` reopened the review task.
+- Wails desktop build and launch smoke test pass.

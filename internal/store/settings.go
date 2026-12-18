@@ -146,50 +146,15 @@ func (s *Store) LoadSettings() (Settings, error) {
 	return settings, nil
 }
 
-// SaveSettings writes settings.json atomically via a same-directory temp file
-// and rename. The directory is created with owner-only permissions.
+// SaveSettings validates settings and writes settings.json atomically.
 func (s *Store) SaveSettings(settings Settings) error {
 	settings.Version = SettingsVersion
 	if err := settings.Validate(); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return fmt.Errorf("create settings directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode settings: %w", err)
-	}
-	data = append(data, '\n')
-
-	temp, err := os.CreateTemp(s.dir, "settings-*.tmp")
-	if err != nil {
-		return fmt.Errorf("create settings temp file: %w", err)
-	}
-	tempPath := temp.Name()
-	removeTemp := true
-	defer func() {
-		if removeTemp {
-			_ = os.Remove(tempPath)
-		}
-	}()
-
-	if _, err := temp.Write(data); err != nil {
-		_ = temp.Close()
+	if err := s.WriteJSON(settingsFile, settings); err != nil {
 		return fmt.Errorf("write settings: %w", err)
 	}
-	if err := temp.Sync(); err != nil {
-		_ = temp.Close()
-		return fmt.Errorf("sync settings: %w", err)
-	}
-	if err := temp.Close(); err != nil {
-		return fmt.Errorf("close settings: %w", err)
-	}
-	if err := os.Rename(tempPath, s.SettingsPath()); err != nil {
-		return fmt.Errorf("replace settings: %w", err)
-	}
-	removeTemp = false
 	return nil
 }
 

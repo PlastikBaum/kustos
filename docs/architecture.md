@@ -64,9 +64,12 @@ release; these additions are under `[Unreleased]`):
 - Engine ports, fake adapters, safe path resolution, hard protection policy,
   rule conditions, policy resolution/snapshots, reparse-point-aware local
   filesystem adapter and a read-only scanner with stable candidate IDs.
-- Minimal plan framework: immutable plan builder, canonical plan hash,
-  in-memory plan store, challenge/confirm with single-use expiring tokens bound
-  to the plan hash, and Wails/bridge methods for plan building and confirmation.
+- Durable plan framework: immutable plan builder, canonical plan hash, durable
+  plan store with hash verification and policy-signature invalidation,
+  challenge/confirm with single-use expiring tokens bound to the plan hash,
+  and Wails/bridge methods for plan building and confirmation.
+- Durable terminal scan sessions with atomic JSON snapshots and startup restore;
+  History lists persisted scans and valid plans.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
@@ -79,8 +82,8 @@ release; these additions are under `[Unreleased]`):
 
 Not implemented yet:
 
-- Scan-session persistence and streaming candidate output. In-memory paged
-  sessions, Wails bindings and the initial scan/review UI now exist.
+- Running-scan resume and streaming candidate output. Terminal sessions are now
+  persisted and restored; a scan interrupted by process exit is not resumed.
 - Execution-time precondition revalidation (file identity/size/time/process
   state) and hard-link behavior for tree contents.
 - Plan persistence and the authorization state-machine integration with an
@@ -88,9 +91,8 @@ Not implemented yet:
 - Trash/quarantine/recycle-bin execution, journals and undo.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
-- Plan, scan-session and audit persistence. The local settings store exists:
-  versioned `settings.json` is written atomically under the Kustos local data
-  directory and persists rule enable/disable overrides.
+- Audit/journal persistence. Local settings, terminal scan sessions and plans
+  are now stored atomically under the Kustos local data directory.
 - User-defined preset import UI and signing.
 
 Nothing in the current build can delete or move files.

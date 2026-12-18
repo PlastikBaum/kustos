@@ -49,4 +49,20 @@ describe("Kustos shell", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();
   });
+
+  it("lists persisted scans and plans and opens a persisted plan", async () => {
+    const user = userEvent.setup();
+    installMockBridge();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByRole("heading", { name: "Recent scans" })).toBeTruthy();
+    expect(screen.getByText("scan_ui")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Recent plans" })).toBeTruthy();
+    expect(screen.getByText("plan_ui")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Open plan" }));
+    expect(await screen.findByRole("heading", { name: "Review plan_ui" })).toBeTruthy();
+  });
 });

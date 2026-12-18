@@ -71,10 +71,24 @@ export function Info(): $CancellablePromise<app$0.Info> {
 }
 
 /**
+ * ListPlans returns valid plans for the current policy, newest first.
+ */
+export function ListPlans(): $CancellablePromise<app$0.PlanListEntry[] | null> {
+    return $Call.ByID(2547430916);
+}
+
+/**
  * ListPresets returns the installed Regelwerk presets.
  */
 export function ListPresets(): $CancellablePromise<app$0.PresetSummary[] | null> {
     return $Call.ByID(3812862656);
+}
+
+/**
+ * ListScans returns recent scan sessions, including restored sessions.
+ */
+export function ListScans(): $CancellablePromise<app$0.ScanListEntry[] | null> {
+    return $Call.ByID(3233485178);
 }
 
 /**

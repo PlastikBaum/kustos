@@ -26,6 +26,16 @@ func (k *KustosService) ListPresets() []app.PresetSummary {
 	return k.service.ListPresets()
 }
 
+// ListScans returns recent scan sessions, including restored sessions.
+func (k *KustosService) ListScans() []app.ScanListEntry {
+	return k.service.ListScans()
+}
+
+// ListPlans returns valid plans for the current policy, newest first.
+func (k *KustosService) ListPlans() ([]app.PlanListEntry, error) {
+	return k.service.ListPlans()
+}
+
 // GetPolicySettings returns all rules with the current local user overrides.
 func (k *KustosService) GetPolicySettings() (app.PolicySettings, error) {
 	return k.service.GetPolicySettings()

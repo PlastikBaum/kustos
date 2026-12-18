@@ -4,8 +4,10 @@ import type {
   Candidate,
   Info,
   Plan,
+  PlanListEntry,
   PolicySettings,
   PresetSummary,
+  ScanListEntry,
   ScanPage as ScanPageModel,
 } from "../lib/bridge";
 import { bridge, Risk, ScanStatus } from "../lib/bridge";
@@ -147,9 +149,47 @@ export function samplePolicySettings(): PolicySettings {
   };
 }
 
+export function sampleScanListEntry(): ScanListEntry {
+  return {
+    scanId: "scan_ui",
+    status: ScanStatus.ScanStatusCompleted,
+    total: 1,
+    candidateSummary: {
+      candidates: 1,
+      bytes: 1024,
+      fileCandidates: 1,
+      treeCandidates: 0,
+      riskSafe: 1,
+      riskCaution: 0,
+      riskDangerous: 0,
+      riskProtected: 0,
+    },
+    policyVersions: [{ id: "builtin.core", version: "0.1.0", rules: 4, enabledRules: 4 }],
+    startedAt: "2026-12-19T04:00:00.000Z",
+    completedAt: "2026-12-19T04:00:01.000Z",
+  };
+}
+
+export function samplePlanListEntry(): PlanListEntry {
+  const plan = samplePlan();
+  return {
+    id: plan.id,
+    hash: plan.hash,
+    scanId: plan.scanId,
+    createdAt: plan.createdAt,
+    risk: plan.risk,
+    requiresRoot: plan.requiresRoot,
+    candidateCount: plan.candidates?.length ?? 0,
+    estimatedBytes: 1024,
+  };
+}
+
 export function installMockBridge(info: Info = sampleInfo(), presets: PresetSummary[] = samplePresets()) {
   const infoSpy = vi.spyOn(bridge, "info").mockResolvedValue(info);
   const presetsSpy = vi.spyOn(bridge, "listPresets").mockResolvedValue(presets);
   const policySpy = vi.spyOn(bridge, "getPolicySettings").mockResolvedValue(samplePolicySettings());
-  return { infoSpy, presetsSpy, policySpy };
+  const scansSpy = vi.spyOn(bridge, "listScans").mockResolvedValue([sampleScanListEntry()]);
+  const plansSpy = vi.spyOn(bridge, "listPlans").mockResolvedValue([samplePlanListEntry()]);
+  const getPlanSpy = vi.spyOn(bridge, "getPlan").mockResolvedValue(samplePlan());
+  return { infoSpy, presetsSpy, policySpy, scansSpy, plansSpy, getPlanSpy };
 }

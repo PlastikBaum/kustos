@@ -45,6 +45,7 @@ export interface Plan {
     "scanId": string;
     "presetIds": string[] | null;
     "policyVersions"?: PresetVersion[] | null;
+    "policySignature"?: string;
     "createdAt": string;
     "risk": Risk;
     "requiresRoot": boolean;

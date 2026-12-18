@@ -875,6 +875,54 @@ button {
   text-align: right;
 }
 
+.history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.history-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.history-row__identity,
+.history-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.history-row__identity {
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.history-row__identity .mono {
+  color: var(--text);
+}
+
+.history-row__meta {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.history-row__meta .k-button {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
 .empty-card {
   padding: 42px;
 }
@@ -1418,6 +1466,19 @@ button {
   .sticky-actions {
     align-items: flex-start;
     flex-wrap: wrap;
+  }
+
+  .history-row,
+  .policy-rule {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .history-row__meta,
+  .policy-rule__meta {
+    max-width: none;
+    justify-content: flex-start;
+    text-align: left;
   }
 
   .window-shell .app-shell {

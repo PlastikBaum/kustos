@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -65,14 +66,28 @@ type CandidateSummary struct {
 // ScanSnapshot is the full copy-safe view used by the plan builder. It is not
 // exposed through Wails; callers must page results instead of receiving this.
 type ScanSnapshot struct {
-	ScanID         string
-	Status         ScanStatus
-	PresetIDs      []string
-	Candidates     []domain.Candidate
-	Summary        engine.ScanSummary
-	Progress       engine.ScanProgress
-	PolicyVersions []domain.PresetVersion
-	Error          string
+	ScanID          string
+	Status          ScanStatus
+	PresetIDs       []string
+	Candidates      []domain.Candidate
+	Summary         engine.ScanSummary
+	Progress        engine.ScanProgress
+	PolicyVersions  []domain.PresetVersion
+	PolicySignature string
+	Error           string
+}
+
+// ScanListEntry is a bounded summary of one scan session for history views.
+type ScanListEntry struct {
+	ScanID           string                 `json:"scanId"`
+	Status           ScanStatus             `json:"status"`
+	Total            int                    `json:"total"`
+	CandidateSummary CandidateSummary       `json:"candidateSummary"`
+	PolicyVersions   []domain.PresetVersion `json:"policyVersions,omitempty"`
+	PolicySignature  string                 `json:"policySignature,omitempty"`
+	StartedAt        time.Time              `json:"startedAt"`
+	CompletedAt      time.Time              `json:"completedAt,omitempty"`
+	Error            string                 `json:"error,omitempty"`
 }
 
 // ScanPage is a bounded, copy-safe view of one scan session.
@@ -87,6 +102,7 @@ type ScanPage struct {
 	Summary          engine.ScanSummary     `json:"summary"`
 	Progress         engine.ScanProgress    `json:"progress"`
 	PolicyVersions   []domain.PresetVersion `json:"policyVersions,omitempty"`
+	PolicySignature  string                 `json:"policySignature,omitempty"`
 	Error            string                 `json:"error,omitempty"`
 	StartedAt        time.Time              `json:"startedAt"`
 	CompletedAt      time.Time              `json:"completedAt"`
@@ -103,6 +119,7 @@ type scanSession struct {
 	progress         engine.ScanProgress
 	candidateSummary CandidateSummary
 	policyVersions   []domain.PresetVersion
+	policySignature  string
 	err              string
 	startedAt        time.Time
 	completedAt      time.Time
@@ -116,9 +133,11 @@ type ScanManager struct {
 	clock       engine.Clock
 	idGenerator func() (string, error)
 
-	mu             sync.RWMutex
-	sessions       map[string]*scanSession
-	policyVersions []domain.PresetVersion
+	mu              sync.RWMutex
+	sessions        map[string]*scanSession
+	policyVersions  []domain.PresetVersion
+	policySignature string
+	archive         scanArchive
 }
 
 // NewScanManager creates a manager around an injected Scanner and Clock.
@@ -159,13 +178,38 @@ func (m *ScanManager) SetScanner(scanner engine.Scanner) {
 
 // SetScannerAndPolicy replaces the scanner and policy identity together so a
 // new session cannot observe a mixed old/new policy.
-func (m *ScanManager) SetScannerAndPolicy(scanner engine.Scanner, versions []domain.PresetVersion) {
+func (m *ScanManager) SetScannerAndPolicy(scanner engine.Scanner, versions []domain.PresetVersion, signature string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if scanner != nil {
 		m.scanner = scanner
 	}
 	m.policyVersions = append([]domain.PresetVersion(nil), versions...)
+	m.policySignature = signature
+}
+
+// SetArchive attaches durable persistence for completed sessions.
+func (m *ScanManager) SetArchive(archive scanArchive) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.archive = archive
+}
+
+// Restore imports terminal sessions from an archive. Extra sessions are
+// rejected rather than silently replacing a live session with the same ID.
+func (m *ScanManager) Restore(records []scanRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, record := range records {
+		if !validStoredID(record.ScanID) {
+			return fmt.Errorf("invalid restored scan id %q", record.ScanID)
+		}
+		if _, exists := m.sessions[record.ScanID]; exists {
+			return fmt.Errorf("duplicate restored scan id %s", record.ScanID)
+		}
+		m.sessions[record.ScanID] = restoreSession(record, m.clock)
+	}
+	return nil
 }
 
 // Start creates a session and runs the scanner asynchronously. The caller must
@@ -185,13 +229,14 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 	}
 	scanner := m.scanner
 	session := &scanSession{
-		id:             id,
-		presetIDs:      append([]string(nil), request.PresetIDs...),
-		cancel:         cancel,
-		done:           make(chan struct{}),
-		status:         ScanStatusRunning,
-		policyVersions: append([]domain.PresetVersion(nil), m.policyVersions...),
-		startedAt:      m.clock.Now(),
+		id:              id,
+		presetIDs:       append([]string(nil), request.PresetIDs...),
+		cancel:          cancel,
+		done:            make(chan struct{}),
+		status:          ScanStatusRunning,
+		policyVersions:  append([]domain.PresetVersion(nil), m.policyVersions...),
+		policySignature: m.policySignature,
+		startedAt:       m.clock.Now(),
 	}
 	m.sessions[id] = session
 	m.mu.Unlock()
@@ -228,7 +273,17 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 	default:
 		session.status = ScanStatusCompleted
 	}
+	record := scanRecordFromSession(session)
+	archive := m.archive
 	m.mu.Unlock()
+
+	if archive != nil {
+		if saveErr := archive.Save(record); saveErr != nil {
+			m.mu.Lock()
+			session.summary.Warnings = append(session.summary.Warnings, fmt.Sprintf("scan session could not be saved: %v", saveErr))
+			m.mu.Unlock()
+		}
+	}
 	close(session.done)
 }
 
@@ -280,6 +335,7 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 		Summary:          summary,
 		Progress:         session.progress,
 		PolicyVersions:   append([]domain.PresetVersion(nil), session.policyVersions...),
+		PolicySignature:  session.policySignature,
 		Error:            session.err,
 		StartedAt:        session.startedAt,
 		CompletedAt:      session.completedAt,
@@ -302,15 +358,43 @@ func (m *ScanManager) Snapshot(scanID string) (ScanSnapshot, error) {
 	summary := session.summary
 	summary.Warnings = append([]string(nil), session.summary.Warnings...)
 	return ScanSnapshot{
-		ScanID:         session.id,
-		Status:         session.status,
-		PresetIDs:      append([]string(nil), session.presetIDs...),
-		Candidates:     candidates,
-		Summary:        summary,
-		Progress:       session.progress,
-		PolicyVersions: append([]domain.PresetVersion(nil), session.policyVersions...),
-		Error:          session.err,
+		ScanID:          session.id,
+		Status:          session.status,
+		PresetIDs:       append([]string(nil), session.presetIDs...),
+		Candidates:      candidates,
+		Summary:         summary,
+		Progress:        session.progress,
+		PolicyVersions:  append([]domain.PresetVersion(nil), session.policyVersions...),
+		PolicySignature: session.policySignature,
+		Error:           session.err,
 	}, nil
+}
+
+// List returns scan summaries newest first, including restored sessions.
+func (m *ScanManager) List() []ScanListEntry {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	entries := make([]ScanListEntry, 0, len(m.sessions))
+	for _, session := range m.sessions {
+		entries = append(entries, ScanListEntry{
+			ScanID:           session.id,
+			Status:           session.status,
+			Total:            len(session.candidates),
+			CandidateSummary: session.candidateSummary,
+			PolicyVersions:   append([]domain.PresetVersion(nil), session.policyVersions...),
+			PolicySignature:  session.policySignature,
+			StartedAt:        session.startedAt,
+			CompletedAt:      session.completedAt,
+			Error:            session.err,
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].StartedAt.Equal(entries[j].StartedAt) {
+			return entries[i].ScanID > entries[j].ScanID
+		}
+		return entries[i].StartedAt.After(entries[j].StartedAt)
+	})
+	return entries
 }
 
 // Cancel requests cancellation of a session. It is safe after completion.

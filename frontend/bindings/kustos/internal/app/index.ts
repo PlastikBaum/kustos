@@ -8,9 +8,11 @@ export {
 export type {
     CandidateSummary,
     Info,
+    PlanListEntry,
     PolicyRule,
     PolicySettings,
     PresetSummary,
+    ScanListEntry,
     ScanPage,
     ScanPageRequest,
     ScanStartRequest,

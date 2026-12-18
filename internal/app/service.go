@@ -60,9 +60,10 @@ type Service struct {
 	policyResolver *policy.Resolver
 	policySnapshot policy.Snapshot
 
-	settingsStore *store.Store
-	settings      store.Settings
-	settingsMu    sync.RWMutex
+	settingsStore   *store.Store
+	settings        store.Settings
+	settingsMu      sync.RWMutex
+	policySignature string
 }
 
 // New loads the embedded Regelwerk presets and resolves the default policy.
@@ -111,25 +112,52 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 	if err != nil {
 		return nil, err
 	}
+	signature, err := policySignature(resolved)
+	if err != nil {
+		return nil, err
+	}
+	service := &Service{
+		presets:         loaded,
+		policyResolver:  resolver,
+		policySnapshot:  resolved,
+		settingsStore:   settingsStore,
+		settings:        settings,
+		policySignature: signature,
+	}
+	if settingsStore != nil {
+		service.plans = NewFilePlanStore(settingsStore, service.currentPolicySignature)
+	} else {
+		service.plans = NewMemoryPlanStore()
+	}
 	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
 	scans := NewScanManager(scanner, local.SystemClock{}, nil)
-	scans.SetPolicyVersions(resolved.Versions)
-	plans := NewMemoryPlanStore()
-	return &Service{
-		presets: loaded,
-		scans:   scans,
-		plans:   plans,
-		planner: NewPlanManager(scans, plans, local.SystemClock{}, nil, PlanEnvironment{
-			FS:         local.FileSystem{},
-			Process:    local.Process{},
-			Protection: protect.Default(),
-		}),
-		authorizer:     NewAuthorizer(plans, local.SystemClock{}, nil),
-		policyResolver: resolver,
-		policySnapshot: resolved,
-		settingsStore:  settingsStore,
-		settings:       settings,
-	}, nil
+	scans.SetScannerAndPolicy(scanner, resolved.Versions, signature)
+	if settingsStore != nil {
+		archive := newFileScanArchive(settingsStore)
+		scans.SetArchive(archive)
+		records, err := archive.LoadAll()
+		if err != nil {
+			return nil, err
+		}
+		if err := scans.Restore(records); err != nil {
+			return nil, err
+		}
+	}
+	service.scans = scans
+	service.planner = NewPlanManager(scans, service.plans, local.SystemClock{}, nil, PlanEnvironment{
+		FS:              local.FileSystem{},
+		Process:         local.Process{},
+		Protection:      protect.Default(),
+		PolicySignature: service.currentPolicySignature,
+	})
+	service.authorizer = NewAuthorizer(service.plans, local.SystemClock{}, nil)
+	return service, nil
+}
+
+func (s *Service) currentPolicySignature() string {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return s.policySignature
 }
 
 // StartScan starts a read-only scan session.

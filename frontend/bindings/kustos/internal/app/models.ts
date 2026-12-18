@@ -40,6 +40,21 @@ export interface Info {
 }
 
 /**
+ * PlanListEntry is a bounded plan summary for history views.
+ */
+export interface PlanListEntry {
+    "id": string;
+    "hash": string;
+    "scanId": string;
+    "createdAt": string;
+    "risk": domain$0.Risk;
+    "requiresRoot": boolean;
+    "candidateCount": number;
+    "estimatedBytes": number;
+    "policySignature"?: string;
+}
+
+/**
  * PolicyRule is the rule-level view used by the local Regelwerk management UI.
  */
 export interface PolicyRule {
@@ -81,6 +96,21 @@ export interface PresetSummary {
 }
 
 /**
+ * ScanListEntry is a bounded summary of one scan session for history views.
+ */
+export interface ScanListEntry {
+    "scanId": string;
+    "status": ScanStatus;
+    "total": number;
+    "candidateSummary": CandidateSummary;
+    "policyVersions"?: domain$0.PresetVersion[] | null;
+    "policySignature"?: string;
+    "startedAt": string;
+    "completedAt"?: string;
+    "error"?: string;
+}
+
+/**
  * ScanPage is a bounded, copy-safe view of one scan session.
  */
 export interface ScanPage {
@@ -94,6 +124,7 @@ export interface ScanPage {
     "summary": engine$0.ScanSummary;
     "progress": engine$0.ScanProgress;
     "policyVersions"?: domain$0.PresetVersion[] | null;
+    "policySignature"?: string;
     "error"?: string;
     "startedAt": string;
     "completedAt": string;

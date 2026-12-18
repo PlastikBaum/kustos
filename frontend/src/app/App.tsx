@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog } from "../components/ui";
-import { bridge, type Info, type Plan, type PolicySettings, type PresetSummary } from "../lib/bridge";
+import {
+  bridge,
+  type Info,
+  type Plan,
+  type PlanListEntry,
+  type PolicySettings,
+  type PresetSummary,
+  type ScanListEntry,
+} from "../lib/bridge";
 import TitleBar from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
@@ -77,6 +85,9 @@ export default function App() {
   const [policySettings, setPolicySettings] = useState<PolicySettings | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [policyBusy, setPolicyBusy] = useState(false);
+  const [historyScans, setHistoryScans] = useState<ScanListEntry[]>([]);
+  const [historyPlans, setHistoryPlans] = useState<PlanListEntry[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [backStack, setBackStack] = useState<SectionId[]>([]);
@@ -136,7 +147,51 @@ export default function App() {
     setSection(previous);
   };
 
+  useEffect(() => {
+    if (section !== "history" || loading) {
+      return;
+    }
+    let cancelled = false;
+    setHistoryError(null);
+    async function loadHistory() {
+      try {
+        const [nextScans, nextPlans] = await Promise.all([
+          bridge.listScans(),
+          bridge.listPlans(),
+        ]);
+        if (!cancelled) {
+          setHistoryScans(nextScans ?? []);
+          setHistoryPlans(nextPlans ?? []);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setHistoryError(cause instanceof Error ? cause.message : String(cause));
+        }
+      }
+    }
+    void loadHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [section, loading, reloadToken]);
+
   const isTask = section === "scan" || section === "review";
+
+  const handleOpenHistoryScan = (scanID: string) => {
+    setScanId(scanID);
+    navigate("scan", true);
+  };
+
+  const handleOpenHistoryPlan = async (planID: string) => {
+    setHistoryError(null);
+    try {
+      const nextPlan = await bridge.getPlan(planID);
+      setPlan(nextPlan);
+      navigate("review", true);
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
 
   const handleRuleToggle = async (presetID: string, ruleID: string, enabled: boolean) => {
     setPolicyError(null);
@@ -276,7 +331,15 @@ export default function App() {
               {section === "review" && (
                 <ReviewPage plan={plan} onOpenScan={() => navigate("scan", true)} />
               )}
-              {section === "history" && <HistoryPage />}
+              {section === "history" && (
+                <HistoryPage
+                  scans={historyScans}
+                  plans={historyPlans}
+                  error={historyError}
+                  onOpenScan={handleOpenHistoryScan}
+                  onOpenPlan={handleOpenHistoryPlan}
+                />
+              )}
               {section === "rules" && (
                 <RulesPage
                   presets={presets}

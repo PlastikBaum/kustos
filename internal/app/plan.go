@@ -28,12 +28,16 @@ var (
 	ErrPlanExists = errors.New("plan already exists")
 	// ErrPlanIntegrity is returned when a plan's content does not match its hash.
 	ErrPlanIntegrity = errors.New("plan hash mismatch")
+	// ErrPlanStale is returned when a plan was built under different effective
+	// policy rules and can no longer be confirmed or executed.
+	ErrPlanStale = errors.New("plan was built with a stale policy")
 )
 
-// PlanStore persists immutable plans. This first implementation is in memory.
+// PlanStore persists immutable plans.
 type PlanStore interface {
 	Save(plan domain.Plan) error
 	Get(planID string) (domain.Plan, error)
+	List() ([]domain.Plan, error)
 }
 
 // MemoryPlanStore is a concurrency-safe in-memory PlanStore.
@@ -82,29 +86,60 @@ func (s *MemoryPlanStore) Get(planID string) (domain.Plan, error) {
 	if !ok {
 		return domain.Plan{}, fmt.Errorf("%w: %s", ErrPlanNotFound, planID)
 	}
-	expected, err := PlanHash(plan)
-	if err != nil {
+	if err := verifyStoredPlan(plan); err != nil {
 		return domain.Plan{}, err
 	}
-	if subtle.ConstantTimeCompare([]byte(plan.Hash), []byte(expected)) != 1 {
-		return domain.Plan{}, fmt.Errorf("%w: %s", ErrPlanIntegrity, plan.ID)
-	}
 	return clonePlan(plan), nil
+}
+
+// List returns deep copies of all in-memory plans, sorted by creation time.
+func (s *MemoryPlanStore) List() ([]domain.Plan, error) {
+	s.mu.RLock()
+	plans := make([]domain.Plan, 0, len(s.plans))
+	for _, plan := range s.plans {
+		plans = append(plans, clonePlan(plan))
+	}
+	s.mu.RUnlock()
+	for _, plan := range plans {
+		if err := verifyStoredPlan(plan); err != nil {
+			return nil, err
+		}
+	}
+	sort.Slice(plans, func(i, j int) bool { return plans[i].CreatedAt.After(plans[j].CreatedAt) })
+	return plans, nil
+}
+
+func verifyStoredPlan(plan domain.Plan) error {
+	if plan.ID == "" {
+		return errors.New("plan id is required")
+	}
+	if plan.Hash == "" {
+		return ErrPlanIntegrity
+	}
+	expected, err := PlanHash(plan)
+	if err != nil {
+		return err
+	}
+	if subtle.ConstantTimeCompare([]byte(plan.Hash), []byte(expected)) != 1 {
+		return fmt.Errorf("%w: %s", ErrPlanIntegrity, plan.ID)
+	}
+	return nil
 }
 
 // PlanHash hashes canonical plan content, excluding the ID and the hash itself.
 // Lists are normalized so equivalent plans produce the same hash.
 func PlanHash(plan domain.Plan) (string, error) {
 	input := planHashInput{
-		ScanID:         plan.ScanID,
-		PresetIDs:      append([]string(nil), plan.PresetIDs...),
-		PolicyVersions: append([]domain.PresetVersion(nil), plan.PolicyVersions...),
-		CreatedAt:      plan.CreatedAt.UTC(),
-		Risk:           plan.Risk,
-		RequiresRoot:   plan.RequiresRoot,
-		Candidates:     make([]domain.Candidate, len(plan.Candidates)),
-		Preconditions:  make([]domain.CandidatePrecondition, len(plan.Preconditions)),
-		Warnings:       append([]string(nil), plan.Warnings...),
+		ScanID:          plan.ScanID,
+		PresetIDs:       append([]string(nil), plan.PresetIDs...),
+		PolicyVersions:  append([]domain.PresetVersion(nil), plan.PolicyVersions...),
+		PolicySignature: plan.PolicySignature,
+		CreatedAt:       plan.CreatedAt.UTC(),
+		Risk:            plan.Risk,
+		RequiresRoot:    plan.RequiresRoot,
+		Candidates:      make([]domain.Candidate, len(plan.Candidates)),
+		Preconditions:   make([]domain.CandidatePrecondition, len(plan.Preconditions)),
+		Warnings:        append([]string(nil), plan.Warnings...),
 	}
 	sort.Strings(input.PresetIDs)
 	sort.Slice(input.PolicyVersions, func(i, j int) bool {
@@ -148,15 +183,16 @@ func PlanHash(plan domain.Plan) (string, error) {
 }
 
 type planHashInput struct {
-	ScanID         string                         `json:"scanId"`
-	PresetIDs      []string                       `json:"presetIds"`
-	PolicyVersions []domain.PresetVersion         `json:"policyVersions,omitempty"`
-	CreatedAt      time.Time                      `json:"createdAt"`
-	Risk           domain.Risk                    `json:"risk"`
-	RequiresRoot   bool                           `json:"requiresRoot"`
-	Candidates     []domain.Candidate             `json:"candidates"`
-	Preconditions  []domain.CandidatePrecondition `json:"preconditions,omitempty"`
-	Warnings       []string                       `json:"warnings,omitempty"`
+	ScanID          string                         `json:"scanId"`
+	PresetIDs       []string                       `json:"presetIds"`
+	PolicyVersions  []domain.PresetVersion         `json:"policyVersions,omitempty"`
+	PolicySignature string                         `json:"policySignature,omitempty"`
+	CreatedAt       time.Time                      `json:"createdAt"`
+	Risk            domain.Risk                    `json:"risk"`
+	RequiresRoot    bool                           `json:"requiresRoot"`
+	Candidates      []domain.Candidate             `json:"candidates"`
+	Preconditions   []domain.CandidatePrecondition `json:"preconditions,omitempty"`
+	Warnings        []string                       `json:"warnings,omitempty"`
 }
 
 // ScanSnapshotSource gives the planner a full copy of a completed scan.
@@ -167,9 +203,10 @@ type ScanSnapshotSource interface {
 // PlanEnvironment contains the read-only adapters used to freeze and re-check
 // plan preconditions.
 type PlanEnvironment struct {
-	FS         engine.FileSystem
-	Process    engine.Process
-	Protection *protect.Policy
+	FS              engine.FileSystem
+	Process         engine.Process
+	Protection      *protect.Policy
+	PolicySignature func() string
 }
 
 // PlanManager builds immutable plans from a scan snapshot and selected IDs.
@@ -219,6 +256,11 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 	if snapshot.Status != ScanStatusCompleted {
 		return domain.Plan{}, fmt.Errorf("scan %s is %s, not completed", request.ScanID, snapshot.Status)
 	}
+	if m.environment.PolicySignature != nil && snapshot.PolicySignature != "" {
+		if current := m.environment.PolicySignature(); current != "" && current != snapshot.PolicySignature {
+			return domain.Plan{}, fmt.Errorf("%w: scan %s", ErrPlanStale, request.ScanID)
+		}
+	}
 
 	byID := make(map[string]domain.Candidate, len(snapshot.Candidates))
 	for _, candidate := range snapshot.Candidates {
@@ -253,14 +295,15 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 	}
 
 	plan := domain.Plan{
-		ScanID:         snapshot.ScanID,
-		PresetIDs:      planPresetIDs(snapshot),
-		PolicyVersions: append([]domain.PresetVersion(nil), snapshot.PolicyVersions...),
-		CreatedAt:      m.clock.Now(),
-		Risk:           selected[0].Risk,
-		Candidates:     selected,
-		Preconditions:  preconditions,
-		Warnings:       dedupeStrings(append(append([]string(nil), snapshot.Summary.Warnings...), warnings...)),
+		ScanID:          snapshot.ScanID,
+		PresetIDs:       planPresetIDs(snapshot),
+		PolicyVersions:  append([]domain.PresetVersion(nil), snapshot.PolicyVersions...),
+		PolicySignature: snapshot.PolicySignature,
+		CreatedAt:       m.clock.Now(),
+		Risk:            selected[0].Risk,
+		Candidates:      selected,
+		Preconditions:   preconditions,
+		Warnings:        dedupeStrings(append(append([]string(nil), snapshot.Summary.Warnings...), warnings...)),
 	}
 	for _, candidate := range selected[1:] {
 		plan.Risk = domain.HigherRisk(plan.Risk, candidate.Risk)

@@ -209,10 +209,11 @@ type CandidatePrecondition struct {
 type Plan struct {
 	ID             string                  `json:"id"`
 	Hash           string                  `json:"hash"`
-	ScanID         string                  `json:"scanId"`
-	PresetIDs      []string                `json:"presetIds"`
-	PolicyVersions []PresetVersion         `json:"policyVersions,omitempty"`
-	CreatedAt      time.Time               `json:"createdAt"`
+	ScanID          string                  `json:"scanId"`
+	PresetIDs       []string                `json:"presetIds"`
+	PolicyVersions  []PresetVersion         `json:"policyVersions,omitempty"`
+	PolicySignature string                  `json:"policySignature,omitempty"`
+	CreatedAt       time.Time               `json:"createdAt"`
 	Risk           Risk                    `json:"risk"`
 	RequiresRoot   bool                    `json:"requiresRoot"`
 	Candidates     []Candidate             `json:"candidates"`

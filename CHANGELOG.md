@@ -76,6 +76,18 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Durable scans, plans and history
+
+- Added atomic local persistence for terminal scan sessions and plans under
+  `%LOCALAPPDATA%\Kustos\scans` and `plans`.
+- Plans now carry a policy signature, are hash-verified on load, and are
+  rejected or hidden when the effective policy changes.
+- Restored scans remain pageable; restored plans remain confirmable while their
+  policy signature is current.
+- History is now a real page with persisted scans and valid plans, including
+  reopen actions. Running scans are not resumed after process exit.
+- Added shared atomic JSON helpers with traversal protection and tests.
+
 ### Local settings persistence and rule overrides
 
 - Added a versioned, atomically written local `settings.json` under

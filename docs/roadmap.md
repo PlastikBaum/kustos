@@ -49,9 +49,11 @@ authorization, journal and verification layers exist and are tested.
       effective rule/policy snapshot in plans (Stage B planning).
 - [x] Add an in-memory ScanSession manager with stable scan IDs, paged reads,
       cancellation, status/error reporting and copy-safe page DTOs.
-- [ ] Persist/fetch scan sessions beyond process lifetime; keep large result
-      sets out of bindings and event payloads; stream instead of buffering and
-      merging all candidates in the scanner.
+- [x] Persist terminal scan sessions with atomic JSON snapshots and restore
+      them on startup; History lists persisted scans.
+- [ ] Resume a scan interrupted by process exit; keep large result sets out of
+      bindings and event payloads; stream instead of buffering and merging all
+      candidates in the scanner.
 - [x] Add `dmctl scan` (read-only) and a JSON output mode.
 - [x] Add tests and benchmark for traversal, conditions, protected paths,
       cancellation and scanner merging.
@@ -98,8 +100,9 @@ authorization, journal and verification layers exist and are tested.
 - [x] Reference Epic Launcher for flat surfaces, bold uppercase navigation,
       solid active states and lower-noise section typography.
 
-UI currently functional: Overview, Scan, Review, Regelwerk list, Community
-placeholder and Settings/Info. History and full execution remain placeholders.
+UI currently functional: Overview, Scan, Review, History (persisted scans and
+valid plans), Regelwerk listing/rule policy, Community placeholder and
+Settings/Info. Execution and full policy/profile settings remain incomplete.
 
 Stage A (read-only input) is complete for this iteration: in-memory paged
 ScanSession, Policy resolver/snapshot, cross-pack additive precedence,
@@ -162,8 +165,9 @@ is wired yet.
       link count, elevation need, required/running apps and warnings.
 - [x] Add plan hashing and an immutable in-memory PlanStore; a new selection
       creates a new plan.
-- [ ] Persist plans across process lifetime and invalidate them on policy or
-      rule-pack changes.
+- [x] Persist plans across process lifetime, verify their hashes on load and
+      invalidate them through a policy signature when effective rules change.
+- [ ] Add plan retention/cleanup policy and a stale-plan history view.
 - [x] Add confirmation challenges and single-use, expiring tokens bound to the
       plan hash.
 - [ ] Implement the full authorization state machine and reject unconfirmed
@@ -206,13 +210,15 @@ is wired yet.
 ## 5. Policy, settings and audit (P1)
 
 - [~] Define local data layout and atomic persistence under
-      `%LOCALAPPDATA%\Kustos`: versioned `settings.json` with atomic replace is
-      implemented; plans, scans and audit data still need persistence.
+      `%LOCALAPPDATA%\Kustos`: versioned `settings.json`, terminal scans and
+      plans are implemented; audit/journal data still needs persistence.
 - [~] Settings/user policy: local rule enable/disable overrides and reset UI
       are implemented; risk-raise editing, scan roots, protection extensions,
       risk thresholds, confirmation levels, trash strategy and retention remain.
 - [x] Settings page shows data folder, settings version, rule override count,
       and application build information.
+- [x] History page lists persisted terminal scans and valid plans, with actions
+      to reopen a scan or plan.
 - [ ] Add profile selection (Office / Developer / Both) and default preset
       enablement.
 - [ ] Implement append-only audit records and execution journals.
