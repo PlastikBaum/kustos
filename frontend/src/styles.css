@@ -11,6 +11,7 @@ body,
 
 html {
   height: 100%;
+  overflow: hidden;
   scrollbar-color: rgba(232, 238, 245, 0.16) transparent;
   scrollbar-width: thin;
 }

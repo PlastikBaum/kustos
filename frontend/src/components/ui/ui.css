@@ -132,6 +132,7 @@
 }
 
 .k-checkbox {
+  position: relative;
   display: inline-flex;
   align-items: flex-start;
   gap: 10px;
@@ -145,15 +146,23 @@
   cursor: not-allowed;
 }
 
+/* Keep the focusable input on the visual box. A previous 1x1 off-flow input
+   was scrolled into view by Chromium on focus, which jumped the whole page
+   when a candidate checkbox near the viewport edge was clicked. */
 .k-checkbox__input {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  clip-path: inset(50%);
+  top: 1px;
+  left: 0;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.k-checkbox.is-disabled .k-checkbox__input {
+  cursor: not-allowed;
 }
 
 .k-checkbox__box {
