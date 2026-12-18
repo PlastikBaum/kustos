@@ -67,7 +67,8 @@ release; these additions are under `[Unreleased]`):
 
 Not implemented yet:
 
-- Scan-result persistence/paging and UI scan wiring.
+- Scan-session persistence, streaming candidate output and UI scan wiring.
+  In-memory paged sessions and Wails scan bindings now exist.
 - Plan builder and authorization state machine.
 - Trash/quarantine/recycle-bin execution, journals and undo.
 - Windows native volume/process adapters and elevation helper.

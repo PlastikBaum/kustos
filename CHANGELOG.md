@@ -57,6 +57,14 @@ All notable changes to Kustos are documented here. The format follows
 - Updated the frontend plan and roadmap with the ownership rule, primitive
   contract/test requirements and F1 checklist.
 
+### Scan session
+
+- Added an in-memory ScanSession manager with asynchronous start, paged reads,
+  cancellation, status/error reporting and copy-safe scan page DTOs.
+- Added Wails service methods and bridge wrappers for `StartScan`,
+  `GetScanPage` and `CancelScan`.
+- Scan sessions are read-only; no execution or deletion capability was added.
+
 ### Known limitations
 
 - Scanner output is buffered/merged before emission; paging and streaming to the

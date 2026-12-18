@@ -40,10 +40,13 @@ authorization, journal and verification layers exist and are tested.
       exclude patterns and effective risk across matched packs.
 - [x] Give candidates stable IDs and record matched rule IDs and evidence.
 - [ ] Add cross-pack/user-override precedence and surface `requires` metadata on
-      candidates/plans (policy layer).
-- [ ] Persist/fetch scan results with paging; keep large result sets out of
-      bindings and event payloads; stream instead of buffering/merging all
-      candidates.
+      candidates/plans (policy layer). This is the next Stage A item before
+      planning.
+- [x] Add an in-memory ScanSession manager with stable scan IDs, paged reads,
+      cancellation, status/error reporting and copy-safe page DTOs.
+- [ ] Persist/fetch scan sessions beyond process lifetime; keep large result
+      sets out of bindings and event payloads; stream instead of buffering and
+      merging all candidates in the scanner.
 - [x] Add `dmctl scan` (read-only) and a JSON output mode.
 - [x] Add tests and benchmark for traversal, conditions, protected paths,
       cancellation and scanner merging.

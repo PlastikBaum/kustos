@@ -313,3 +313,40 @@ rewriting feature code.
 - Visual review/capture for primitives.
 - Sidebar navigation is still app-level native markup; migrate it to an owned
   pattern when routing lands.
+
+## 2026-12-19 — Stage A: in-memory ScanSession
+
+Implemented the application-level read-only scan session, following the agreed
+priority order.
+
+- `internal/app.ScanManager`: asynchronous `Start`, `GetPage`, `Cancel` and
+  `Wait`; stable `scan_<random>` IDs; running/completed/cancelled/failed states.
+- Paging: default 100, maximum 500, negative offsets rejected, out-of-range
+  offsets return an empty page; each page deep-copies candidate slices.
+- Errors: unknown sessions return `ErrScanNotFound`; scanner failures become
+  `failed` sessions with an error message.
+- `Service` owns a manager wired to `scan.New(local.FileSystem, SystemClock,
+  built-in presets, protect.Default())`; `KustosService` exposes `StartScan`,
+  `GetScanPage`, `CancelScan`.
+- Wails bindings regenerated; `lib/bridge.ts` exposes the three scan methods.
+- Seven manager tests added for completion/paging, copy isolation, bounds,
+  unknown IDs, scanner failure, cancellation and distinct IDs.
+
+### Verification
+
+- `go test ./...` and `go vet ./...` pass.
+- Frontend typecheck and 14 tests pass after regenerating bindings.
+- Wails desktop build succeeds with the new service methods.
+- No destructive capability was added.
+
+### Known limitations / next pitfalls
+
+- Sessions are in-memory and never evicted; restarting the app loses results.
+- The scanner still buffers and merges candidates before invoking the sink, so
+  `GetPage` is a read-side paging boundary, not true streaming yet.
+- No progress events are emitted; the UI can poll `GetPage` and read
+  `ScanPage.Progress` for now.
+- Cross-pack/user-override precedence and `requires` propagation remain the
+  next Stage A item and must be defined before Planner work.
+- Unique-ID collision checking is not enforced for custom ID generators; the
+  production generator uses cryptographic random IDs.
