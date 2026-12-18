@@ -523,3 +523,62 @@ execution or file-mutation capability.
 - Executor-time revalidation and token consumption.
 - Tree-internal hard-link awareness, if the execution model needs it.
 - Plan review UI.
+
+## 2026-12-19 — First runnable pages
+
+### Implemented
+
+- `ScanPage` is now functional against the real Wails service:
+  - preset selection;
+  - start/cancel scan;
+  - poll `GetScanPage` while running;
+  - paged candidate table, warnings, progress and policy versions;
+  - row click opens a candidate detail drawer; the checkbox is the separate
+    selection target (inspect-first selection);
+  - Build plan uses the selected candidate IDs and passes the returned plan to
+    the app shell.
+- App shell keeps the current scan ID across section navigation so the Scan page
+  can resume polling when revisited. Candidate selection is intentionally not
+  persisted across a remount yet.
+- `ReviewPage` now shows:
+  - frozen plan metadata and hash prefix;
+  - candidates, preconditions and warnings;
+  - challenge request and exact typed confirmation;
+  - an explicit statement that token issuance does not execute anything.
+- Added a dedicated local-only Community window as a reserved navigation entry.
+  No network, import, download or execution capability was added.
+- Overview now has direct `Open scan` and `Open Regelwerk` actions.
+- Added page tests for start-scan → select → plan build, challenge/confirm, and
+  the empty review state.
+
+### Verification
+
+- `npm test`: 5 files / 17 tests pass.
+- `npm run typecheck` and `npm run build` pass.
+- A one-off backend integration run with `builtin.office` completed a scan,
+  built a 2-candidate plan with 2 preconditions, generated a challenge and
+  issued a token; the temporary program was removed afterward.
+- Wails desktop build and a 4-second launch smoke test succeed.
+
+### Pitfalls found and fixes
+
+1. **Scan state was lost on section navigation** — the Scan page unmounted and
+   its polling stopped. The app shell now owns the active scan ID and passes it
+   back when the page is revisited; selection state is still page-local.
+2. **Rows must not be checkboxes** — clicking a row opens details, while only
+   the explicit checkbox adds to selection. This implements the inspect-first
+   interaction without making selection a side effect of viewing.
+3. **Wails generated nullable arrays** — plan/candidate fields are nullable;
+   the UI normalizes every collection with `?? []`.
+4. **Plan confirmation is not execution** — the Review page deliberately has no
+   Execute button. The challenge can mint a token, but no executor consumes it.
+5. **Community is a reserved surface** — the nav entry exists, but there is no
+   network client or pack import path behind it.
+
+### Remaining
+
+- Providers, hash routing, command palette and owned sidebar navigation
+  (F1 remainder).
+- History/Settings pages are still informational placeholders.
+- Execution, verification, undo and execution UI (Stage C).
+- Persistent scan sessions and plan storage.

@@ -53,7 +53,17 @@ authorization, journal and verification layers exist and are tested.
 - [x] Add `dmctl scan` (read-only) and a JSON output mode.
 - [x] Add tests and benchmark for traversal, conditions, protected paths,
       cancellation and scanner merging.
-- [ ] Wire the Scan page to the read-only engine through Wails bindings.
+- [x] Wire the Scan page to the read-only engine through Wails bindings, with
+      preset selection, polling/paging, cancellation, selection details and
+      plan building.
+- [x] Add a minimal Review page showing frozen plan metadata, candidates,
+      preconditions, warnings and the challenge/confirm flow. Execution remains
+      unavailable by design.
+- [x] Reserve a local-only Community window as a navigation entry with no
+      network, import or download capability.
+
+UI currently functional: Overview, Scan, Review, Regelwerk list, Community
+placeholder and Settings/Info. History and full execution remain placeholders.
 
 Stage A (read-only input) is complete for this iteration: in-memory paged
 ScanSession, Policy resolver/snapshot, cross-pack additive precedence,
@@ -126,8 +136,9 @@ is wired yet.
       overlap, hard-link, process-state and protected-path precondition tests.
       Process-state changes are recorded as running-app preconditions/warnings;
       execution-time revalidation is still pending with the executor.
-- [ ] Add plan-review UI: risk, evidence, dry-run report and explicit
-      confirmation challenges.
+- [x] Add a minimal plan-review UI: frozen risk/candidates/preconditions,
+      warnings and explicit confirmation challenge.
+- [ ] Expand plan review with full evidence, dry-run report and history links.
 
 ## 3. Execution, verification and recovery (P1, after the safety gate)
 
@@ -168,6 +179,8 @@ is wired yet.
 
 ## 6. Regelwerk community and pack management (P1)
 
+- [x] Reserve a Community navigation window with a local-only placeholder; no
+      network or import capability exists in this build.
 - [ ] Add import preview, validation report and explicit enable/pin/rollback.
 - [ ] Enforce licence and source metadata for community packs; decide the
       project licence before accepting outside packs.

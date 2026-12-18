@@ -1,8 +1,9 @@
 # Kustos frontend framework plan
 
 Status: F1 foundation in progress. Initial design tokens, the first owned
-primitives, Vitest/RTL, a mock bridge and an import-boundary test are
-implemented. Providers, routing, the command palette and visual review remain.
+primitives, Vitest/RTL, a mock bridge, an import-boundary test and the first
+runnable read-only scan/review UI are implemented. Providers, hash routing, the
+command palette, visual review and execution UI remain.
 
 The detailed page-by-page user flow, navigation map, control states and
 confirmation matrix are in [docs/ux-plan.md](ux-plan.md).

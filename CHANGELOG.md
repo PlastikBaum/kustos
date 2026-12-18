@@ -76,6 +76,17 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### First runnable UI pages
+
+- Wired Scan page to StartScan/GetScanPage/CancelScan/BuildPlan with preset
+  selection, paging, polling, warnings, progress, row details and separate
+  checkbox selection.
+- Added a functional minimal Review page for plan metadata, candidates,
+  preconditions, warnings and challenge/confirm.
+- Added a reserved local-only Community window with no network or import
+  capability.
+- Added Overview navigation actions and page-level frontend tests.
+
 ### Plan preconditions and overlap checks
 
 - Added file identity, hard-link counts and required/running application

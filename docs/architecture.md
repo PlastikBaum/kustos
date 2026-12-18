@@ -69,18 +69,22 @@ release; these additions are under `[Unreleased]`):
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
+- First runnable UI: overview navigation, read-only scan with paging and plan
+  building, minimal plan review/challenge/confirm, a reserved local-only
+  Community window and a Wails smoke-tested desktop build.
 - Application/domain/version packages and tests.
 
 Not implemented yet:
 
-- Scan-session persistence, streaming candidate output and UI scan wiring.
-  In-memory paged sessions and Wails scan bindings now exist.
+- Scan-session persistence and streaming candidate output. In-memory paged
+  sessions, Wails bindings and the initial scan/review UI now exist.
 - Execution-time precondition revalidation (file identity/size/time/process
   state) and hard-link behavior for tree contents.
 - Plan persistence and the authorization state-machine integration with an
   executor.
 - Trash/quarantine/recycle-bin execution, journals and undo.
-- Windows native volume/process adapters and elevation helper.
+- Windows native volume adapter and elevation helper (process detection is
+  present on Windows).
 - Store and audit files.
 - User-defined preset import UI and signing.
 
