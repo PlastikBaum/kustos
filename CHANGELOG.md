@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Scrollable result and warning lists
+
+- Added the owned `ScrollBox` primitive with fixed-height scrolling, keyboard
+  focus and styled thin scrollbars.
+- Plan/scan warnings, scan candidates, plan candidates and preconditions now
+  scroll inside bounded boxes with sticky table headers.
+- Retained the page scrollbar as an overflow fallback rather than hiding it.
+
 ### UI density and overview pass
 
 - Replaced the promotional Overview with a workspace dashboard (summary,

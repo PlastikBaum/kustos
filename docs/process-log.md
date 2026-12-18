@@ -648,3 +648,35 @@ status, evidence-bearing tables, restrained serif only for section titles.
 - Providers, hash routing, command palette and owned sidebar nav.
 - Full plan evidence/dry-run view and execution UI.
 - History and settings are intentionally still minimal.
+
+## 2026-12-19 — Bounded scrolling for warnings and candidate lists
+
+The user reported that 72 plan warnings expanded vertically and that candidates
+still behaved like an unbounded page list; also questioned whether the page
+scrollbar should remain.
+
+### Implemented
+
+- Added owned `ScrollBox` primitive with `maxHeight`, focus-visible outline,
+  ARIA region label when provided and styled thin native scrollbars.
+- Plan warnings now render inside a 180px scroll box.
+- Scan warnings render inside a 160px scroll box instead of truncating to five.
+- Scan candidate table is inside a 430px scroll box; plan candidates 360px;
+  preconditions 260px. Table headers are sticky within those boxes.
+- Page-level scrollbar remains: it is the correct fallback when the overall
+  window content exceeds the viewport. It was styled thinner/darker, not hidden.
+- Added a ScrollBox primitive test; frontend tests are now 18.
+
+### Important distinction
+
+This is a **bounded scroll list**, not engine-level streaming. The scanner still
+buffers/merges candidates and the UI polls completed pages. Real incremental
+candidate updates during a scan would require changing the scanner sink and
+session storage, and is not part of this pass.
+
+### Why keep the outer scrollbar
+
+Hiding the outer scrollbar would only hide overflow, not remove it. The inner
+list boxes keep local lists bounded; the outer scrollbar stays for accessibility
+and for small windows where the overview/summary panels themselves exceed the
+window height.

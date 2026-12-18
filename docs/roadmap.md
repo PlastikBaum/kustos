@@ -68,6 +68,9 @@ authorization, journal and verification layers exist and are tested.
       and explicit `Page X of Y` pagination.
 - [x] Apply a dark native Windows title-bar theme; a full frameless custom title
       bar remains an open design decision.
+- [x] Use bounded internal scroll boxes for plan/scan warnings, candidates and
+      preconditions, with sticky table headers; retain the page scrollbar only
+      when page content actually overflows.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.
