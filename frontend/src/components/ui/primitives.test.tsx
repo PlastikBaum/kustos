@@ -13,6 +13,7 @@ import {
   Kbd,
   PathDisplay,
   Progress,
+  ScrollBox,
 } from "./index";
 
 function CheckboxHarness() {
@@ -93,6 +94,15 @@ describe("owned UI primitives", () => {
     const input = screen.getByLabelText("Scan root");
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("alert").textContent).toContain("A root is required");
+  });
+
+  it("ScrollBox exposes a labelled scroll region", () => {
+    render(
+      <ScrollBox maxHeight={120} ariaLabel="Warnings">
+        <p>First warning</p>
+      </ScrollBox>,
+    );
+    expect(screen.getByRole("region", { name: "Warnings" }).textContent).toContain("First warning");
   });
 
   it("Alert uses alert semantics for danger and status for info", () => {

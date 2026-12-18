@@ -12,6 +12,7 @@ export { EmptyState } from "./EmptyState";
 export { Alert } from "./Alert";
 export type { AlertTone } from "./Alert";
 export { Kbd } from "./Kbd";
+export { ScrollBox } from "./ScrollBox";
 export { PathDisplay } from "./PathDisplay";
 export { Tooltip } from "./Tooltip";
 export { Dialog } from "./Dialog";

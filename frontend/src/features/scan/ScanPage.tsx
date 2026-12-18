@@ -8,6 +8,7 @@ import {
   EmptyState,
   PathDisplay,
   Progress,
+  ScrollBox,
   type BadgeTone,
 } from "../../components/ui";
 import {
@@ -284,12 +285,13 @@ export default function ScanPage({
 
           {warnings.length > 0 ? (
             <Alert tone="warning" title={`${warnings.length} scan warning${warnings.length === 1 ? "" : "s"}`}>
-              <ul className="warning-list">
-                {warnings.slice(0, 5).map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-                {warnings.length > 5 ? <li>…and {warnings.length - 5} more</li> : null}
-              </ul>
+              <ScrollBox maxHeight={160} ariaLabel="Scan warnings">
+                <ul className="warning-list">
+                  {warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              </ScrollBox>
             </Alert>
           ) : null}
 
@@ -346,7 +348,7 @@ export default function ScanPage({
               <Button onClick={() => void startScan()}>Scan again</Button>
             </EmptyState>
           ) : (
-            <div className="data-table-wrap">
+            <ScrollBox maxHeight={430} className="data-table-wrap" ariaLabel="Scan candidates">
               <table className="data-table">
                 <colgroup>
                   <col className="col-select" />
@@ -399,7 +401,7 @@ export default function ScanPage({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollBox>
           )}
 
           <div className="pager">

@@ -7,6 +7,7 @@ import {
   Field,
   Input,
   PathDisplay,
+  ScrollBox,
   type BadgeTone,
 } from "../../components/ui";
 import { bridge, Risk, type Plan } from "../../lib/bridge";
@@ -160,11 +161,13 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
 
         {warnings.length > 0 ? (
           <Alert tone="warning" title={`${warnings.length} plan warning${warnings.length === 1 ? "" : "s"}`}>
-            <ul className="warning-list">
-              {warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
+            <ScrollBox maxHeight={180} ariaLabel="Plan warnings">
+              <ul className="warning-list">
+                {warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </ScrollBox>
           </Alert>
         ) : null}
       </section>
@@ -177,7 +180,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
           </div>
           <span className="muted">{formatBytes(totalSize)}</span>
         </div>
-        <div className="data-table-wrap">
+        <ScrollBox maxHeight={360} className="data-table-wrap" ariaLabel="Plan candidates">
           <table className="data-table">
             <thead>
               <tr>
@@ -204,7 +207,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollBox>
       </section>
 
       {preconditions.length > 0 ? (
@@ -215,7 +218,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
               <h3>Preconditions</h3>
             </div>
           </div>
-          <div className="data-table-wrap">
+          <ScrollBox maxHeight={260} className="data-table-wrap" ariaLabel="Plan preconditions">
             <table className="data-table">
               <thead>
                 <tr>
@@ -242,7 +245,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollBox>
         </section>
       ) : null}
 
