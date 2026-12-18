@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Owned frameless window title bar
+
+- Replaced the native Windows title bar with a Kustos-owned frameless title bar,
+  including brand/home, local status, drag region and minimize/maximize/close
+  controls.
+- Converted the topbar Options trigger to a visible three-dot icon button with
+  an accessible label; the logo now returns to Overview instead of hiding a
+  menu.
+
 ### Virtualized warnings and topbar Options menu
 
 - Added an owned fixed-row-height VirtualList and applied it to plan/scan warning

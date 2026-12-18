@@ -726,3 +726,43 @@ Settings.
 - 5 test files, 21 tests pass.
 - Typecheck/build pass.
 - Wails desktop build/smoke test is rerun after the change.
+
+## 2026-12-19 — Owned frameless window chrome and explicit Options trigger
+
+The user could not see the previous text "Options" control, asked whether a
+logo-click menu is dated, and asked for a fully Kustos-owned window border.
+
+### Decisions
+
+- The logo now means **home**, not a hidden menu. Clicking it returns to
+  Overview.
+- Options is an explicit three-dot icon button with `aria-label="Options"` in
+  the topbar. It opens Settings, Reload workspace data and About Kustos.
+- The native Windows title bar is replaced by a 34px Kustos-owned frameless
+  title bar:
+  - K/Regelwerk brand on the left;
+  - Local-only status;
+  - minimize, maximize/restore and close controls;
+  - blank titlebar area can drag the window;
+  - logo and window controls are marked no-drag;
+  - double-clicking the blank area toggles maximize/restore.
+
+### Implementation notes
+
+- Wails window is now `Frameless: true`.
+- Drag behavior uses Wails' `--wails-draggable` CSS mechanism, not browser
+  `-webkit-app-region` alone. Controls override it to `no-drag`.
+- Window actions live behind `lib/window.ts`; the titlebar does not import the
+  Wails runtime directly.
+- The fixed 100vh shell moved page scrolling into `.main`; mobile layout gets an
+  explicit scroll fallback.
+- A titlebar test covers the home action and all three window-control labels.
+
+### Verification
+
+- Frontend tests: 6 files, 22 tests pass.
+- `npm run typecheck` and `npm run build` pass.
+- Wails desktop build and a launch smoke test pass.
+- Real drag/maximize/close behavior still requires manual verification on the
+  Windows desktop; the build/launch smoke test covers startup, not gesture
+  correctness.

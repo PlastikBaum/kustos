@@ -35,7 +35,8 @@
 ### 全局元素
 
 - **Sidebar**：固定 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；Community 当前是预留窗口。Settings 不进入主导航，通过顶栏的 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。Review 有待处理计划时显示一个小红点/数字，不使用弹窗打断。
-- **Top bar**：左侧是当前页面标题和面包屑；右侧放当前页面的主操作、Options 菜单（Settings、Reload workspace data、About Kustos）、Profile/卷选择器和 `Ctrl+K` 命令入口。
+- **Top bar**：左侧是当前页面标题和面包屑；右侧放当前页面的主操作、Options 菜单（三个点的显式按钮，包含 Settings、Reload workspace data、About Kustos）、Profile/卷选择器和 `Ctrl+K` 命令入口。
+- **Window title bar**：纯自绘 34px 顶栏；左侧 Kustos 标记和品牌，点击返回 Overview，不把它做成隐藏菜单；中间/右侧显示 Local only；最右侧是最小化、最大化/还原和关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。
 - **Status bar**：显示扫描/计划/执行状态、警告数量、是否需要管理员、`Local only`。点击任务状态跳转到对应页面。
 - **Command palette**：`Ctrl+K`；只列出当前状态可用的命令，例如 Start scan、Open Regelwerk、Open review。不可用命令显示原因，不安静消失。
 - **导航原则**：一级入口不超过 6 个；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
