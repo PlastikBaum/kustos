@@ -8,9 +8,10 @@ identify candidates, build an immutable plan, ask the user to approve it, execut
 only that plan, verify the result and support undo where the chosen strategy
 allows it.
 
-**Status: 0.1.0 foundation build.** The desktop shell, Regelwerk preset layer and
-CLI validation path are in place. Scanning, planning and execution are
-deliberately not wired yet, and there is no destructive operation in this build.
+**Status: 0.1.0 foundation tag plus P0 read-only scan work in `[Unreleased]`.**
+The desktop shell, Regelwerk preset layer, CLI validation and a read-only scan
+engine are in place. The UI scan wiring, planning and execution are deliberately
+not wired yet, and there is no destructive operation in this build.
 
 ## Stack
 
@@ -78,6 +79,8 @@ go vet ./...
 go run ./cmd/dmctl version
 go run ./cmd/dmctl presets list
 go run ./cmd/dmctl presets validate
+go run ./cmd/dmctl scan --preset builtin.core --limit 20
+go run ./cmd/dmctl scan --preset builtin.office --json
 
 # Full local verification (frontend build + Go vet/test + CLI validation)
 .\scripts\verify.ps1

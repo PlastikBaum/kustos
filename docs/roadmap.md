@@ -25,26 +25,39 @@ authorization, journal and verification layers exist and are tested.
 - [x] CI workflow (frontend build, Go vet/test, CLI validation) and tag-triggered
       release workflow.
 - [x] Architecture, conventions, versioning and ADR documents.
-- [x] Git repository initialised and files staged.
-- [ ] Configure Git identity, create the initial commit and tag `v0.1.0`.
+- [x] Git repository initialised, identity configured, initial commit `9036601`
+      created and tag `v0.1.0` placed.
 
 ## 1. Read-only scan engine (next, P0)
 
-- [ ] Define consumer-owned ports in `internal/engine`: file enumeration,
-      volumes, process checks and clock; add a fake implementation for tests.
-- [ ] Implement safe path resolution: environment variables, globs, duplicate
-      target removal, reparse-point policy and protected-root rejection.
-- [ ] Implement streaming file/tree scanning with cancellation, progress
-      batching and per-path warnings.
-- [ ] Implement rule matching: include/exclude precedence, age/size/extension
-      conditions, `requires` metadata and effective risk.
-- [ ] Give candidates stable IDs and record matched rule IDs and evidence.
+- [x] Define consumer-owned ports in `internal/engine`: file enumeration,
+      volumes, process checks and clock; add fake implementations for tests.
+- [x] Implement safe path resolution: `%VAR%` expansion, globs, duplicate
+      target removal, parent-traversal rejection and protected-root policy.
+- [x] Implement streaming file/tree traversal with cancellation, throttled
+      progress events and per-path warnings.
+- [x] Implement rule matching: scope, age/size/extension conditions, per-rule
+      exclude patterns and effective risk across matched packs.
+- [x] Give candidates stable IDs and record matched rule IDs and evidence.
+- [ ] Add cross-pack/user-override precedence and surface `requires` metadata on
+      candidates/plans (policy layer).
 - [ ] Persist/fetch scan results with paging; keep large result sets out of
-      bindings and event payloads.
-- [ ] Add `dmctl scan` (read-only) and a JSON output mode.
-- [ ] Add tests and benchmarks for traversal, conditions, duplicate targets,
-      overlap/precedence and large directory trees.
+      bindings and event payloads; stream instead of buffering/merging all
+      candidates.
+- [x] Add `dmctl scan` (read-only) and a JSON output mode.
+- [x] Add tests and benchmark for traversal, conditions, protected paths,
+      cancellation and scanner merging.
 - [ ] Wire the Scan page to the read-only engine through Wails bindings.
+
+Current P0 scan limitations (recorded for the next iteration):
+
+- Scanner candidates are merged and emitted after traversal; result paging and
+  streaming to the host are still pending.
+- Summary file/dir/byte counters are traversal counts and can double-count when
+  two rules inspect the same tree.
+- Tree rules with `exclude` patterns are skipped with a warning until the plan
+  layer can guarantee excluded children are not removed.
+- No user policy override yet; rules use `enabledByDefault` as the default.
 
 ## 2. Planning and approval (P0)
 

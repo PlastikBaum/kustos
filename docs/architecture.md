@@ -54,19 +54,23 @@ Invariants:
 
 ## Current foundation state
 
-Implemented in 0.1.0:
+Implemented as of the P0 scan milestone (0.1.0 tag remains the foundation
+release; these additions are under `[Unreleased]`):
 
 - Wails shell and one bound `KustosService` (Info, ListPresets).
 - Regelwerk loader/validator and embedded built-in presets.
-- CLI `dmctl` for version and preset validation.
+- CLI `dmctl` for version, preset validation and read-only scanning.
+- Engine ports, fake adapters, safe path resolution, hard protection policy,
+  rule conditions, reparse-point-aware local filesystem adapter and a read-only
+  scanner with stable candidate IDs.
 - Application/domain/version packages and tests.
 
 Not implemented yet:
 
-- Engine scanning and candidate aggregation.
+- Scan-result persistence/paging and UI scan wiring.
 - Plan builder and authorization state machine.
 - Trash/quarantine/recycle-bin execution, journals and undo.
-- Windows native adapters and elevation helper.
+- Windows native volume/process adapters and elevation helper.
 - Store and audit files.
 - User-defined preset import UI and signing.
 

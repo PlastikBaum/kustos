@@ -24,5 +24,7 @@ review flows and a strict consent boundary around file actions.
 - The UI can iterate independently from the Go engine through typed bindings.
 - No local port, browser process or single-tenant HTTP server is needed.
 - The foundation can be tested on any platform until Windows adapters are added.
+  The portable local filesystem adapter already skips Windows reparse points via
+  `GetFileAttributes`; a raw Windows adapter can replace it later.
 - Scanning, planning, execution and Windows integration must be added behind the
   documented safety contract; they are intentionally absent from 0.1.0.

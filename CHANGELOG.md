@@ -4,6 +4,36 @@ All notable changes to Kustos are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Engine ports for filesystem, clock, volume and process checks, plus fake
+  implementations used by tests.
+- Safe path module: `%VAR%` expansion (literal `$` preserved), glob expansion,
+  duplicate target removal and parent-traversal rejection.
+- Hard protection policy for volume roots, system directories, protected file
+  names and protected path segments.
+- Rule condition matching for age, size, extensions and per-rule excludes.
+- Portable read-only local filesystem adapter which skips Windows reparse
+  points.
+- Read-only scanner with scope handling, tree-size aggregation, cancellation,
+  throttled progress, warnings and stable candidate IDs/evidence.
+- `dmctl scan` with human-readable and JSON output and an optional candidate
+  limit.
+- Engine tests for path handling, protection, rule conditions, scanning,
+  merging, protection, cancellation and a scan benchmark.
+
+### Known limitations
+
+- Scanner output is buffered/merged before emission; paging and streaming to the
+  host are not implemented.
+- Summary counters are traversal counts and may double-count across rules.
+- Tree rules with `exclude` patterns are skipped with a warning until the plan
+  layer can enforce excludes.
+- Cross-pack/user override precedence and `requires` metadata surfaced to plans
+  are still pending.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added
