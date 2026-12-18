@@ -63,17 +63,24 @@ Current P0 scan limitations (recorded for the next iteration):
 
 - [x] Record the ownership rule in ADR 0002: every atomic operation and UI
       control is Kustos-owned; third-party libraries stay behind adapters.
-- [ ] Define design tokens (colour, typography, spacing, density, risk colours,
-      motion, wallpaper/theme variables).
-- [ ] Define primitive contracts and implement the first set with state,
-      keyboard and focus tests: Button, Checkbox, Dialog, Field/Input, Badge,
-      Tooltip, Drawer, Progress, EmptyState, Alert, Kbd, PathDisplay.
-- [ ] Add Vitest + Testing Library + mock bridge; test focus, disabled, loading,
+- [x] Define initial design tokens (colour, typography, spacing, density, risk
+      colours, motion and placeholder theme/wallpaper variables) in
+      `frontend/src/styles/tokens.css`.
+- [x] Implement the first owned primitives with state, keyboard and focus
+      tests: Button, Checkbox, Dialog, Field/Input, Badge, Tooltip, Drawer,
+      Progress, EmptyState, Alert, Kbd, PathDisplay.
+- [x] Add Vitest + Testing Library + mock bridge; test focus, disabled, loading,
       error, selected and read-only states.
-- [ ] Establish component import rules: features import only `components/ui` and
-      `lib` adapters, never Radix/TanStack/router/Wails runtime directly.
-- [ ] Add a visual/accessibility check for each primitive; keep primitive API
-      small and documented before feature use.
+- [x] Establish and test the component import boundary: feature/app code cannot
+      import Radix/TanStack/router/Wails runtime directly.
+- [x] Add basic accessibility assertions (roles, labels, aria-invalid, error
+      alerts, modal focus/Escape) for the first primitive set.
+- [ ] Add visual review/Storybook-style capture for each primitive; keep the
+      primitive API small and documented before feature use.
+- [ ] Add providers (QueryClient, ErrorBoundary, theme), hash routing and a
+      command registry with `Ctrl+K`.
+- [ ] Replace the remaining raw shell navigation/test controls with owned
+      patterns; currently the sidebar nav is app-level native markup.
 
 ## 2. Planning and approval (P0)
 

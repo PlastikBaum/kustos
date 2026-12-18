@@ -263,3 +263,53 @@ rewriting feature code.
   keys, command IDs and event names.
 - Risk: wrapper sprawl. Keep the primitive API small, test every state that
   matters and add primitives only when a feature needs them.
+
+## 2026-12-19 — F1 frontend ownership foundation (first slice)
+
+### Implemented
+
+- Design tokens extracted to `frontend/src/styles/tokens.css`; added UI,
+  semantic risk, spacing, motion and theme/wallpaper-ready variables.
+- Owned primitives in `frontend/src/components/ui`:
+  Button, Badge, Checkbox, Field, Input, Progress, EmptyState, Alert, Kbd,
+  PathDisplay, Tooltip, Dialog, Drawer. Dialog/Drawer use a shared focus-trap
+  hook; no third-party UI package is imported.
+- Vitest + Testing Library + user-event + jsdom; `vitest.config.ts` and test
+  setup with cleanup/restoreAllMocks.
+- Mock bridge facade and an App shell test; tests do not call the Go service.
+- Import-boundary test forbids feature/app code from importing Radix, TanStack,
+  router internals or Wails runtime directly.
+- Scan placeholder migrated to owned `Button`/`EmptyState`.
+- `scripts/verify.ps1` and CI now run frontend tests.
+
+### Verification
+
+- `npm test`: 4 files / 14 tests passed.
+- `npm run typecheck` and `npm run build` pass.
+- Test coverage includes focus, Escape, disabled, loading, error, selected,
+  invalid and read-only states, plus ARIA roles on primitives.
+
+### Pitfalls found and fixes
+
+1. **Generated models are TypeScript interfaces, not classes** — the first mock
+   bridge called `new Info(...)`; typecheck and runtime failed. The mock now uses
+   typed object literals.
+2. **ReactNode in class composition** — `error && "is-invalid"` produced a
+   ReactNode union and broke `cx`; replaced with an explicit ternary.
+3. **Ambiguous screen queries** — `Regelwerk` appears in the brand, topbar and
+   stats; the shell test uses unique text (`builtin.core`) instead of a generic
+   label.
+4. **Wails runtime emits a browser-preview warning under jsdom** — tests still
+   pass and the bridge calls are spied; the warning is noise to clean up when a
+   dedicated Wails runtime mock is added.
+5. **CSS import order** — tokens are imported before the legacy stylesheet and
+   primitive CSS after it; this keeps existing shell styles working while
+   primitives own new classes.
+
+### Remaining in F1
+
+- QueryClient/ErrorBoundary/theme providers and hash routing.
+- Command registry and `Ctrl+K` command palette.
+- Visual review/capture for primitives.
+- Sidebar navigation is still app-level native markup; migrate it to an owned
+  pattern when routing lands.

@@ -1,7 +1,8 @@
 # Kustos frontend framework plan
 
-Status: proposed; the current 0.1.0 shell is a static React/Vite foundation and
-has no frontend test runner yet.
+Status: F1 foundation in progress. Initial design tokens, the first owned
+primitives, Vitest/RTL, a mock bridge and an import-boundary test are
+implemented. Providers, routing, the command palette and visual review remain.
 
 The detailed page-by-page user flow, navigation map, control states and
 confirmation matrix are in [docs/ux-plan.md](ux-plan.md).

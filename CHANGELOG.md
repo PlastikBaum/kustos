@@ -36,6 +36,20 @@ All notable changes to Kustos are documented here. The format follows
 - Added the visual direction, dashboard/chart rules, local wallpaper support
   constraints and focus-versus-selection interaction model to the UX plan.
 
+### Frontend foundation (F1)
+
+- Added design tokens for colour, typography, spacing, density, motion, risk
+  semantics and theme/wallpaper-ready variables.
+- Added owned UI primitives: Button, Badge, Checkbox, Field, Input, Progress,
+  EmptyState, Alert, Kbd, PathDisplay, Tooltip, Dialog and Drawer.
+- Added Vitest + Testing Library + user-event + jsdom, a mock bridge and tests
+  for keyboard, focus, disabled, loading, error, selected, invalid/read-only
+  states and ARIA semantics.
+- Added an import-boundary test so feature/app code cannot import Radix,
+  TanStack, router internals or Wails runtime directly.
+- Migrated the Scan placeholder to owned components; CI and local verification
+  now run frontend tests.
+
 ### Documentation
 
 - Added ADR 0002 making Kustos-owned atomic operations and UI primitives a hard

@@ -70,6 +70,8 @@ go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 cd frontend
 npm install
 npm run build
+npm test
+npm run typecheck
 
 # Go checks (build the frontend first so frontend/dist exists for embedding)
 go test ./...
