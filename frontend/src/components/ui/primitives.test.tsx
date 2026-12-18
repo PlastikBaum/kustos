@@ -11,9 +11,11 @@ import {
   Field,
   Input,
   Kbd,
+  Menu,
   PathDisplay,
   Progress,
   ScrollBox,
+  VirtualList,
 } from "./index";
 
 function CheckboxHarness() {
@@ -103,6 +105,40 @@ describe("owned UI primitives", () => {
       </ScrollBox>,
     );
     expect(screen.getByRole("region", { name: "Warnings" }).textContent).toContain("First warning");
+  });
+
+  it("VirtualList renders only its visible window", () => {
+    const items = Array.from({ length: 100 }, (_, index) => `warning ${index}`);
+    render(
+      <VirtualList
+        items={items}
+        itemHeight={24}
+        maxHeight={120}
+        ariaLabel="Virtual warnings"
+        renderItem={(item) => <span>{item}</span>}
+      />,
+    );
+    expect(screen.getByText("warning 0")).toBeTruthy();
+    expect(screen.queryByText("warning 99")).toBeNull();
+    expect(screen.getByRole("region", { name: "Virtual warnings" })).toBeTruthy();
+  });
+
+  it("Menu opens from its trigger and selects an item", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <Menu
+        label="Options"
+        ariaLabel="Options"
+        items={[{ id: "settings", label: "Settings", onSelect }]}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: "Options" });
+    await user.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("Alert uses alert semantics for danger and status for info", () => {

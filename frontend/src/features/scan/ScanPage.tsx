@@ -9,6 +9,7 @@ import {
   PathDisplay,
   Progress,
   ScrollBox,
+  VirtualList,
   type BadgeTone,
 } from "../../components/ui";
 import {
@@ -285,13 +286,13 @@ export default function ScanPage({
 
           {warnings.length > 0 ? (
             <Alert tone="warning" title={`${warnings.length} scan warning${warnings.length === 1 ? "" : "s"}`}>
-              <ScrollBox maxHeight={160} ariaLabel="Scan warnings">
-                <ul className="warning-list">
-                  {warnings.map((warning) => (
-                    <li key={warning}>{warning}</li>
-                  ))}
-                </ul>
-              </ScrollBox>
+              <VirtualList
+                items={warnings}
+                itemHeight={26}
+                maxHeight={160}
+                ariaLabel="Scan warnings"
+                renderItem={(warning) => <span title={warning}>• {warning}</span>}
+              />
             </Alert>
           ) : null}
 

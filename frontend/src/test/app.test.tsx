@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import App from "../app/App";
 import { installMockBridge } from "./mockBridge";
 
@@ -13,5 +14,18 @@ describe("Kustos shell", () => {
     ).toBeTruthy();
     expect(screen.getByText("Core")).toBeTruthy();
     expect(screen.getByText("builtin.core")).toBeTruthy();
+  });
+
+  it("opens Settings from the topbar Options menu", async () => {
+    const user = userEvent.setup();
+    installMockBridge();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
+
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back to overview" })).toBeTruthy();
   });
 });

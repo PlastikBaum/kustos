@@ -8,6 +8,7 @@ import {
   Input,
   PathDisplay,
   ScrollBox,
+  VirtualList,
   type BadgeTone,
 } from "../../components/ui";
 import { bridge, Risk, type Plan } from "../../lib/bridge";
@@ -161,13 +162,13 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
 
         {warnings.length > 0 ? (
           <Alert tone="warning" title={`${warnings.length} plan warning${warnings.length === 1 ? "" : "s"}`}>
-            <ScrollBox maxHeight={180} ariaLabel="Plan warnings">
-              <ul className="warning-list">
-                {warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            </ScrollBox>
+            <VirtualList
+              items={warnings}
+              itemHeight={26}
+              maxHeight={180}
+              ariaLabel="Plan warnings"
+              renderItem={(warning) => <span title={warning}>• {warning}</span>}
+            />
           </Alert>
         ) : null}
       </section>

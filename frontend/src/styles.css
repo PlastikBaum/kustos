@@ -852,6 +852,23 @@ button {
   padding-left: 18px;
 }
 
+.virtual-list__row {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.virtual-list__row > span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scan-progress {
   display: flex;
   flex-direction: column;

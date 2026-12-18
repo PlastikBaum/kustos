@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Dialog, Menu } from "../components/ui";
 import { bridge, type Info, type Plan, type PresetSummary } from "../lib/bridge";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
@@ -17,7 +18,6 @@ const sections: { id: SectionId; label: string; index: string }[] = [
   { id: "history", label: "History", index: "04" },
   { id: "rules", label: "Regelwerk", index: "05" },
   { id: "community", label: "Community", index: "06" },
-  { id: "settings", label: "Settings", index: "07" },
 ];
 
 export default function App() {
@@ -28,9 +28,13 @@ export default function App() {
   const [scanId, setScanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     async function load() {
       try {
         const [nextInfo, nextPresets] = await Promise.all([bridge.info(), bridge.listPresets()]);
@@ -52,9 +56,19 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadToken]);
 
-  const sectionMeta = sections.find((entry) => entry.id === section) ?? sections[0];
+  const sectionMeta = sections.find((entry) => entry.id === section) ?? {
+    id: "settings" as SectionId,
+    label: "Settings",
+    index: "—",
+  };
+
+  const options = [
+    { id: "settings", label: "Settings", onSelect: () => setSection("settings") },
+    { id: "reload", label: "Reload workspace data", onSelect: () => setReloadToken((value) => value + 1) },
+    { id: "about", label: "About Kustos", onSelect: () => setAboutOpen(true) },
+  ];
 
   return (
     <div className="app-shell">
@@ -96,6 +110,7 @@ export default function App() {
             <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
           </div>
           <div className="topbar-meta">
+            <Menu label="Options" items={options} />
             <span className="pill">Preview build</span>
             <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
           </div>
@@ -145,11 +160,42 @@ export default function App() {
               {section === "history" && <HistoryPage />}
               {section === "rules" && <RulesPage presets={presets} />}
               {section === "community" && <CommunityPage />}
-              {section === "settings" && <SettingsPage info={info} />}
+              {section === "settings" && <SettingsPage info={info} onBack={() => setSection("overview")} />}
             </>
           )}
         </div>
       </main>
+
+      <Dialog
+        open={aboutOpen}
+        onOpenChange={setAboutOpen}
+        title="About Kustos"
+        description="A local-only custodian for this Windows user."
+        footer={<Button onClick={() => setAboutOpen(false)}>Close</Button>}
+      >
+        <dl className="detail-list">
+          <div>
+            <dt>Version</dt>
+            <dd>{info?.version ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>Rule system</dt>
+            <dd>{info?.ruleSystem ?? "Regelwerk"}</dd>
+          </div>
+          <div>
+            <dt>Platform</dt>
+            <dd>{info ? `${info.os}/${info.arch}` : "—"}</dd>
+          </div>
+          <div>
+            <dt>Execution</dt>
+            <dd>Read-only in this build; plan execution is not available.</dd>
+          </div>
+          <div>
+            <dt>Data</dt>
+            <dd>Local only. No telemetry or network access is used by this build.</dd>
+          </div>
+        </dl>
+      </Dialog>
     </div>
   );
 }
