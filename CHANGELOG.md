@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Virtualized warnings and topbar Options menu
+
+- Added an owned fixed-row-height VirtualList and applied it to plan/scan warning
+  lists; candidate tables remain bounded and paginated.
+- Added an owned Menu primitive and a topbar Options menu (Settings, Reload
+  workspace data, About Kustos).
+- Removed Settings from the sidebar; Settings now opens from Options and has a
+  back-to-overview action.
+
 ### Scrollable result and warning lists
 
 - Added the owned `ScrollBox` primitive with fixed-height scrolling, keyboard

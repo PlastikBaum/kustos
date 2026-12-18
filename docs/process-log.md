@@ -680,3 +680,49 @@ Hiding the outer scrollbar would only hide overflow, not remove it. The inner
 list boxes keep local lists bounded; the outer scrollbar stays for accessibility
 and for small windows where the overview/summary panels themselves exceed the
 window height.
+
+## 2026-12-19 — Virtualized warning lists and Options menu
+
+The user accepted the virtualized-list direction and asked that Settings move
+out of the sidebar into an Options menu with a series of options that includes
+Settings.
+
+### Implemented
+
+- Added owned `VirtualList` primitive:
+  - fixed row height, overscan, only visible rows mounted;
+  - retains native scrollbar and keyboard-scroll/focus behavior;
+  - used for plan and scan warning lists.
+- Candidate tables remain paginated at 20 rows and use bounded `ScrollBox`
+  containers; at this page size virtualization is not needed yet.
+- Added owned `Menu` primitive (trigger, roving arrow navigation, Escape,
+  outside click, ARIA menu semantics).
+- App topbar now has an `Options` menu with:
+  - Settings
+  - Reload workspace data
+  - About Kustos
+- Settings is removed from the sidebar; the Settings page has a back action.
+- Settings is still a route internally, so the topbar title falls back correctly
+  when it is active even though it is not in the primary navigation.
+
+### Pitfalls found and fixes
+
+1. **Settings not in the sidebar means no matching section metadata** — the
+   topbar previously fell back to Overview. It now has a Settings fallback.
+2. **Reloading data must set loading state** — otherwise the reload appears to
+   do nothing and error state could remain.
+3. **Fixed-row-height virtual lists truncate long rows** — warning rows are
+   nowrap with ellipsis and a title tooltip; variable-height wrapping is not
+   supported by this virtual list.
+4. **Candidate virtualization is unnecessary at 20 rows** — the bounded table
+   already limits DOM cost. The primitive is ready if the page size or load
+   model changes.
+5. **Settings is a utility, not a primary destination** — the six primary
+   sidebar destinations remain overview/scan/review/history/regelwerk/community;
+   Settings and About are secondary topbar actions.
+
+### Current frontend test state
+
+- 5 test files, 21 tests pass.
+- Typecheck/build pass.
+- Wails desktop build/smoke test is rerun after the change.

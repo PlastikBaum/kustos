@@ -17,14 +17,14 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Sidebar              │ Top bar: Breadcrumb / Title / Context actions  │
+│ Sidebar              │ Top bar: Breadcrumb / Title / Options / actions │
 │ Kustos               │                                                │
 │  ├ Overview          │                                                │
 │  ├ Scan              │                                                │
 │  ├ Review            │  Page content                                  │
 │  ├ History           │                                                │
 │  ├ Regelwerk         │                                                │
-│  └ Settings          │                                                │
+│  └ Community         │                                                │
 │                      │                                                │
 │ Profile: Both        │                                                │
 │ Volume: C:            │                                                │
@@ -34,8 +34,8 @@
 
 ### 全局元素
 
-- **Sidebar**：固定 7 个一级入口：Overview、Scan、Review、History、Regelwerk、Community、Settings；Community 当前是预留窗口。底部显示当前 Profile、卷选择、本地状态和版本。Review 有待处理计划时显示一个小红点/数字，不使用弹窗打断。
-- **Top bar**：左侧是当前页面标题和面包屑；右侧放当前页面的主操作、Profile/卷选择器、`Ctrl+K` 命令入口。
+- **Sidebar**：固定 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；Community 当前是预留窗口。Settings 不进入主导航，通过顶栏的 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。Review 有待处理计划时显示一个小红点/数字，不使用弹窗打断。
+- **Top bar**：左侧是当前页面标题和面包屑；右侧放当前页面的主操作、Options 菜单（Settings、Reload workspace data、About Kustos）、Profile/卷选择器和 `Ctrl+K` 命令入口。
 - **Status bar**：显示扫描/计划/执行状态、警告数量、是否需要管理员、`Local only`。点击任务状态跳转到对应页面。
 - **Command palette**：`Ctrl+K`；只列出当前状态可用的命令，例如 Start scan、Open Regelwerk、Open review。不可用命令显示原因，不安静消失。
 - **导航原则**：一级入口不超过 6 个；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
@@ -55,7 +55,7 @@
 | `#/regelwerk` | Preset 列表 | Sidebar、首页规则卡 |
 | `#/regelwerk/:packId` | Pack 详情 | Regelwerk 列表、扫描结果中的规则链接 |
 | `#/community` | 社区窗口预留页 | Sidebar；当前无网络能力 |
-| `#/settings` | 设置 | Sidebar、页面右上角 |
+| `#/settings` | 设置 | 顶栏 Options 菜单（不占 Sidebar） |
 
 ## 3. Overview 首页
 
@@ -276,7 +276,9 @@ Regelwerk                                      [Import pack] [Open folder]
 - 修改/删除用户包、修改影响现有扫描结果的规则，需要摘要确认；旧 plan 自动失效并提示重新生成。
 - 规则变更以版本/修订号记录，过程文档和 changelog 同步记录。
 
-## 9. Settings
+## 9. Settings（通过 Options 菜单进入）
+
+Settings 不占 Sidebar 一级入口；顶栏的 Options 按钮打开一个菜单，包含 Settings、Reload workspace data 和 About Kustos。Settings 页面提供返回 Overview 的路径。
 
 - Profile（Office / Developer / Both）及默认 Preset；显示启用包的影响范围。
 - 扫描根/卷、保护路径扩展、风险阈值、确认等级、回收策略、保留期、审计导出。
@@ -364,7 +366,7 @@ Regelwerk                                      [Import pack] [Open folder]
 
 成熟桌面工具的共同点不是“入口越多”，而是**一级入口少、主动作随上下文出现、高级功能可搜索**：
 
-- **Sidebar**：只放 7 个一级入口：Overview、Scan、Review、History、Regelwerk、Community、Settings；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。每条都有图标 + 文字、当前态、可选徽标（如待审计划数量）。侧边栏可折叠，折叠后保留图标和 tooltip。
+- **Sidebar**：只放 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；其中 Community 是预留窗口，当前只展示本地占位说明，不联网。Settings 放在顶栏 Options 菜单里，不占主导航。每条都有图标 + 文字、当前态、可选徽标（如待审计划数量）。侧边栏可折叠，折叠后保留图标和 tooltip。
 - **顶栏**：放当前页面的主操作（Overview 的 `Run scan`、Review 的 `Review plan`、执行页的 `Cancel`），避免主按钮散落在内容区。
 - **Overview 就是 Dashboard**：不新增“Dashboard”与“Overview”两个重复入口。
 - **高级功能**：命令面板（`Ctrl+K`）、设置、详情抽屉中的上下文操作；不把每个规则开关做成侧边栏项目。
@@ -418,7 +420,7 @@ Overview 的数据区采用“数字优先、图表辅助”：
 
 验收：
 
-- [ ] Sidebar 只有 7 个一级入口（Community 为预留占位），Overview 同时承担 Dashboard 职责。
+- [ ] Sidebar 只有 6 个一级入口（Community 为预留占位）；Settings 通过顶栏 Options 菜单进入，Overview 同时承担 Dashboard 职责。
 - [ ] 每个 Dashboard 图表都有数字、标签、空状态和加载/错误状态。
 - [ ] 行焦点与 checkbox 选中具有不同视觉状态；勾选不会被行点击误触发。
 - [ ] 壁纸仅使用本地图片；可模糊/暗化/重置；安全确认区和数据表保持可读。

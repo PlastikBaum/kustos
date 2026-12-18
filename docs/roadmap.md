@@ -71,6 +71,10 @@ authorization, journal and verification layers exist and are tested.
 - [x] Use bounded internal scroll boxes for plan/scan warnings, candidates and
       preconditions, with sticky table headers; retain the page scrollbar only
       when page content actually overflows.
+- [x] Virtualize long warning lists with a fixed-row-height window while
+      keeping native scrollbars; candidate tables remain paginated at 20/page.
+- [x] Move Settings out of the sidebar into a topbar Options menu with Settings,
+      Reload workspace data and About Kustos; Settings page has a back action.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.
