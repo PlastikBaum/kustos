@@ -198,7 +198,7 @@ export default function ScanPage({
 
   return (
     <div className="scan-page">
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Read-only discovery</p>
@@ -273,7 +273,7 @@ export default function ScanPage({
       </section>
 
       {scanId ? (
-        <section className="panel">
+        <section className="section">
           <div className="panel-head">
             <div>
               <p className="eyebrow">Candidates</p>
@@ -510,3 +510,4 @@ export default function ScanPage({
     </div>
   );
 }
+

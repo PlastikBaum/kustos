@@ -96,7 +96,7 @@ export default function App() {
   return (
     <>
       <div className="window-shell">
-        <TitleBar canGoBack={backStack.length > 0} onBack={goBack} options={options} />
+        <TitleBar options={options} />
         <div className="app-shell">
           <aside className="sidebar">
             <nav className="nav" aria-label="Main navigation">
@@ -123,9 +123,23 @@ export default function App() {
 
           <main className="main">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">{sectionMeta.index} / Kustos</p>
-            <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
+          <div className="topbar-heading">
+            <button
+              type="button"
+              className="page-back"
+              aria-label="Back"
+              title="Back"
+              disabled={backStack.length === 0}
+              onClick={goBack}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M10 3 5 8l5 5" />
+              </svg>
+            </button>
+            <div>
+              <p className="eyebrow">{sectionMeta.index} / Kustos</p>
+              <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
+            </div>
           </div>
           <div className="topbar-meta">
             <span className="pill">Preview build</span>

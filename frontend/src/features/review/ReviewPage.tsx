@@ -105,7 +105,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
 
   return (
     <div className="review-page">
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Immutable plan</p>
@@ -172,7 +172,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
         ) : null}
       </section>
 
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Frozen selection</p>
@@ -211,7 +211,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
       </section>
 
       {preconditions.length > 0 ? (
-        <section className="panel">
+        <section className="section">
           <div className="panel-head">
             <div>
               <p className="eyebrow">Checked at build time</p>
@@ -249,7 +249,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
         </section>
       ) : null}
 
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Explicit consent</p>
@@ -313,3 +313,4 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
     </div>
   );
 }
+

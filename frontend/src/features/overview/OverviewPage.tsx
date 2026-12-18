@@ -42,7 +42,7 @@ const workflow: { step: string; title: string; detail: string; status: string; t
 export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }: Props) {
   return (
     <>
-      <section className="panel overview-head">
+      <section className="section overview-head">
         <div>
           <p className="eyebrow">Workspace</p>
           <h2>Local cleanup workspace</h2>
@@ -80,7 +80,7 @@ export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }:
         </article>
       </section>
 
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Pipeline</p>
@@ -102,7 +102,7 @@ export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }:
         </div>
       </section>
 
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Regelwerk</p>
@@ -149,3 +149,4 @@ export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }:
     </>
   );
 }
+

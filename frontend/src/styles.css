@@ -54,39 +54,6 @@ body {
   min-width: 0;
 }
 
-.titlebar__back {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  --wails-draggable: no-drag;
-}
-
-.titlebar__back:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text);
-}
-
-.titlebar__back:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
-.titlebar__back svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.6;
-}
-
 .titlebar__actions {
   display: flex;
   align-items: center;
@@ -365,10 +332,55 @@ button {
 
 .topbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 24px;
   margin-bottom: 30px;
+}
+
+.topbar-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.page-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.page-back:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.page-back:disabled {
+  opacity: 0.24;
+  cursor: default;
+}
+
+.page-back:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.page-back svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
 }
 
 .topbar h1 {
@@ -402,8 +414,29 @@ button {
 .content {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 26px;
   max-width: 1120px;
+}
+
+.section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.section .panel-head {
+  margin-bottom: 14px;
+}
+
+.section .panel-head h3 {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.section .panel-intro {
+  margin-top: -6px;
+  margin-bottom: 18px;
 }
 
 .card,
@@ -874,7 +907,7 @@ button {
 .community-page {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 28px;
 }
 
 .preset-choice-grid {

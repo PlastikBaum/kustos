@@ -7,7 +7,7 @@ type Props = {
 export default function RulesPage({ presets }: Props) {
   return (
     <>
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Rule-set layer</p>
@@ -37,7 +37,7 @@ export default function RulesPage({ presets }: Props) {
         </div>
       </section>
 
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Not yet exposed</p>
@@ -52,3 +52,4 @@ export default function RulesPage({ presets }: Props) {
     </>
   );
 }
+

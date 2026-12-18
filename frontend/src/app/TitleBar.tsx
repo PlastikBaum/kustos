@@ -2,8 +2,6 @@ import { Menu, type MenuItem } from "../components/ui";
 import { windowControls } from "../lib/window";
 
 type Props = {
-  canGoBack: boolean;
-  onBack: () => void;
   options: MenuItem[];
 };
 
@@ -17,7 +15,7 @@ function OptionsIcon() {
   );
 }
 
-export default function TitleBar({ canGoBack, onBack, options }: Props) {
+export default function TitleBar({ options }: Props) {
   const toggleMaximise = () => {
     void windowControls.toggleMaximise();
   };
@@ -26,25 +24,13 @@ export default function TitleBar({ canGoBack, onBack, options }: Props) {
     <header
       className="titlebar"
       onDoubleClick={(event) => {
-        if ((event.target as HTMLElement).closest(".titlebar__actions, .titlebar__back")) {
+        if ((event.target as HTMLElement).closest(".titlebar__actions")) {
           return;
         }
         toggleMaximise();
       }}
     >
       <div className="titlebar__left">
-        <button
-          type="button"
-          className="titlebar__back"
-          aria-label="Back"
-          title="Back"
-          disabled={!canGoBack}
-          onClick={onBack}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M10 3 5 8l5 5" />
-          </svg>
-        </button>
         <div className="titlebar__brand">
           <span className="titlebar__mark" aria-hidden="true">K</span>
           <span className="titlebar__name">Kustos</span>

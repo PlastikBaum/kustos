@@ -7,7 +7,7 @@ type Props = {
 export default function SettingsPage({ info }: Props) {
   return (
     <>
-      <section className="panel">
+      <section className="section">
         <div className="panel-head">
           <div>
             <p className="eyebrow">Local build</p>
@@ -62,3 +62,4 @@ export default function SettingsPage({ info }: Props) {
     </>
   );
 }
+
