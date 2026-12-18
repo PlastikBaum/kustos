@@ -191,3 +191,30 @@ before implementation for:
 - cancellation and unknown-session errors,
 - merged candidates and warning propagation,
 - no destructive methods on the session API.
+
+## 2026-12-19 — UX / user-flow plan
+
+Wrote `docs/ux-plan.md` after clarifying that the requested frontend plan must
+be a complete operator flow, not just a library list. Decisions recorded there:
+
+- Overview is never empty: it always shows the next action plus volume, last
+  scan, pending plan, Regelwerk status and recent activity in the relevant
+  states.
+- The scan list treats **Risk** as the "importance" signal for now; a separate
+  user pin/priority is reserved for the policy layer and never weakens Risk.
+- Row click opens details; only the checkbox selects. Bulk selection requires a
+  scope+summary confirmation; no implicit select-all.
+- Execute is a separate route and confirmation flow; default focus is Cancel,
+  no remembered authorization, and reversible vs irreversible strategies are
+  shown before approval.
+- Regelwerk import is: parse/validate → full rule preview → choose rules →
+  explicit confirmation → import disabled by default. Built-ins are read-only;
+  editing requires a fork. Rule testing is read-only.
+- Confirmation matrix covers bulk select, execute, permanent delete, enabling a
+  pack, pack updates, deleting a user pack and resetting settings.
+- The plan references SillyTavern's preset/asset import model as well as VS
+  Code/Obsidian/Linear/Raycast interaction patterns, but deliberately excludes
+  arbitrary scripted extensions or silent auto-apply.
+
+This is a design document only; no UI code or backend session API was implemented
+in this step.

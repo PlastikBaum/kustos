@@ -3,6 +3,9 @@
 Status: proposed; the current 0.1.0 shell is a static React/Vite foundation and
 has no frontend test runner yet.
 
+The detailed page-by-page user flow, navigation map, control states and
+confirmation matrix are in [docs/ux-plan.md](ux-plan.md).
+
 ## Goals
 
 - Keep the UI local, fast and highly customisable without giving up a

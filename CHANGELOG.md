@@ -31,6 +31,8 @@ All notable changes to Kustos are documented here. The format follows
   cancellation, version metadata and CLI flag parsing.
 - Documented the proposed frontend architecture and test stack in
   `docs/frontend-plan.md`.
+- Documented the page-level user flow, navigation map, control rules and
+  confirmation matrix in `docs/ux-plan.md`.
 
 ### Known limitations
 
