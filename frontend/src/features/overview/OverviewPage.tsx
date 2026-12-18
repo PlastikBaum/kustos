@@ -1,6 +1,8 @@
-import { Badge, Button, type BadgeTone } from "../../components/ui";
+import { Button } from "../../components/ui";
 import type { Info, Plan, PresetSummary } from "../../lib/bridge";
 import { shortHash } from "../../lib/format";
+
+type WorkflowTone = "success" | "info" | "warning";
 
 type Props = {
   info: Info;
@@ -11,7 +13,7 @@ type Props = {
   onOpenRules: () => void;
 };
 
-const workflow: { step: string; title: string; detail: string; status: string; tone: BadgeTone }[] = [
+const workflow: { step: string; title: string; detail: string; status: string; tone: WorkflowTone }[] = [
   {
     step: "01",
     title: "Scan",
@@ -82,26 +84,26 @@ export default function OverviewPage({
         </section>
       ) : null}
 
-      <section className="stat-grid" aria-label="Workspace summary">
-        <article className="stat">
-          <span className="stat-label">Build</span>
+      <section className="metric-band" aria-label="Workspace summary">
+        <article className="metric">
+          <span className="metric-label">Build</span>
           <strong>{info.version}</strong>
-          <span className="stat-note">local desktop build</span>
+          <span className="metric-note">local desktop build</span>
         </article>
-        <article className="stat">
-          <span className="stat-label">Rule packs</span>
+        <article className="metric">
+          <span className="metric-label">Rule packs</span>
           <strong>{info.presetCount}</strong>
-          <span className="stat-note">{info.presetCount === 1 ? "embedded preset" : "embedded presets"}</span>
+          <span className="metric-note">{info.presetCount === 1 ? "embedded preset" : "embedded presets"}</span>
         </article>
-        <article className="stat">
-          <span className="stat-label">Rules</span>
+        <article className="metric">
+          <span className="metric-label">Rules</span>
           <strong>{info.ruleCount}</strong>
-          <span className="stat-note">declarative Regelwerk rules</span>
+          <span className="metric-note">declarative Regelwerk rules</span>
         </article>
-        <article className="stat">
-          <span className="stat-label">Execution</span>
+        <article className="metric">
+          <span className="metric-label">Execution</span>
           <strong>Off</strong>
-          <span className="stat-note">review only in this build</span>
+          <span className="metric-note">review only in this build</span>
         </article>
       </section>
 
@@ -111,7 +113,6 @@ export default function OverviewPage({
             <p className="eyebrow">Pipeline</p>
             <h3>Available path</h3>
           </div>
-          <Badge tone="info">Local only</Badge>
         </div>
         <div className="workflow-list">
           {workflow.map((item) => (
@@ -121,7 +122,10 @@ export default function OverviewPage({
                 <strong>{item.title}</strong>
                 <p>{item.detail}</p>
               </div>
-              <Badge tone={item.tone}>{item.status}</Badge>
+              <span className={`workflow-status workflow-status--${item.tone}`}>
+                <span className="workflow-status__dot" aria-hidden="true" />
+                {item.status}
+              </span>
             </div>
           ))}
         </div>

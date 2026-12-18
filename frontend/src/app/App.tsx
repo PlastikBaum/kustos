@@ -144,8 +144,10 @@ export default function App() {
           <aside className="sidebar">
             <div className="sidebar-brand" aria-label="Kustos">
               <span className="sidebar-brand__mark" aria-hidden="true">K</span>
-              <span className="sidebar-brand__name">Kustos</span>
-              <span className="sidebar-brand__sub">Regelwerk</span>
+              <span className="sidebar-brand__text">
+                <span className="sidebar-brand__name">Kustos</span>
+                <span className="sidebar-brand__sub">Regelwerk</span>
+              </span>
             </div>
 
             <nav className="nav" aria-label="Main navigation">
