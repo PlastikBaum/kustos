@@ -16,6 +16,20 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as app$0 from "./internal/app/models.js";
 
 /**
+ * CancelScan requests cancellation of a running scan session.
+ */
+export function CancelScan(scanID: string): $CancellablePromise<void> {
+    return $Call.ByID(4190152963, scanID);
+}
+
+/**
+ * GetScanPage returns a paged view of a scan session.
+ */
+export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise<app$0.ScanPage> {
+    return $Call.ByID(3499070330, request);
+}
+
+/**
  * Info returns the application build and rule-set summary.
  */
 export function Info(): $CancellablePromise<app$0.Info> {
@@ -27,4 +41,11 @@ export function Info(): $CancellablePromise<app$0.Info> {
  */
 export function ListPresets(): $CancellablePromise<app$0.PresetSummary[] | null> {
     return $Call.ByID(3812862656);
+}
+
+/**
+ * StartScan starts a read-only scan session.
+ */
+export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<app$0.ScanStartResult> {
+    return $Call.ByID(3221379825, request);
 }

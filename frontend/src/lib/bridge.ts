@@ -1,7 +1,14 @@
 import { KustosService } from "../../bindings/kustos";
-import type { Info, PresetSummary } from "../../bindings/kustos/internal/app/models";
+import type {
+  Info,
+  PresetSummary,
+  ScanPage,
+  ScanPageRequest,
+  ScanStartRequest,
+  ScanStartResult,
+} from "../../bindings/kustos/internal/app/models";
 
-export type { Info, PresetSummary };
+export type { Info, PresetSummary, ScanPage, ScanPageRequest, ScanStartRequest, ScanStartResult };
 
 /**
  * The only module allowed to import generated Wails bindings.
@@ -10,4 +17,7 @@ export type { Info, PresetSummary };
 export const bridge = {
   info: () => KustosService.Info(),
   listPresets: () => KustosService.ListPresets(),
+  startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
+  getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),
+  cancelScan: (scanID: string) => KustosService.CancelScan(scanID),
 };

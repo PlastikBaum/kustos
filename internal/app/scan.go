@@ -1,0 +1,270 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"kustos/internal/domain"
+	"kustos/internal/engine"
+)
+
+const (
+	defaultScanPageLimit = 100
+	maxScanPageLimit     = 500
+)
+
+// ScanStatus is the lifecycle state of an application scan session.
+type ScanStatus string
+
+const (
+	ScanStatusRunning   ScanStatus = "running"
+	ScanStatusCompleted ScanStatus = "completed"
+	ScanStatusCancelled ScanStatus = "cancelled"
+	ScanStatusFailed    ScanStatus = "failed"
+)
+
+// ErrScanNotFound is returned for an unknown scan session ID.
+var ErrScanNotFound = errors.New("scan session not found")
+
+// ScanStartRequest asks the manager to start a read-only scan.
+type ScanStartRequest struct {
+	PresetIDs []string `json:"presetIds"`
+}
+
+// ScanStartResult identifies the started session. The scan itself continues
+// asynchronously; poll GetPage for status and progress.
+type ScanStartResult struct {
+	ScanID string     `json:"scanId"`
+	Status ScanStatus `json:"status"`
+}
+
+// ScanPageRequest asks for one bounded page of scan candidates.
+type ScanPageRequest struct {
+	ScanID string `json:"scanId"`
+	Offset int    `json:"offset"`
+	Limit  int    `json:"limit"`
+}
+
+// ScanPage is a bounded, copy-safe view of one scan session.
+type ScanPage struct {
+	ScanID      string              `json:"scanId"`
+	Status      ScanStatus          `json:"status"`
+	Offset      int                 `json:"offset"`
+	Limit       int                 `json:"limit"`
+	Total       int                 `json:"total"`
+	Candidates  []domain.Candidate  `json:"candidates"`
+	Summary     engine.ScanSummary  `json:"summary"`
+	Progress    engine.ScanProgress `json:"progress"`
+	Error       string              `json:"error,omitempty"`
+	StartedAt   time.Time           `json:"startedAt"`
+	CompletedAt time.Time           `json:"completedAt"`
+}
+
+type scanSession struct {
+	id          string
+	presetIDs   []string
+	cancel      context.CancelFunc
+	done        chan struct{}
+	status      ScanStatus
+	candidates  []domain.Candidate
+	summary     engine.ScanSummary
+	progress    engine.ScanProgress
+	err         string
+	startedAt   time.Time
+	completedAt time.Time
+}
+
+// ScanManager owns read-only scan sessions. It never exposes a destructive
+// operation. Candidate results are held in memory for this P0 iteration; a
+// persistent store and streaming scanner sink will replace this later.
+type ScanManager struct {
+	scanner     engine.Scanner
+	clock       engine.Clock
+	idGenerator func() (string, error)
+
+	mu       sync.RWMutex
+	sessions map[string]*scanSession
+}
+
+// NewScanManager creates a manager around an injected Scanner and Clock.
+// A nil clock uses wall time; a nil ID generator uses cryptographic random IDs.
+func NewScanManager(scanner engine.Scanner, clock engine.Clock, idGenerator func() (string, error)) *ScanManager {
+	if clock == nil {
+		clock = systemClock{}
+	}
+	if idGenerator == nil {
+		idGenerator = randomScanID
+	}
+	return &ScanManager{
+		scanner:     scanner,
+		clock:       clock,
+		idGenerator: idGenerator,
+		sessions:    make(map[string]*scanSession),
+	}
+}
+
+// Start creates a session and runs the scanner asynchronously. The caller must
+// poll GetPage or use Wait; no execution permission is created here.
+func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
+	if m.scanner == nil {
+		return ScanStartResult{}, errors.New("scan manager has no scanner")
+	}
+	id, err := m.idGenerator()
+	if err != nil {
+		return ScanStartResult{}, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	session := &scanSession{
+		id:        id,
+		presetIDs: append([]string(nil), request.PresetIDs...),
+		cancel:    cancel,
+		done:      make(chan struct{}),
+		status:    ScanStatusRunning,
+		startedAt: m.clock.Now(),
+	}
+
+	m.mu.Lock()
+	m.sessions[id] = session
+	m.mu.Unlock()
+
+	go m.run(ctx, session)
+	return ScanStartResult{ScanID: id, Status: ScanStatusRunning}, nil
+}
+
+func (m *ScanManager) run(ctx context.Context, session *scanSession) {
+	summary, err := m.scanner.Scan(ctx, engine.ScanRequest{
+		PresetIDs: session.presetIDs,
+		Progress: func(progress engine.ScanProgress) {
+			m.mu.Lock()
+			session.progress = progress
+			m.mu.Unlock()
+		},
+	}, func(candidate domain.Candidate) error {
+		m.mu.Lock()
+		session.candidates = append(session.candidates, candidate)
+		m.mu.Unlock()
+		return nil
+	})
+
+	m.mu.Lock()
+	session.summary = summary
+	session.completedAt = m.clock.Now()
+	switch {
+	case ctx.Err() != nil || errors.Is(err, context.Canceled):
+		session.status = ScanStatusCancelled
+	case err != nil:
+		session.status = ScanStatusFailed
+		session.err = err.Error()
+	default:
+		session.status = ScanStatusCompleted
+	}
+	m.mu.Unlock()
+	close(session.done)
+}
+
+// GetPage returns a bounded slice of a session. Unknown scans return
+// ErrScanNotFound; negative offsets are rejected. A non-positive limit uses the
+// default, and limits above the maximum are clamped.
+func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
+	if request.Offset < 0 {
+		return ScanPage{}, errors.New("scan page offset must not be negative")
+	}
+	limit := request.Limit
+	if limit <= 0 {
+		limit = defaultScanPageLimit
+	}
+	if limit > maxScanPageLimit {
+		limit = maxScanPageLimit
+	}
+
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	session, ok := m.sessions[request.ScanID]
+	if !ok {
+		return ScanPage{}, ErrScanNotFound
+	}
+
+	start := request.Offset
+	if start > len(session.candidates) {
+		start = len(session.candidates)
+	}
+	end := start + limit
+	if end > len(session.candidates) {
+		end = len(session.candidates)
+	}
+	candidates := make([]domain.Candidate, 0, end-start)
+	for _, candidate := range session.candidates[start:end] {
+		candidates = append(candidates, cloneCandidate(candidate))
+	}
+	summary := session.summary
+	summary.Warnings = append([]string(nil), session.summary.Warnings...)
+
+	return ScanPage{
+		ScanID:      session.id,
+		Status:      session.status,
+		Offset:      request.Offset,
+		Limit:       limit,
+		Total:       len(session.candidates),
+		Candidates:  candidates,
+		Summary:     summary,
+		Progress:    session.progress,
+		Error:       session.err,
+		StartedAt:   session.startedAt,
+		CompletedAt: session.completedAt,
+	}, nil
+}
+
+// Cancel requests cancellation of a session. It is safe after completion.
+func (m *ScanManager) Cancel(scanID string) error {
+	m.mu.RLock()
+	session, ok := m.sessions[scanID]
+	m.mu.RUnlock()
+	if !ok {
+		return ErrScanNotFound
+	}
+	session.cancel()
+	return nil
+}
+
+// Wait blocks until the session finishes or ctx is done. It does not turn a
+// failed scan into an error; inspect GetPage.Status and GetPage.Error instead.
+func (m *ScanManager) Wait(ctx context.Context, scanID string) error {
+	m.mu.RLock()
+	session, ok := m.sessions[scanID]
+	m.mu.RUnlock()
+	if !ok {
+		return ErrScanNotFound
+	}
+	select {
+	case <-session.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func cloneCandidate(candidate domain.Candidate) domain.Candidate {
+	cloned := candidate
+	cloned.RuleIDs = append([]string(nil), candidate.RuleIDs...)
+	cloned.Evidence = append([]string(nil), candidate.Evidence...)
+	return cloned
+}
+
+func randomScanID() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", fmt.Errorf("generate scan id: %w", err)
+	}
+	return "scan_" + hex.EncodeToString(raw[:]), nil
+}
+
+type systemClock struct{}
+
+func (systemClock) Now() time.Time {
+	return time.Now()
+}

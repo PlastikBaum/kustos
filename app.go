@@ -21,3 +21,18 @@ func (k *KustosService) Info() app.Info {
 func (k *KustosService) ListPresets() []app.PresetSummary {
 	return k.service.ListPresets()
 }
+
+// StartScan starts a read-only scan session.
+func (k *KustosService) StartScan(request app.ScanStartRequest) (app.ScanStartResult, error) {
+	return k.service.StartScan(request)
+}
+
+// GetScanPage returns a paged view of a scan session.
+func (k *KustosService) GetScanPage(request app.ScanPageRequest) (app.ScanPage, error) {
+	return k.service.GetScanPage(request)
+}
+
+// CancelScan requests cancellation of a running scan session.
+func (k *KustosService) CancelScan(scanID string) error {
+	return k.service.CancelScan(scanID)
+}

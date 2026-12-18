@@ -6,6 +6,9 @@ import (
 	"sort"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine/protect"
+	scanengine "kustos/internal/engine/scan"
+	"kustos/internal/platform/local"
 	"kustos/internal/version"
 	"kustos/presets"
 )
@@ -44,15 +47,35 @@ type PresetSummary struct {
 // depend on Wails or any UI framework.
 type Service struct {
 	presets []domain.Preset
+	scans   *ScanManager
 }
 
-// New loads the embedded Regelwerk presets.
+// New loads the embedded Regelwerk presets and wires the read-only scanner.
 func New() (*Service, error) {
 	loaded, err := presets.LoadBuiltin()
 	if err != nil {
 		return nil, err
 	}
-	return &Service{presets: loaded}, nil
+	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, loaded, protect.Default())
+	return &Service{
+		presets: loaded,
+		scans:   NewScanManager(scanner, local.SystemClock{}, nil),
+	}, nil
+}
+
+// StartScan starts a read-only scan session.
+func (s *Service) StartScan(request ScanStartRequest) (ScanStartResult, error) {
+	return s.scans.Start(request)
+}
+
+// GetScanPage returns a bounded page of a scan session.
+func (s *Service) GetScanPage(request ScanPageRequest) (ScanPage, error) {
+	return s.scans.GetPage(request)
+}
+
+// CancelScan requests cancellation of a running scan session.
+func (s *Service) CancelScan(scanID string) error {
+	return s.scans.Cancel(scanID)
 }
 
 // Info returns a summary of the current build and rule set.
