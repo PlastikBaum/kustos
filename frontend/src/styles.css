@@ -1,25 +1,3 @@
-:root {
-  color-scheme: dark;
-  --bg: #0b0e12;
-  --bg-deep: #07090c;
-  --panel: #12171e;
-  --panel-strong: #171d26;
-  --border: rgba(232, 238, 245, 0.09);
-  --border-strong: rgba(232, 238, 245, 0.16);
-  --text: #eef2f6;
-  --muted: #9aa5b4;
-  --faint: #6c7685;
-  --accent: #e4b66d;
-  --accent-soft: rgba(228, 182, 109, 0.12);
-  --safe: #8fc9a5;
-  --caution: #e1b66d;
-  --danger: #e08d8d;
-  --protected: #a9b6c7;
-  --radius: 16px;
-  --font-sans: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
-}
-
 * {
   box-sizing: border-box;
 }

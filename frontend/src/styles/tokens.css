@@ -1,0 +1,63 @@
+:root {
+  color-scheme: dark;
+
+  /* Core palette */
+  --bg: #0b0e12;
+  --bg-deep: #07090c;
+  --panel: #12171e;
+  --panel-strong: #171d26;
+  --border: rgba(232, 238, 245, 0.09);
+  --border-strong: rgba(232, 238, 245, 0.16);
+  --text: #eef2f6;
+  --muted: #9aa5b4;
+  --faint: #6c7685;
+  --accent: #e4b66d;
+  --accent-soft: rgba(228, 182, 109, 0.12);
+
+  /* Semantic risk colours: do not vary with theme */
+  --safe: #8fc9a5;
+  --caution: #e1b66d;
+  --danger: #e08d8d;
+  --protected: #a9b6c7;
+
+  /* Shape and type */
+  --radius: 16px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --font-sans: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* Owned UI primitives */
+  --ui-bg: #141a21;
+  --ui-bg-hover: #1b232d;
+  --ui-bg-active: #202a35;
+  --ui-border: rgba(232, 238, 245, 0.14);
+  --ui-border-strong: rgba(232, 238, 245, 0.24);
+  --ui-focus: rgba(228, 182, 109, 0.55);
+  --ui-danger: #b95c5c;
+  --ui-danger-bg: rgba(224, 141, 141, 0.12);
+  --ui-warning-bg: rgba(225, 182, 109, 0.12);
+  --ui-success-bg: rgba(143, 201, 165, 0.12);
+  --ui-info-bg: rgba(154, 165, 180, 0.1);
+  --ui-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+
+  /* Theme and wallpaper-ready variables */
+  --theme-accent: var(--accent);
+  --wallpaper-image: none;
+  --wallpaper-scrim: rgba(7, 9, 12, 0.72);
+  --wallpaper-blur: 0px;
+  --density-scale: 1;
+
+  /* Motion */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+}

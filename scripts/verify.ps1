@@ -9,6 +9,7 @@ Push-Location (Join-Path $root 'frontend')
 try {
     npm ci
     npm run build
+    npm test
 } finally {
     Pop-Location
 }
