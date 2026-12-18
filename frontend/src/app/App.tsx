@@ -12,12 +12,49 @@ import SettingsPage from "../features/settings/SettingsPage";
 
 type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "community" | "settings";
 
-const navSections: { id: SectionId; label: string; index: string }[] = [
-  { id: "overview", label: "Overview", index: "01" },
-  { id: "history", label: "History", index: "02" },
-  { id: "rules", label: "Regelwerk", index: "03" },
-  { id: "community", label: "Community", index: "04" },
+const navSections: { id: SectionId; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "history", label: "History" },
+  { id: "rules", label: "Regelwerk" },
+  { id: "community", label: "Community" },
 ];
+
+function NavIcon({ id }: { id: SectionId }) {
+  if (id === "history") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M8 4.6V8l2.4 1.5" />
+      </svg>
+    );
+  }
+  if (id === "rules") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M2.5 5h4M10.5 5h3M2.5 11h2M7 11h6.5" />
+        <circle cx="8.5" cy="5" r="1.5" />
+        <circle cx="5" cy="11" r="1.5" />
+      </svg>
+    );
+  }
+  if (id === "community") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="6" cy="6" r="2.2" />
+        <path d="M2.5 13c.2-2.2 1.7-3.4 3.5-3.4s3.3 1.2 3.5 3.4" />
+        <path d="M10.1 5.2a2 2 0 0 1 0 3.5M11.2 10.2c1.6.4 2.6 1.4 2.8 2.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
+    </svg>
+  );
+}
 
 const pageMeta: Record<SectionId, { label: string; index: string }> = {
   overview: { label: "Overview", index: "01" },
@@ -105,6 +142,12 @@ export default function App() {
         <TitleBar options={options} />
         <div className="app-shell">
           <aside className="sidebar">
+            <div className="sidebar-brand" aria-label="Kustos">
+              <span className="sidebar-brand__mark" aria-hidden="true">K</span>
+              <span className="sidebar-brand__name">Kustos</span>
+              <span className="sidebar-brand__sub">Regelwerk</span>
+            </div>
+
             <nav className="nav" aria-label="Main navigation">
           {navSections.map((entry) => (
             <button
@@ -114,7 +157,7 @@ export default function App() {
               aria-current={section === entry.id ? "page" : undefined}
               onClick={() => navigate(entry.id)}
             >
-              <span className="nav-index">{entry.index}</span>
+              <span className="nav-icon"><NavIcon id={entry.id} /></span>
               <span>{entry.label}</span>
             </button>
           ))}

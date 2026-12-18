@@ -280,44 +280,51 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
         onOpenChange={setConfirmOpen}
         title="Confirm this plan"
         description={`Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
-        footer={<Button onClick={() => setConfirmOpen(false)}>Close</Button>}
+        footer={
+          <>
+            <Button onClick={() => setConfirmOpen(false)}>Close</Button>
+            {challenge ? (
+              <>
+                <Button disabled={requesting || tokenIssued} onClick={() => void requestChallenge()}>
+                  New phrase
+                </Button>
+                <Button
+                  variant="primary"
+                  loading={confirming}
+                  disabled={answer.trim() === "" || tokenIssued}
+                  onClick={() => void confirmPlan()}
+                >
+                  Confirm plan
+                </Button>
+              </>
+            ) : (
+              <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
+                Request confirmation phrase
+              </Button>
+            )}
+          </>
+        }
       >
-        <div className="challenge-box">
-          {!challenge ? (
-            <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
-              Request confirmation phrase
-            </Button>
-          ) : (
-            <>
-              <p className="muted">Type this phrase exactly:</p>
-              <code className="challenge-phrase">{challenge}</code>
-              <div className="challenge-form">
-                <Field label="Confirmation phrase" htmlFor="plan-answer">
-                  <Input
-                    id="plan-answer"
-                    value={answer}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(event) => setAnswer(event.target.value)}
-                  />
-                </Field>
-                <div className="action-row">
-                  <Button
-                    variant="primary"
-                    loading={confirming}
-                    disabled={answer.trim() === "" || tokenIssued}
-                    onClick={() => void confirmPlan()}
-                  >
-                    Confirm plan
-                  </Button>
-                  <Button disabled={requesting || tokenIssued} onClick={() => void requestChallenge()}>
-                    New phrase
-                  </Button>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
+        {!challenge ? (
+          <p className="muted dialog-lede">
+            This step only issues a single-use confirmation token. No file action runs in this
+            build.
+          </p>
+        ) : (
+          <div className="challenge-form">
+            <p className="muted">Type this phrase exactly:</p>
+            <code className="challenge-phrase">{challenge}</code>
+            <Field label="Confirmation phrase" htmlFor="plan-answer">
+              <Input
+                id="plan-answer"
+                value={answer}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => setAnswer(event.target.value)}
+              />
+            </Field>
+          </div>
+        )}
 
         {tokenIssued ? (
           <Alert tone="success" title="Confirmation token issued">

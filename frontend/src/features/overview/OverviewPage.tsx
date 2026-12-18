@@ -63,7 +63,6 @@ export default function OverviewPage({
         </div>
         <div className="hero-actions">
           <Button variant="primary" onClick={onOpenScan}>Open scan</Button>
-          <Button onClick={onOpenRules}>Open Regelwerk</Button>
         </div>
       </section>
 
@@ -134,42 +133,25 @@ export default function OverviewPage({
             <p className="eyebrow">Regelwerk</p>
             <h3>Installed presets</h3>
           </div>
-          <span className="muted">{presets.length} packs</span>
+          <Button variant="ghost" size="sm" onClick={onOpenRules}>
+            Manage Regelwerk
+          </Button>
         </div>
         {presets.length === 0 ? (
           <p className="muted">No presets are loaded.</p>
         ) : (
-          <div className="data-table-wrap">
-            <table className="data-table overview-presets">
-              <colgroup>
-                <col className="col-pack" />
-                <col />
-                <col className="col-version" />
-                <col className="col-count" />
-                <col className="col-origin" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>Version</th>
-                  <th>Rules</th>
-                  <th>Origin</th>
-                </tr>
-              </thead>
-              <tbody>
-                {presets.map((preset) => (
-                  <tr key={preset.id}>
-                    <td className="mono">{preset.id}</td>
-                    <td>{preset.name}</td>
-                    <td className="mono">{preset.version}</td>
-                    <td className="num">{preset.ruleCount}</td>
-                    <td><Badge>built-in</Badge></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="preset-snapshot" aria-label="Installed presets">
+            {presets.map((preset) => (
+              <li key={preset.id} className="preset-snapshot__row">
+                <div className="preset-snapshot__identity">
+                  <strong>{preset.name}</strong>
+                  <span className="mono">{preset.id}</span>
+                </div>
+                <span className="muted">v{preset.version}</span>
+                <span className="muted">{preset.ruleCount} rules</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </>

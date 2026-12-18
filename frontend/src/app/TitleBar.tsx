@@ -30,14 +30,6 @@ export default function TitleBar({ options }: Props) {
         toggleMaximise();
       }}
     >
-      <div className="titlebar__left">
-        <div className="titlebar__brand">
-          <span className="titlebar__mark" aria-hidden="true">K</span>
-          <span className="titlebar__name">Kustos</span>
-          <span className="titlebar__sub">Regelwerk</span>
-        </div>
-      </div>
-
       <div className="titlebar__actions">
         <Menu ariaLabel="Options" label={<OptionsIcon />} items={options} />
         <div className="window-controls">
