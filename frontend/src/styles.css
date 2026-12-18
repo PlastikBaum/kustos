@@ -192,9 +192,8 @@ button {
   top: 0;
   height: 100vh;
   padding: 26px 16px 18px;
-  border-right: 1px solid rgba(232, 238, 245, 0.045);
-  background: linear-gradient(180deg, rgba(10, 14, 19, 0.72), rgba(7, 9, 12, 0.46));
-  backdrop-filter: blur(18px);
+  border-right: 1px solid rgba(232, 238, 245, 0.04);
+  background: #090c11;
 }
 
 .brand {
@@ -294,8 +293,10 @@ button {
   border-radius: 10px;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   text-align: left;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
@@ -307,8 +308,8 @@ button {
 }
 
 .nav-button.is-active {
-  background: linear-gradient(90deg, rgba(228, 182, 109, 0.13), rgba(228, 182, 109, 0.025));
-  box-shadow: inset 2px 0 0 rgba(228, 182, 109, 0.75);
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 3px 0 0 var(--accent);
   color: var(--text);
 }
 
@@ -467,8 +468,10 @@ button {
 }
 
 .section .panel-head h3 {
-  font-size: 20px;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .section .panel-intro {
@@ -537,10 +540,10 @@ button {
 
 .card,
 .panel {
-  border: 1px solid rgba(232, 238, 245, 0.05);
+  border: 1px solid rgba(232, 238, 245, 0.045);
   border-radius: var(--radius);
-  background: linear-gradient(145deg, rgba(23, 29, 38, 0.84), rgba(14, 18, 24, 0.8));
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.12);
+  background: rgba(16, 21, 28, 0.88);
+  box-shadow: none;
 }
 
 .panel {
