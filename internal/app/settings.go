@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"sort"
 
 	"kustos/internal/domain"
 	"kustos/internal/engine/policy"
@@ -33,6 +34,8 @@ type PolicyRule struct {
 type PolicySettings struct {
 	DataDir           string                 `json:"dataDir,omitempty"`
 	Version           int                    `json:"version"`
+	Profile           string                 `json:"profile"`
+	DefaultPresetIDs  []string               `json:"defaultPresetIds,omitempty"`
 	RuleOverrideCount int                    `json:"ruleOverrideCount"`
 	Rules             []PolicyRule           `json:"rules"`
 	Versions          []domain.PresetVersion `json:"versions,omitempty"`
@@ -76,10 +79,37 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 	return PolicySettings{
 		DataDir:           dataDir,
 		Version:           s.settings.Version,
+		Profile:           s.settings.Profile,
+		DefaultPresetIDs:  defaultPresetIDsForProfile(s.settings.Profile, s.presets),
 		RuleOverrideCount: len(s.settings.RuleOverrides),
 		Rules:             rules,
 		Versions:          versions,
 	}, nil
+}
+
+// SetProfile changes the default scan preset profile and persists it. It does
+// not change the effective rule policy or invalidate existing plans.
+func (s *Service) SetProfile(profile string) (PolicySettings, error) {
+	if !store.ValidProfile(profile) {
+		return PolicySettings{}, fmt.Errorf("invalid scan profile %q", profile)
+	}
+
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	if s.settings.Profile == profile {
+		return s.policySettingsLocked()
+	}
+	next := s.settings.Clone()
+	next.Profile = profile
+	next.Version = store.SettingsVersion
+	if s.settingsStore != nil {
+		if err := s.settingsStore.SaveSettings(next); err != nil {
+			return PolicySettings{}, fmt.Errorf("persist settings: %w", err)
+		}
+	}
+	s.settings = next
+	return s.policySettingsLocked()
 }
 
 // SetRuleEnabled toggles one rule while preserving any risk override for that
@@ -92,12 +122,41 @@ func (s *Service) SetRuleEnabled(presetID, ruleID string, enabled bool) (PolicyS
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 
-	defaultEnabled, err := s.defaultRuleEnabled(presetID, ruleID)
+	defaultEnabled, _, err := s.defaultRule(presetID, ruleID)
 	if err != nil {
 		return PolicySettings{}, err
 	}
 	next := s.settings.Clone()
 	next.RuleOverrides = mergeEnabledOverride(next.RuleOverrides, presetID, ruleID, enabled, defaultEnabled)
+	resolved, err := s.policyResolver.Resolve(next.RuleOverrides)
+	if err != nil {
+		return PolicySettings{}, err
+	}
+	if err := s.commitSettingsLocked(next, resolved); err != nil {
+		return PolicySettings{}, err
+	}
+	return s.policySettingsLocked()
+}
+
+// SetRuleRisk raises (or resets) one rule's effective risk. Lowering below the
+// rule's default is rejected by the policy resolver.
+func (s *Service) SetRuleRisk(presetID, ruleID string, risk domain.Risk) (PolicySettings, error) {
+	if presetID == "" || ruleID == "" {
+		return PolicySettings{}, errors.New("presetId and ruleId are required")
+	}
+	if !risk.Valid() {
+		return PolicySettings{}, fmt.Errorf("invalid risk %q", risk)
+	}
+
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	_, defaultRisk, err := s.defaultRule(presetID, ruleID)
+	if err != nil {
+		return PolicySettings{}, err
+	}
+	next := s.settings.Clone()
+	next.RuleOverrides = mergeRiskOverride(next.RuleOverrides, presetID, ruleID, risk, defaultRisk)
 	resolved, err := s.policyResolver.Resolve(next.RuleOverrides)
 	if err != nil {
 		return PolicySettings{}, err
@@ -124,18 +183,73 @@ func (s *Service) ResetRuleOverrides() (PolicySettings, error) {
 	return s.policySettingsLocked()
 }
 
-func (s *Service) defaultRuleEnabled(presetID, ruleID string) (bool, error) {
+func (s *Service) defaultRule(presetID, ruleID string) (bool, domain.Risk, error) {
 	for _, preset := range s.presets {
 		if preset.ID != presetID {
 			continue
 		}
 		for _, rule := range preset.Rules {
 			if rule.ID == ruleID {
-				return rule.EnabledByDefault, nil
+				return rule.EnabledByDefault, rule.Risk, nil
 			}
 		}
 	}
-	return false, fmt.Errorf("rule %s/%s was not found", presetID, ruleID)
+	return false, "", fmt.Errorf("rule %s/%s was not found", presetID, ruleID)
+}
+
+func defaultPresetIDsForProfile(profile string, presets []domain.Preset) []string {
+	wanted := map[string]bool{}
+	switch profile {
+	case store.ProfileOffice:
+		wanted["builtin.core"] = true
+		wanted["builtin.office"] = true
+	case store.ProfileDeveloper:
+		wanted["builtin.core"] = true
+		wanted["builtin.dev"] = true
+	default:
+		for _, preset := range presets {
+			wanted[preset.ID] = true
+		}
+	}
+	result := make([]string, 0, len(wanted))
+	for _, preset := range presets {
+		if wanted[preset.ID] {
+			result = append(result, preset.ID)
+		}
+	}
+	sort.Strings(result)
+	return result
+}
+
+func mergeRiskOverride(overrides []domain.RuleOverride, presetID, ruleID string, risk, defaultRisk domain.Risk) []domain.RuleOverride {
+	next := make([]domain.RuleOverride, 0, len(overrides)+1)
+	found := false
+	for _, override := range overrides {
+		if override.PresetID != presetID || override.RuleID != ruleID {
+			next = append(next, override)
+			continue
+		}
+		found = true
+		if risk == defaultRisk {
+			override.Risk = nil
+		} else {
+			value := risk
+			override.Risk = &value
+		}
+		if override.Enabled == nil && override.Risk == nil {
+			continue
+		}
+		next = append(next, override)
+	}
+	if !found && risk != defaultRisk {
+		value := risk
+		next = append(next, domain.RuleOverride{
+			PresetID: presetID,
+			RuleID:   ruleID,
+			Risk:     &value,
+		})
+	}
+	return next
 }
 
 func mergeEnabledOverride(overrides []domain.RuleOverride, presetID, ruleID string, enabled, defaultEnabled bool) []domain.RuleOverride {

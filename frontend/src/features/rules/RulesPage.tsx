@@ -1,9 +1,8 @@
 import {
   Alert,
-  Badge,
   Button,
   Checkbox,
-  type BadgeTone,
+  Select,
 } from "../../components/ui";
 import { Risk, type PolicySettings, type PresetSummary } from "../../lib/bridge";
 import { titleCase } from "../../lib/format";
@@ -14,22 +13,23 @@ type Props = {
   busy?: boolean;
   error?: string | null;
   onRuleToggle: (presetID: string, ruleID: string, enabled: boolean) => void | Promise<void>;
+  onRuleRisk: (presetID: string, ruleID: string, risk: Risk) => void | Promise<void>;
   onResetRules: () => void | Promise<void>;
 };
 
-function riskTone(risk: Risk): BadgeTone {
-  switch (risk) {
-    case Risk.RiskSafe:
-      return "safe";
-    case Risk.RiskCaution:
-      return "caution";
-    case Risk.RiskDangerous:
-      return "dangerous";
-    case Risk.RiskProtected:
-      return "protected";
-    default:
-      return "neutral";
-  }
+const RISK_ORDER: Risk[] = [
+  Risk.RiskSafe,
+  Risk.RiskCaution,
+  Risk.RiskDangerous,
+  Risk.RiskProtected,
+];
+
+function riskOptions(defaultRisk: Risk) {
+  const start = RISK_ORDER.indexOf(defaultRisk);
+  return RISK_ORDER.slice(start < 0 ? 0 : start).map((risk) => ({
+    value: risk,
+    label: titleCase(risk),
+  }));
 }
 
 export default function RulesPage({
@@ -38,6 +38,7 @@ export default function RulesPage({
   busy = false,
   error = null,
   onRuleToggle,
+  onRuleRisk,
   onResetRules,
 }: Props) {
   const rules = policy?.rules ?? [];
@@ -128,7 +129,15 @@ export default function RulesPage({
                           description={rule.description}
                         />
                         <div className="policy-rule__meta">
-                          <Badge tone={riskTone(rule.risk)}>{titleCase(rule.risk)}</Badge>
+                          <Select
+                            aria-label={`${rule.ruleName} risk`}
+                            value={rule.risk}
+                            disabled={busy}
+                            options={riskOptions(rule.defaultRisk)}
+                            onChange={(event) =>
+                              void onRuleRisk(rule.presetId, rule.ruleId, event.target.value as Risk)
+                            }
+                          />
                           {rule.risk !== rule.defaultRisk ? (
                             <span className="muted">
                               raised from {titleCase(rule.defaultRisk)}

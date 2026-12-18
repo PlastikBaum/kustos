@@ -18,7 +18,7 @@ describe("Kustos shell", () => {
 
   it("opens Settings from the topbar Options menu", async () => {
     const user = userEvent.setup();
-    installMockBridge();
+    const { profileSpy } = installMockBridge();
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
@@ -27,6 +27,9 @@ describe("Kustos shell", () => {
 
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText("Default scan profile"), "office");
+    expect(profileSpy).toHaveBeenCalledWith("office");
 
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();

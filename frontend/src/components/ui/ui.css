@@ -277,6 +277,27 @@
   border-color: var(--ui-danger);
 }
 
+.k-select {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-bg);
+  color: var(--text);
+  font: 12px/1.3 var(--font-sans);
+}
+
+.k-select:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+  border-color: var(--ui-border-strong);
+}
+
+.k-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .k-progress {
   width: 100%;
   height: 8px;

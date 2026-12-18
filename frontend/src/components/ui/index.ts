@@ -7,6 +7,8 @@ export { Field } from "./Field";
 export type { FieldProps } from "./Field";
 export { Input } from "./Input";
 export type { InputProps } from "./Input";
+export { Select } from "./Select";
+export type { SelectOption, SelectProps } from "./Select";
 export { Progress } from "./Progress";
 export { EmptyState } from "./EmptyState";
 export { Alert } from "./Alert";

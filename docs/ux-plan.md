@@ -311,7 +311,7 @@ Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮�
 - 因此当前保留 Options；如果未来菜单缩减到只剩 Settings，应改回直接 Settings 按钮，避免为了保留菜单而保留菜单。
 - Kustos logo 放在 Sidebar 顶部作为静态品牌，不承担菜单或首页导航功能。
 
-当前实现：本地 `settings.json` 保存规则启用/禁用覆盖，Regelwerk 页面可编辑并重置，Settings 页面显示数据目录、settings 版本和覆盖数量。Profile、扫描根、保护扩展、风险阈值等仍待实现。
+当前实现：本地 `settings.json` 保存 Profile、规则启用/禁用覆盖和风险提高覆盖；Regelwerk 页面可编辑风险并重置，Settings 页面可选择 Office / Developer / Both，并显示数据目录、settings 版本和覆盖数量。扫描根、保护扩展、风险阈值、确认等级和清理策略仍待实现。
 
 - Profile（Office / Developer / Both）及默认 Preset；显示启用包的影响范围。
 - 扫描根/卷、保护路径扩展、风险阈值、确认等级、回收策略、保留期、审计导出。

@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Profiles and risk-raise editing
+
+- Settings schema v2 adds Office / Developer / Both profiles that select default
+  scan packs; existing v1 settings migrate to Both.
+- Added risk-raise editing in Regelwerk with ownership-safe Select control;
+  lower-than-default risk is rejected and default risk removes the override.
+- Settings now exposes profile selection; Wails methods and tests added.
+
 ### Durable scans, plans and history
 
 - Added atomic local persistence for terminal scan sessions and plans under

@@ -163,6 +163,95 @@ func TestResetRuleOverridesClearsPolicy(t *testing.T) {
 	}
 }
 
+func TestSetProfilePersistsAndComputesDefaultPresets(t *testing.T) {
+	service, st := newSettingsService(t)
+	settings, err := service.SetProfile("office")
+	if err != nil {
+		t.Fatalf("SetProfile() error = %v", err)
+	}
+	if settings.Profile != "office" {
+		t.Fatalf("profile = %q, want office", settings.Profile)
+	}
+	if len(settings.DefaultPresetIDs) != 2 || settings.DefaultPresetIDs[0] != "builtin.core" || settings.DefaultPresetIDs[1] != "builtin.office" {
+		t.Fatalf("default presets = %v", settings.DefaultPresetIDs)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Profile != "office" {
+		t.Fatalf("profile was not persisted: %+v", loaded)
+	}
+
+	developer, err := service.SetProfile("developer")
+	if err != nil {
+		t.Fatalf("SetProfile(developer) error = %v", err)
+	}
+	if len(developer.DefaultPresetIDs) != 2 || developer.DefaultPresetIDs[0] != "builtin.core" || developer.DefaultPresetIDs[1] != "builtin.dev" {
+		t.Fatalf("developer presets = %v", developer.DefaultPresetIDs)
+	}
+	if _, err := service.SetProfile("invalid"); err == nil {
+		t.Fatal("SetProfile() accepted an invalid profile")
+	}
+}
+
+func TestSetRuleRiskRaisesPersistsAndResets(t *testing.T) {
+	service, st := newSettingsService(t)
+	settings, err := service.SetRuleRisk("builtin.core", "core.user-temp", domain.RiskDangerous)
+	if err != nil {
+		t.Fatalf("SetRuleRisk() error = %v", err)
+	}
+	rule := findPolicyRule(t, settings, "builtin.core", "core.user-temp")
+	if rule.Risk != domain.RiskDangerous || rule.DefaultRisk != domain.RiskSafe {
+		t.Fatalf("risk override was not applied: %+v", rule)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.RuleOverrides) != 1 || loaded.RuleOverrides[0].Risk == nil || *loaded.RuleOverrides[0].Risk != domain.RiskDangerous {
+		t.Fatalf("risk override was not persisted: %+v", loaded.RuleOverrides)
+	}
+
+	reset, err := service.SetRuleRisk("builtin.core", "core.user-temp", domain.RiskSafe)
+	if err != nil {
+		t.Fatalf("reset SetRuleRisk() error = %v", err)
+	}
+	if rule := findPolicyRule(t, reset, "builtin.core", "core.user-temp"); rule.Risk != domain.RiskSafe {
+		t.Fatalf("risk reset failed: %+v", rule)
+	}
+	loaded, err = st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.RuleOverrides) != 0 {
+		t.Fatalf("default risk left an override behind: %+v", loaded.RuleOverrides)
+	}
+}
+
+func TestSetRuleRiskRejectsLoweringAndPreservesEnableOverride(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetRuleEnabled("builtin.core", "core.browser-chrome-cache", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SetRuleRisk("builtin.core", "core.browser-chrome-cache", domain.RiskSafe); err == nil {
+		t.Fatal("SetRuleRisk() accepted lowering risk")
+	}
+	settings, err := service.SetRuleRisk("builtin.core", "core.browser-chrome-cache", domain.RiskDangerous)
+	if err != nil {
+		t.Fatalf("SetRuleRisk() error = %v", err)
+	}
+	rule := findPolicyRule(t, settings, "builtin.core", "core.browser-chrome-cache")
+	if rule.Enabled || rule.Risk != domain.RiskDangerous {
+		t.Fatalf("enable/risk merge failed: %+v", rule)
+	}
+	service.settingsMu.RLock()
+	defer service.settingsMu.RUnlock()
+	if len(service.settings.RuleOverrides) != 1 || service.settings.RuleOverrides[0].Enabled == nil || *service.settings.RuleOverrides[0].Enabled || service.settings.RuleOverrides[0].Risk == nil {
+		t.Fatalf("merged override = %+v", service.settings.RuleOverrides)
+	}
+}
+
 func TestSetRuleEnabledRejectsUnknownRule(t *testing.T) {
 	service, _ := newSettingsService(t)
 	if _, err := service.SetRuleEnabled("builtin.core", "missing", false); err == nil {

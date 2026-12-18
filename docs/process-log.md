@@ -1153,3 +1153,53 @@ execution journals/audit history remain pending.
   - History showed one persisted scan and one valid plan;
   - `Open plan` reopened the review task.
 - Wails desktop build and launch smoke test pass.
+
+## 2026-12-19 — Round 3: profile, risk-raise editing and settings migration
+
+Priority selected: profiles and the next layer of real settings that can be
+enforced immediately without inventing execution semantics.
+
+### Implemented
+
+- Settings schema version 2:
+  - added `profile` with `office`, `developer` and `both`;
+  - default profile is `both`;
+  - version-1 settings files migrate in memory, get default profile `both`, and
+    are saved as version 2 on the next write.
+- Profile semantics:
+  - `office` defaults to `builtin.core` + `builtin.office`;
+  - `developer` defaults to `builtin.core` + `builtin.dev`;
+  - `both` defaults to all installed packs;
+  - profiles only choose initial pack selection for a new scan; they do not
+    enable execution or change the effective rule policy.
+- `SetProfile` persists and returns the profile plus computed default preset IDs;
+  changing profile does not invalidate plans.
+- Risk-raise editing:
+  - new owned `Select` primitive for profile and risk controls;
+  - Regelwerk rule rows expose an effective-risk selector constrained to the
+    rule's default risk and higher values;
+  - setting the default removes the risk override; setting a lower risk is
+    rejected by the policy resolver;
+  - risk changes preserve enable/disable overrides and persist in settings.
+- Regelwerk and Settings pages updated; Wails methods/bindings regenerated.
+- E2E verified profile `office` selects Core + Office, excludes Developer, and
+  a raised risk survives app restart.
+
+### Verification
+
+- Store tests: legacy version-1 migration, profile validation and version 2
+  round-trip.
+- App tests: profile persistence/default preset computation, invalid profile
+  rejection, risk raise/persist/reset, lowering rejection and enable/risk merge.
+- Frontend tests: 7 files, 27 tests pass; typecheck passes.
+- Full `scripts/verify.ps1`, Wails build and smoke test pass.
+- WebView2 checks:
+  - changed profile to Office and risk to Dangerous;
+  - settings.json contained version 2, profile `office` and the risk override;
+  - restarted; risk remained Dangerous and the scan page started with Core and
+    Office checked, Developer unchecked.
+
+### Next priority
+
+Scan roots, protection extensions and confirmation/cleanup policy settings.
+These need explicit engine semantics before exposing destructive options.

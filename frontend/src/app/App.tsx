@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button, Dialog } from "../components/ui";
 import {
   bridge,
+  Risk,
   type Info,
   type Plan,
   type PlanListEntry,
@@ -193,11 +194,37 @@ export default function App() {
     }
   };
 
+  const handleProfileChange = async (profile: string) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setProfile(profile);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
   const handleRuleToggle = async (presetID: string, ruleID: string, enabled: boolean) => {
     setPolicyError(null);
     setPolicyBusy(true);
     try {
       const next = await bridge.setRuleEnabled(presetID, ruleID, enabled);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
+  const handleRuleRisk = async (presetID: string, ruleID: string, risk: Risk) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setRuleRisk(presetID, ruleID, risk);
       setPolicySettings(next);
     } catch (cause) {
       setPolicyError(cause instanceof Error ? cause.message : String(cause));
@@ -321,6 +348,7 @@ export default function App() {
                 <ScanPage
                   presets={presets}
                   initialScanId={scanId}
+                  defaultPresetIds={policySettings?.defaultPresetIds}
                   onScanStarted={setScanId}
                   onPlanBuilt={(nextPlan) => {
                     setPlan(nextPlan);
@@ -347,11 +375,20 @@ export default function App() {
                   busy={policyBusy}
                   error={policyError}
                   onRuleToggle={handleRuleToggle}
+                  onRuleRisk={handleRuleRisk}
                   onResetRules={handleResetRules}
                 />
               )}
               {section === "community" && <CommunityPage />}
-              {section === "settings" && <SettingsPage info={info} policy={policySettings} />}
+              {section === "settings" && (
+                <SettingsPage
+                  info={info}
+                  policy={policySettings}
+                  busy={policyBusy}
+                  error={policyError}
+                  onProfileChange={handleProfileChange}
+                />
+              )}
             </>
           )}
             </div>

@@ -145,6 +145,34 @@ func TestSettingsValidateRejectsDuplicateAndInvalidRisk(t *testing.T) {
 	}
 }
 
+func TestLoadLegacySettingsMigratesToProfileDefaults(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.SettingsPath(), []byte(`{"version":1,"ruleOverrides":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Version != SettingsVersion || loaded.Profile != ProfileBoth {
+		t.Fatalf("legacy settings migrated incorrectly: %+v", loaded)
+	}
+}
+
+func TestSettingsRejectUnknownProfile(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Profile = "unknown"
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted an unknown profile")
+	}
+}
+
 func TestDefaultDataDirHonoursOverride(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "custom-data")
 	t.Setenv("KUSTOS_DATA_DIR", dir)

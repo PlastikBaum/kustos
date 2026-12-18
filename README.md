@@ -95,9 +95,10 @@ go run ./cmd/dmctl scan --preset builtin.office --json
 Local data is stored under `%LOCALAPPDATA%\Kustos`:
 `settings.json`, `scans/<scanId>.json` and `plans/<planId>.json`. Set
 `KUSTOS_DATA_DIR` to use an explicit data directory for testing or portable
-support sessions. Rule enable/disable overrides are editable from Regelwerk and
-apply to future scans; existing scans keep the policy they started with. Plans
-built under an older policy signature are not listed or confirmable.
+support sessions. Profiles select default scan packs; rule enable/disable and
+risk-raise overrides are editable from Regelwerk and apply to future scans;
+existing scans keep the policy they started with. Plans built under an older
+policy signature are not listed or confirmable.
 
 `scripts/wails.ps1` adds `$(go env GOPATH)/bin` and Git's `usr/bin` to PATH for
 the current process, because Wails' generated Taskfile calls `wails3`, `uname`,

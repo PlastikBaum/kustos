@@ -15,6 +15,7 @@ import {
   PathDisplay,
   Progress,
   ScrollBox,
+  Select,
   VirtualList,
 } from "./index";
 
@@ -54,6 +55,25 @@ describe("owned UI primitives", () => {
     expect(locked.disabled).toBe(true);
     await user.click(locked);
     expect(locked.checked).toBe(false);
+  });
+
+  it("Select renders options and reports value changes", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Select
+        aria-label="Profile"
+        defaultValue="both"
+        options={[
+          { value: "both", label: "Both" },
+          { value: "office", label: "Office" },
+        ]}
+        onChange={onChange}
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "Profile" });
+    await user.selectOptions(select, "office");
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it("Badge, Kbd and PathDisplay render semantic content", () => {

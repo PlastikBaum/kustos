@@ -28,6 +28,7 @@ const POLL_MS = 400;
 
 type Props = {
   presets: PresetSummary[];
+  defaultPresetIds?: string[] | null;
   onPlanBuilt: (plan: Plan) => void;
   initialScanId?: string | null;
   onScanStarted?: (scanId: string) => void;
@@ -67,13 +68,16 @@ function errorMessage(cause: unknown): string {
 
 export default function ScanPage({
   presets,
+  defaultPresetIds,
   onPlanBuilt,
   initialScanId = null,
   onScanStarted,
 }: Props) {
-  const [selectedPresets, setSelectedPresets] = useState<Set<string>>(
-    () => new Set(presets.map((preset) => preset.id)),
-  );
+  const [selectedPresets, setSelectedPresets] = useState<Set<string>>(() => {
+    const available = new Set(presets.map((preset) => preset.id));
+    const profileDefaults = (defaultPresetIds ?? []).filter((id) => available.has(id));
+    return new Set(profileDefaults.length > 0 ? profileDefaults : presets.map((preset) => preset.id));
+  });
   const [scanId, setScanId] = useState<string | null>(initialScanId);
   const [page, setPage] = useState<ScanPageResult | null>(null);
   const [offset, setOffset] = useState(0);

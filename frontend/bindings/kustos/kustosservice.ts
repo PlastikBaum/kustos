@@ -106,10 +106,24 @@ export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> 
 }
 
 /**
+ * SetProfile changes the default scan profile.
+ */
+export function SetProfile(profile: string): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(1463929657, profile);
+}
+
+/**
  * SetRuleEnabled toggles one rule and persists the local override.
  */
 export function SetRuleEnabled(presetID: string, ruleID: string, enabled: boolean): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(2681783391, presetID, ruleID, enabled);
+}
+
+/**
+ * SetRuleRisk raises or resets one rule's effective risk.
+ */
+export function SetRuleRisk(presetID: string, ruleID: string, risk: domain$0.Risk): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(1656460505, presetID, ruleID, risk);
 }
 
 /**

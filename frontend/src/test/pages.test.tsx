@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
 import RulesPage from "../features/rules/RulesPage";
-import { bridge, ScanStatus } from "../lib/bridge";
+import { bridge, Risk, ScanStatus } from "../lib/bridge";
 import {
   samplePlan,
   samplePolicySettings,
@@ -72,6 +72,7 @@ describe("application pages", () => {
   it("toggles a local rule override and resets overrides", async () => {
     const user = userEvent.setup();
     const onRuleToggle = vi.fn();
+    const onRuleRisk = vi.fn();
     const onResetRules = vi.fn();
     const policy = { ...samplePolicySettings(), ruleOverrideCount: 1 };
 
@@ -80,6 +81,7 @@ describe("application pages", () => {
         presets={samplePresets()}
         policy={policy}
         onRuleToggle={onRuleToggle}
+        onRuleRisk={onRuleRisk}
         onResetRules={onResetRules}
       />,
     );
@@ -87,6 +89,9 @@ describe("application pages", () => {
     const checkbox = await screen.findByRole("checkbox", { name: /User temporary files/ });
     await user.click(checkbox);
     expect(onRuleToggle).toHaveBeenCalledWith("builtin.core", "core.user-temp", false);
+
+    await user.selectOptions(screen.getByLabelText("User temporary files risk"), Risk.RiskDangerous);
+    expect(onRuleRisk).toHaveBeenCalledWith("builtin.core", "core.user-temp", Risk.RiskDangerous);
 
     await user.click(screen.getByRole("button", { name: "Reset overrides" }));
     expect(onResetRules).toHaveBeenCalledTimes(1);

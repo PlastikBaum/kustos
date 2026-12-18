@@ -134,8 +134,8 @@ still mean "plan and confirm first".
 - Add routing and feature directories; move the current shell into `app`.
 - Add design tokens for colour, spacing, typography, risk levels and density.
 - Define the owned primitive contracts and implement the first set with keyboard,
-  focus and state tests: Button, Checkbox, Dialog, Field/Input, Badge, Tooltip,
-  Drawer, Progress, EmptyState, Alert, Kbd and PathDisplay.
+  focus and state tests: Button, Checkbox, Dialog, Field/Input, Select, Badge,
+  Tooltip, Drawer, Progress, EmptyState, Alert, Kbd and PathDisplay.
 - Add the command registry and keyboard shortcut help.
 - Keep all pages read-only.
 

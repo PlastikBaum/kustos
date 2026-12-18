@@ -1,13 +1,64 @@
+import { Alert, Field, Select } from "../../components/ui";
 import type { Info, PolicySettings } from "../../lib/bridge";
 
 type Props = {
   info: Info;
   policy: PolicySettings | null;
+  busy?: boolean;
+  error?: string | null;
+  onProfileChange: (profile: string) => void | Promise<void>;
 };
 
-export default function SettingsPage({ info, policy }: Props) {
+const profileOptions = [
+  { value: "both", label: "Both — core, office and developer" },
+  { value: "office", label: "Office — core and office" },
+  { value: "developer", label: "Developer — core and developer" },
+];
+
+export default function SettingsPage({
+  info,
+  policy,
+  busy = false,
+  error = null,
+  onProfileChange,
+}: Props) {
   return (
     <>
+      <section className="section">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Scan defaults</p>
+            <h3>Profile</h3>
+          </div>
+        </div>
+        <p className="muted panel-intro">
+          A profile only chooses which installed presets start selected in a new scan. It does not
+          enable rules or grant permission to execute a plan.
+        </p>
+        <div className="settings-profile">
+          <Field label="Default scan profile" htmlFor="settings-profile">
+            <Select
+              id="settings-profile"
+              value={policy?.profile ?? "both"}
+              disabled={!policy || busy}
+              options={profileOptions}
+              onChange={(event) => void onProfileChange(event.target.value)}
+            />
+          </Field>
+          <p className="muted settings-profile__defaults">
+            Default packs:{" "}
+            <span className="mono">
+              {(policy?.defaultPresetIds ?? []).join(", ") || "loading"}
+            </span>
+          </p>
+          {error ? (
+            <Alert tone="danger" title="Settings update failed">
+              {error}
+            </Alert>
+          ) : null}
+        </div>
+      </section>
+
       <section className="section">
         <div className="panel-head">
           <div>
@@ -81,11 +132,12 @@ export default function SettingsPage({ info, policy }: Props) {
 
       <section className="card empty-card">
         <p className="eyebrow">Next milestone</p>
-        <h2>Profiles and scan policy are next.</h2>
+        <h2>Scan roots and protection policy are next.</h2>
         <p className="muted">
-          Rule enablement is already stored locally. Profiles, scan roots, protection lists,
-          confirmation levels, retention and cleanup strategy will be added as explicit
-          user-owned settings. Nothing is enabled or uploaded behind the scenes.
+          Profiles, local rule overrides, effective risk raises and reset actions are stored now.
+          Scan roots, protection extensions, confirmation levels, retention and cleanup strategy
+          will be added as explicit user-owned settings. Nothing is enabled or uploaded behind the
+          scenes.
         </p>
       </section>
     </>

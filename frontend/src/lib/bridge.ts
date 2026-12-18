@@ -41,8 +41,11 @@ export const bridge = {
   listScans: () => KustosService.ListScans(),
   listPlans: () => KustosService.ListPlans(),
   getPolicySettings: () => KustosService.GetPolicySettings(),
+  setProfile: (profile: string) => KustosService.SetProfile(profile),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>
     KustosService.SetRuleEnabled(presetID, ruleID, enabled),
+  setRuleRisk: (presetID: string, ruleID: string, risk: Risk) =>
+    KustosService.SetRuleRisk(presetID, ruleID, risk),
   resetRuleOverrides: () => KustosService.ResetRuleOverrides(),
   startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
   getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),

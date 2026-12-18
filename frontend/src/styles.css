@@ -875,6 +875,27 @@ button {
   text-align: right;
 }
 
+.policy-rule__meta .k-select {
+  min-height: 30px;
+  padding: 4px 8px;
+}
+
+.settings-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 620px;
+}
+
+.settings-profile .k-select {
+  width: 100%;
+}
+
+.settings-profile__defaults {
+  margin: 0;
+  font-size: 12px;
+}
+
 .history-list {
   display: flex;
   flex-direction: column;

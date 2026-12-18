@@ -41,9 +41,19 @@ func (k *KustosService) GetPolicySettings() (app.PolicySettings, error) {
 	return k.service.GetPolicySettings()
 }
 
+// SetProfile changes the default scan profile.
+func (k *KustosService) SetProfile(profile string) (app.PolicySettings, error) {
+	return k.service.SetProfile(profile)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)
+}
+
+// SetRuleRisk raises or resets one rule's effective risk.
+func (k *KustosService) SetRuleRisk(presetID, ruleID string, risk domain.Risk) (app.PolicySettings, error) {
+	return k.service.SetRuleRisk(presetID, ruleID, risk)
 }
 
 // ResetRuleOverrides removes all local rule overrides.

@@ -79,6 +79,8 @@ export interface PolicyRule {
 export interface PolicySettings {
     "dataDir"?: string;
     "version": number;
+    "profile": string;
+    "defaultPresetIds"?: string[] | null;
     "ruleOverrideCount": number;
     "rules": PolicyRule[] | null;
     "versions"?: domain$0.PresetVersion[] | null;

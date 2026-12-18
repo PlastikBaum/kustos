@@ -13,9 +13,16 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 1
+	SettingsVersion = 2
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
+
+	// ProfileOffice selects the core and office packs by default.
+	ProfileOffice = "office"
+	// ProfileDeveloper selects the core and developer packs by default.
+	ProfileDeveloper = "developer"
+	// ProfileBoth selects all installed packs by default.
+	ProfileBoth = "both"
 )
 
 // ErrSettingsCorrupt marks a settings file that cannot be parsed or validated.
@@ -26,12 +33,18 @@ var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 // the policy resolver before SaveSettings is called.
 type Settings struct {
 	Version       int                   `json:"version"`
+	Profile       string                `json:"profile,omitempty"`
 	RuleOverrides []domain.RuleOverride `json:"ruleOverrides,omitempty"`
 }
 
 // DefaultSettings returns an empty user settings document.
 func DefaultSettings() Settings {
-	return Settings{Version: SettingsVersion}
+	return Settings{Version: SettingsVersion, Profile: ProfileBoth}
+}
+
+// ValidProfile reports whether profile is one of the supported scan profiles.
+func ValidProfile(profile string) bool {
+	return profile == ProfileOffice || profile == ProfileDeveloper || profile == ProfileBoth
 }
 
 // Clone returns a deep copy so callers cannot mutate persisted state through
@@ -50,6 +63,9 @@ func (s Settings) Clone() Settings {
 func (s Settings) Validate() error {
 	if s.Version < 1 || s.Version > SettingsVersion {
 		return fmt.Errorf("unsupported settings version %d", s.Version)
+	}
+	if !ValidProfile(s.Profile) {
+		return fmt.Errorf("invalid scan profile %q", s.Profile)
 	}
 	seen := make(map[string]bool, len(s.RuleOverrides))
 	for _, override := range s.RuleOverrides {
@@ -134,9 +150,7 @@ func (s *Store) LoadSettings() (Settings, error) {
 	if err := json.Unmarshal(data, &settings); err != nil {
 		return Settings{}, fmt.Errorf("%w: %v", ErrSettingsCorrupt, err)
 	}
-	if settings.Version == 0 {
-		settings.Version = SettingsVersion
-	}
+	settings = normalizeSettings(settings)
 	if settings.Version > SettingsVersion {
 		return Settings{}, fmt.Errorf("unsupported settings version %d", settings.Version)
 	}
@@ -148,6 +162,7 @@ func (s *Store) LoadSettings() (Settings, error) {
 
 // SaveSettings validates settings and writes settings.json atomically.
 func (s *Store) SaveSettings(settings Settings) error {
+	settings = normalizeSettings(settings)
 	settings.Version = SettingsVersion
 	if err := settings.Validate(); err != nil {
 		return err
@@ -156,6 +171,16 @@ func (s *Store) SaveSettings(settings Settings) error {
 		return fmt.Errorf("write settings: %w", err)
 	}
 	return nil
+}
+
+func normalizeSettings(settings Settings) Settings {
+	if settings.Version == 0 || settings.Version == 1 {
+		settings.Version = SettingsVersion
+	}
+	if settings.Profile == "" {
+		settings.Profile = ProfileBoth
+	}
+	return settings
 }
 
 func cloneOverride(override domain.RuleOverride) domain.RuleOverride {
