@@ -992,6 +992,10 @@ still felt AI-generated and asked how to reference Kugou Music more concretely.
 
 - Sidebar nav labels now left-align with a 12px icon gap; the logo/brand block
   is left-aligned and the index numbers remain removed.
+- Following an Epic Launcher reference, nav labels use bold uppercase type with
+  letter spacing, the active state is a solid highlight with a 3px accent bar,
+  the sidebar surface is flat dark rather than blurred/gradient, section titles
+  are uppercase, and remaining panels use flat surfaces without shadows.
 - Sidebar destination labels keep the larger 15px type while the English word
   lengths no longer create uneven centered whitespace.
 - Overview's four stat cards were replaced with an open metric band: no borders,
@@ -1011,6 +1015,10 @@ still felt AI-generated and asked how to reference Kugou Music more concretely.
   main-page back control, so a task never becomes a heavy sidebar tab.
 - Kugou's global player is a global layer; Kustos keeps global window controls
   and Options at window level and does not fabricate a fake player/status layer.
+- Epic Launcher's contribution is surface and typography: flat near-black
+  sidebar, bold uppercase nav/section labels, solid selected nav state and
+  lower visual noise. Kustos keeps its gold/serif identity rather than copying
+  Epic's blue and game artwork.
 - The reusable rule is structural: persistent primary navigation, lighter home
   content, task/detail layers above it, and authoritative management on its own
   page.

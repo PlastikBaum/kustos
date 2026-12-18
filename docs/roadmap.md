@@ -93,6 +93,8 @@ authorization, journal and verification layers exist and are tested.
       Overview as a snapshot rather than a duplicate Regelwerk manager.
 - [x] Replace Overview stat cards and status pills with an editorial metric
       band, open pipeline rows and plain status dots.
+- [x] Reference Epic Launcher for flat surfaces, bold uppercase navigation,
+      solid active states and lower-noise section typography.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.

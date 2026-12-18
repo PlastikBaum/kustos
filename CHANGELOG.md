@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Epic-inspired flat navigation and typography
+
+- Flattened the sidebar surface and active navigation state; nav labels now use
+  bold uppercase type and remaining panels lose their gradient/shadow treatment.
+- Section titles use uppercase display rhythm while keeping Kustos gold/serif
+  branding.
+- Documented Epic Launcher's role as a surface/typography reference.
+
 ### Left-aligned navigation and editorial Overview
 
 - Left-aligned sidebar labels and the logo block for the English interface;
