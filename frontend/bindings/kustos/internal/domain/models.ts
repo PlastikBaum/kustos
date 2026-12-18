@@ -19,6 +19,23 @@ export interface Candidate {
 }
 
 /**
+ * CandidatePrecondition records the filesystem/process state observed when the
+ * plan was frozen. The executor must re-check it immediately before acting.
+ */
+export interface CandidatePrecondition {
+    "candidateId": string;
+    "path": string;
+    "fileId"?: string;
+    "size": number;
+    "modified": string;
+    "linkCount"?: number;
+    "elevation": boolean;
+    "appClosed"?: string[] | null;
+    "runningApps"?: string[] | null;
+    "warnings"?: string[] | null;
+}
+
+/**
  * Plan is an immutable, hashable proposal. It is the only input accepted by
  * the future executor.
  */
@@ -32,6 +49,8 @@ export interface Plan {
     "risk": Risk;
     "requiresRoot": boolean;
     "candidates": Candidate[] | null;
+    "preconditions"?: CandidatePrecondition[] | null;
+    "warnings"?: string[] | null;
 }
 
 /**

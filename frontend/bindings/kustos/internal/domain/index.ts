@@ -8,6 +8,7 @@ export {
 
 export type {
     Candidate,
+    CandidatePrecondition,
     Plan,
     PresetVersion,
     Requires

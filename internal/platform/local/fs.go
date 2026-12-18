@@ -66,12 +66,15 @@ func (FileSystem) Walk(ctx context.Context, root string, visit func(domain.FileE
 		if !entry.IsDir() {
 			size = info.Size()
 		}
+		fileID, linkCount, _ := fileIdentity(path)
 		if err := visit(domain.FileEntry{
-			Path:    filepath.Clean(path),
-			Name:    entry.Name(),
-			Size:    size,
-			ModTime: info.ModTime(),
-			IsDir:   entry.IsDir(),
+			Path:      filepath.Clean(path),
+			Name:      entry.Name(),
+			Size:      size,
+			ModTime:   info.ModTime(),
+			IsDir:     entry.IsDir(),
+			FileID:    fileID,
+			LinkCount: linkCount,
 		}); err != nil {
 			return err
 		}
@@ -92,12 +95,15 @@ func (FileSystem) Stat(ctx context.Context, path string) (domain.FileEntry, erro
 	if err != nil {
 		return domain.FileEntry{}, err
 	}
+	fileID, linkCount, _ := fileIdentity(path)
 	entry := domain.FileEntry{
 		Path:      filepath.Clean(path),
 		Name:      info.Name(),
 		ModTime:   info.ModTime(),
 		IsDir:     info.IsDir(),
 		IsReparse: isReparsePath(path, info.Mode()),
+		FileID:    fileID,
+		LinkCount: linkCount,
 	}
 	if !info.IsDir() {
 		entry.Size = info.Size()

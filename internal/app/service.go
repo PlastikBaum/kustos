@@ -75,10 +75,14 @@ func New() (*Service, error) {
 	scans.SetPolicyVersions(resolved.Versions)
 	plans := NewMemoryPlanStore()
 	return &Service{
-		presets:        loaded,
-		scans:          scans,
-		plans:          plans,
-		planner:        NewPlanManager(scans, plans, local.SystemClock{}, nil),
+		presets: loaded,
+		scans:   scans,
+		plans:   plans,
+		planner: NewPlanManager(scans, plans, local.SystemClock{}, nil, PlanEnvironment{
+			FS:         local.FileSystem{},
+			Process:    local.Process{},
+			Protection: protect.Default(),
+		}),
 		authorizer:     NewAuthorizer(plans, local.SystemClock{}, nil),
 		policyResolver: resolver,
 		policySnapshot: resolved,

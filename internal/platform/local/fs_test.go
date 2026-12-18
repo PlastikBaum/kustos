@@ -57,8 +57,24 @@ func TestStatAndSystemClock(t *testing.T) {
 	if entry.IsDir || entry.Size != 5 || entry.IsReparse {
 		t.Fatalf("Stat() = %+v", entry)
 	}
+	if runtime.GOOS == "windows" {
+		if entry.FileID == "" || entry.LinkCount == 0 {
+			t.Fatalf("Windows Stat() did not read file identity: %+v", entry)
+		}
+	}
 	if time.Since((SystemClock{}).Now()) >= time.Minute {
 		t.Fatal("SystemClock.Now() is not near the current time")
+	}
+}
+
+func TestProcessAdapterHonoursCancelledContext(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("native process enumeration is Windows-only in this cut")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := (Process{}).Running(ctx, []string{"explorer.exe"}); err == nil {
+		t.Fatal("Process.Running() ignored a cancelled context")
 	}
 }
 

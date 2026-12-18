@@ -9,12 +9,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/engine/paths"
+	"kustos/internal/engine/protect"
 )
 
 var (
@@ -99,6 +103,8 @@ func PlanHash(plan domain.Plan) (string, error) {
 		Risk:           plan.Risk,
 		RequiresRoot:   plan.RequiresRoot,
 		Candidates:     make([]domain.Candidate, len(plan.Candidates)),
+		Preconditions:  make([]domain.CandidatePrecondition, len(plan.Preconditions)),
+		Warnings:       append([]string(nil), plan.Warnings...),
 	}
 	sort.Strings(input.PresetIDs)
 	sort.Slice(input.PolicyVersions, func(i, j int) bool {
@@ -118,6 +124,21 @@ func PlanHash(plan domain.Plan) (string, error) {
 	sort.Slice(input.Candidates, func(i, j int) bool {
 		return input.Candidates[i].ID < input.Candidates[j].ID
 	})
+	for index, precondition := range plan.Preconditions {
+		cloned := precondition
+		cloned.Modified = precondition.Modified.UTC()
+		cloned.AppClosed = append([]string(nil), precondition.AppClosed...)
+		cloned.RunningApps = append([]string(nil), precondition.RunningApps...)
+		cloned.Warnings = append([]string(nil), precondition.Warnings...)
+		sort.Strings(cloned.AppClosed)
+		sort.Strings(cloned.RunningApps)
+		sort.Strings(cloned.Warnings)
+		input.Preconditions[index] = cloned
+	}
+	sort.Slice(input.Preconditions, func(i, j int) bool {
+		return input.Preconditions[i].CandidateID < input.Preconditions[j].CandidateID
+	})
+	sort.Strings(input.Warnings)
 	encoded, err := json.Marshal(input)
 	if err != nil {
 		return "", fmt.Errorf("encode plan hash input: %w", err)
@@ -127,18 +148,28 @@ func PlanHash(plan domain.Plan) (string, error) {
 }
 
 type planHashInput struct {
-	ScanID         string                 `json:"scanId"`
-	PresetIDs      []string               `json:"presetIds"`
-	PolicyVersions []domain.PresetVersion `json:"policyVersions,omitempty"`
-	CreatedAt      time.Time              `json:"createdAt"`
-	Risk           domain.Risk            `json:"risk"`
-	RequiresRoot   bool                   `json:"requiresRoot"`
-	Candidates     []domain.Candidate     `json:"candidates"`
+	ScanID         string                         `json:"scanId"`
+	PresetIDs      []string                       `json:"presetIds"`
+	PolicyVersions []domain.PresetVersion         `json:"policyVersions,omitempty"`
+	CreatedAt      time.Time                      `json:"createdAt"`
+	Risk           domain.Risk                    `json:"risk"`
+	RequiresRoot   bool                           `json:"requiresRoot"`
+	Candidates     []domain.Candidate             `json:"candidates"`
+	Preconditions  []domain.CandidatePrecondition `json:"preconditions,omitempty"`
+	Warnings       []string                       `json:"warnings,omitempty"`
 }
 
 // ScanSnapshotSource gives the planner a full copy of a completed scan.
 type ScanSnapshotSource interface {
 	Snapshot(scanID string) (ScanSnapshot, error)
+}
+
+// PlanEnvironment contains the read-only adapters used to freeze and re-check
+// plan preconditions.
+type PlanEnvironment struct {
+	FS         engine.FileSystem
+	Process    engine.Process
+	Protection *protect.Policy
 }
 
 // PlanManager builds immutable plans from a scan snapshot and selected IDs.
@@ -147,18 +178,25 @@ type PlanManager struct {
 	store       PlanStore
 	clock       engine.Clock
 	idGenerator func() (string, error)
+	environment PlanEnvironment
 }
 
 // NewPlanManager creates a planner. A nil clock uses wall time; a nil ID
-// generator uses random plan IDs.
-func NewPlanManager(scans ScanSnapshotSource, store PlanStore, clock engine.Clock, idGenerator func() (string, error)) *PlanManager {
+// generator uses random plan IDs. The environment is required at Build time.
+func NewPlanManager(scans ScanSnapshotSource, store PlanStore, clock engine.Clock, idGenerator func() (string, error), environment PlanEnvironment) *PlanManager {
 	if clock == nil {
 		clock = systemClock{}
 	}
 	if idGenerator == nil {
 		idGenerator = randomPlanID
 	}
-	return &PlanManager{scans: scans, store: store, clock: clock, idGenerator: idGenerator}
+	return &PlanManager{
+		scans:       scans,
+		store:       store,
+		clock:       clock,
+		idGenerator: idGenerator,
+		environment: environment,
+	}
 }
 
 var _ engine.Planner = (*PlanManager)(nil)
@@ -206,6 +244,13 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 		selected = append(selected, cloneCandidate(candidate))
 	}
 	sort.Slice(selected, func(i, j int) bool { return selected[i].ID < selected[j].ID })
+	if first, second, overlap := findOverlap(selected); overlap {
+		return domain.Plan{}, fmt.Errorf("selected candidates %q and %q overlap", first, second)
+	}
+	preconditions, warnings, err := m.freezePreconditions(ctx, selected)
+	if err != nil {
+		return domain.Plan{}, err
+	}
 
 	plan := domain.Plan{
 		ScanID:         snapshot.ScanID,
@@ -214,6 +259,8 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 		CreatedAt:      m.clock.Now(),
 		Risk:           selected[0].Risk,
 		Candidates:     selected,
+		Preconditions:  preconditions,
+		Warnings:       dedupeStrings(append(append([]string(nil), snapshot.Summary.Warnings...), warnings...)),
 	}
 	for _, candidate := range selected[1:] {
 		plan.Risk = domain.HigherRisk(plan.Risk, candidate.Risk)
@@ -237,6 +284,139 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 		return domain.Plan{}, err
 	}
 	return clonePlan(plan), nil
+}
+
+func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain.Candidate) ([]domain.CandidatePrecondition, []string, error) {
+	if m.environment.FS == nil {
+		return nil, nil, errors.New("plan manager requires a filesystem adapter")
+	}
+	if m.environment.Process == nil {
+		return nil, nil, errors.New("plan manager requires a process adapter")
+	}
+	if m.environment.Protection == nil {
+		return nil, nil, errors.New("plan manager requires a protection policy")
+	}
+
+	preconditions := make([]domain.CandidatePrecondition, 0, len(selected))
+	warnings := make([]string, 0)
+	seenFileIDs := make(map[string]string)
+	for _, candidate := range selected {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if m.environment.Protection.IsProtected(candidate.Path) {
+			return nil, nil, fmt.Errorf("candidate %q is in a protected path", candidate.ID)
+		}
+		stat, err := m.environment.FS.Stat(ctx, candidate.Path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("stat candidate %q: %w", candidate.ID, err)
+		}
+		if stat.IsReparse {
+			return nil, nil, fmt.Errorf("candidate %q is a reparse point", candidate.ID)
+		}
+		switch candidate.Scope {
+		case domain.ScopeTree:
+			if !stat.IsDir {
+				return nil, nil, fmt.Errorf("tree candidate %q is no longer a directory", candidate.ID)
+			}
+		case domain.ScopeFile:
+			if stat.IsDir {
+				return nil, nil, fmt.Errorf("file candidate %q is now a directory", candidate.ID)
+			}
+			if stat.Size != candidate.Size || !stat.ModTime.Equal(candidate.Modified) {
+				return nil, nil, fmt.Errorf("candidate %q changed since the scan", candidate.ID)
+			}
+		default:
+			return nil, nil, fmt.Errorf("candidate %q has unknown scope %q", candidate.ID, candidate.Scope)
+		}
+		if !stat.ModTime.Equal(candidate.Modified) {
+			return nil, nil, fmt.Errorf("candidate %q modification time changed since the scan", candidate.ID)
+		}
+
+		itemWarnings := make([]string, 0)
+		if candidate.Scope == domain.ScopeFile && stat.FileID != "" {
+			if previous, exists := seenFileIDs[stat.FileID]; exists {
+				return nil, nil, fmt.Errorf("candidates %q and %q refer to the same file identity", previous, candidate.ID)
+			}
+			seenFileIDs[stat.FileID] = candidate.ID
+		}
+		if stat.FileID == "" {
+			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: file identity unavailable", candidate.ID))
+		}
+		if candidate.Scope == domain.ScopeFile && stat.LinkCount > 1 {
+			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: hard-linked file (%d links); space may not be reclaimed until all links are removed", candidate.ID, stat.LinkCount))
+		}
+		if candidate.Scope == domain.ScopeTree {
+			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: tree root checked; hard links inside the tree are not fully validated", candidate.ID))
+		}
+
+		running, err := m.environment.Process.Running(ctx, candidate.Requires.AppClosed)
+		if err != nil {
+			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: process check failed: %v", candidate.ID, err))
+		} else if len(running) > 0 {
+			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: required applications are running: %s", candidate.ID, strings.Join(running, ", ")))
+		}
+
+		preconditions = append(preconditions, domain.CandidatePrecondition{
+			CandidateID: candidate.ID,
+			Path:        candidate.Path,
+			FileID:      stat.FileID,
+			Size:        stat.Size,
+			Modified:    stat.ModTime,
+			LinkCount:   stat.LinkCount,
+			Elevation:   candidate.Requires.Elevation,
+			AppClosed:   append([]string(nil), candidate.Requires.AppClosed...),
+			RunningApps: append([]string(nil), running...),
+			Warnings:    append([]string(nil), itemWarnings...),
+		})
+		warnings = append(warnings, itemWarnings...)
+	}
+	sort.Slice(preconditions, func(i, j int) bool { return preconditions[i].CandidateID < preconditions[j].CandidateID })
+	return preconditions, dedupeStrings(warnings), nil
+}
+
+func findOverlap(candidates []domain.Candidate) (string, string, bool) {
+	for i := 0; i < len(candidates); i++ {
+		for j := i + 1; j < len(candidates); j++ {
+			if candidatesOverlap(candidates[i], candidates[j]) {
+				return candidates[i].ID, candidates[j].ID, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+func candidatesOverlap(a, b domain.Candidate) bool {
+	if paths.Key(a.Path) == paths.Key(b.Path) {
+		return true
+	}
+	if a.Scope == domain.ScopeTree && pathContains(a.Path, b.Path) {
+		return true
+	}
+	if b.Scope == domain.ScopeTree && pathContains(b.Path, a.Path) {
+		return true
+	}
+	return false
+}
+
+func pathContains(parent, child string) bool {
+	parentKey := strings.TrimSuffix(paths.Key(parent), string(os.PathSeparator))
+	childKey := paths.Key(child)
+	return childKey != parentKey && strings.HasPrefix(childKey, parentKey+string(os.PathSeparator))
+}
+
+func dedupeStrings(items []string) []string {
+	seen := make(map[string]bool, len(items))
+	result := make([]string, 0, len(items))
+	for _, item := range items {
+		if item == "" || seen[item] {
+			continue
+		}
+		seen[item] = true
+		result = append(result, item)
+	}
+	sort.Strings(result)
+	return result
 }
 
 func planPresetIDs(snapshot ScanSnapshot) []string {
@@ -266,6 +446,15 @@ func clonePlan(plan domain.Plan) domain.Plan {
 	for index, candidate := range plan.Candidates {
 		cloned.Candidates[index] = cloneCandidate(candidate)
 	}
+	cloned.Preconditions = make([]domain.CandidatePrecondition, len(plan.Preconditions))
+	for index, precondition := range plan.Preconditions {
+		copied := precondition
+		copied.AppClosed = append([]string(nil), precondition.AppClosed...)
+		copied.RunningApps = append([]string(nil), precondition.RunningApps...)
+		copied.Warnings = append([]string(nil), precondition.Warnings...)
+		cloned.Preconditions[index] = copied
+	}
+	cloned.Warnings = append([]string(nil), plan.Warnings...)
 	return cloned
 }
 

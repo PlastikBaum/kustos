@@ -120,6 +120,11 @@ type FileEntry struct {
 	ModTime   time.Time `json:"modTime"`
 	IsDir     bool      `json:"isDir"`
 	IsReparse bool      `json:"isReparse"`
+	// FileID is the platform's stable identity for the file (volume serial and
+	// file index on Windows). Empty means identity could not be read.
+	FileID string `json:"fileId,omitempty"`
+	// LinkCount is the number of hard links to the file, when available.
+	LinkCount uint32 `json:"linkCount,omitempty"`
 }
 
 // WalkResult carries non-fatal traversal warnings.
@@ -174,16 +179,33 @@ type PresetVersion struct {
 	EnabledRules int    `json:"enabledRules"`
 }
 
+// CandidatePrecondition records the filesystem/process state observed when the
+// plan was frozen. The executor must re-check it immediately before acting.
+type CandidatePrecondition struct {
+	CandidateID string    `json:"candidateId"`
+	Path        string    `json:"path"`
+	FileID      string    `json:"fileId,omitempty"`
+	Size        int64     `json:"size"`
+	Modified    time.Time `json:"modified"`
+	LinkCount   uint32    `json:"linkCount,omitempty"`
+	Elevation   bool      `json:"elevation"`
+	AppClosed   []string  `json:"appClosed,omitempty"`
+	RunningApps []string  `json:"runningApps,omitempty"`
+	Warnings    []string  `json:"warnings,omitempty"`
+}
+
 // Plan is an immutable, hashable proposal. It is the only input accepted by
 // the future executor.
 type Plan struct {
-	ID             string          `json:"id"`
-	Hash           string          `json:"hash"`
-	ScanID         string          `json:"scanId"`
-	PresetIDs      []string        `json:"presetIds"`
-	PolicyVersions []PresetVersion `json:"policyVersions,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
-	Risk           Risk            `json:"risk"`
-	RequiresRoot   bool            `json:"requiresRoot"`
-	Candidates     []Candidate     `json:"candidates"`
+	ID             string                  `json:"id"`
+	Hash           string                  `json:"hash"`
+	ScanID         string                  `json:"scanId"`
+	PresetIDs      []string                `json:"presetIds"`
+	PolicyVersions []PresetVersion         `json:"policyVersions,omitempty"`
+	CreatedAt      time.Time               `json:"createdAt"`
+	Risk           Risk                    `json:"risk"`
+	RequiresRoot   bool                    `json:"requiresRoot"`
+	Candidates     []Candidate             `json:"candidates"`
+	Preconditions  []CandidatePrecondition `json:"preconditions,omitempty"`
+	Warnings       []string                `json:"warnings,omitempty"`
 }
