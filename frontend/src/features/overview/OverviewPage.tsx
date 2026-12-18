@@ -1,4 +1,4 @@
-import { Button } from "../../components/ui";
+import { Badge, Button, type BadgeTone } from "../../components/ui";
 import type { Info, PresetSummary } from "../../lib/bridge";
 
 type Props = {
@@ -8,42 +8,60 @@ type Props = {
   onOpenRules: () => void;
 };
 
-const safetySteps = [
-  ["01", "Scan", "Find candidates from the selected Regelwerk presets. Nothing is changed."],
-  ["02", "Plan", "Turn choices into an immutable plan with risk, size and preconditions."],
-  ["03", "Approve", "Review the plan and answer the confirmation challenge yourself."],
-  ["04", "Execute", "Run only the approved plan. A journal is written before every action."],
-  ["05", "Verify", "Check the outcome and restore from the chosen trash strategy when possible."],
+const workflow: { step: string; title: string; detail: string; status: string; tone: BadgeTone }[] = [
+  {
+    step: "01",
+    title: "Scan",
+    detail: "Enumerate candidates from enabled Regelwerk rules. Read-only.",
+    status: "Available",
+    tone: "success",
+  },
+  {
+    step: "02",
+    title: "Select and build plan",
+    detail: "Freeze selected candidates into an immutable plan with preconditions and hash.",
+    status: "Available",
+    tone: "success",
+  },
+  {
+    step: "03",
+    title: "Review and confirm",
+    detail: "Inspect evidence and type the confirmation phrase. This issues a single-use token.",
+    status: "Available",
+    tone: "info",
+  },
+  {
+    step: "04",
+    title: "Execute and verify",
+    detail: "Journaled file actions, verification and undo are not implemented yet.",
+    status: "Not available",
+    tone: "warning",
+  },
 ];
 
 export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }: Props) {
   return (
     <>
-      <section className="hero card">
-        <div className="hero-copy">
-          <p className="eyebrow">Foundation build</p>
-          <h2>A careful custodian for your disk.</h2>
-          <p className="lede">
-            Kustos identifies cleanup candidates, explains why they match, and waits for your
-            explicit approval before anything changes.
+      <section className="panel overview-head">
+        <div>
+          <p className="eyebrow">Workspace</p>
+          <h2>Local cleanup workspace</h2>
+          <p className="muted overview-lede">
+            Read-only discovery and explicit plan confirmation for this Windows user. No file
+            changes are possible in this build.
           </p>
-          <div className="hero-meta">
-            <span className="pill pill-accent">No destructive actions in {info.version}</span>
-            <span className="muted">{info.os} / {info.arch}</span>
-          </div>
-          <div className="hero-actions">
-            <Button variant="primary" onClick={onOpenScan}>Open scan</Button>
-            <Button onClick={onOpenRules}>Open Regelwerk</Button>
-          </div>
         </div>
-        <div className="hero-mark" aria-hidden="true">K</div>
+        <div className="hero-actions">
+          <Button variant="primary" onClick={onOpenScan}>Open scan</Button>
+          <Button onClick={onOpenRules}>Open Regelwerk</Button>
+        </div>
       </section>
 
-      <section className="stat-grid" aria-label="Build summary">
+      <section className="stat-grid" aria-label="Workspace summary">
         <article className="stat">
-          <span className="stat-label">Version</span>
+          <span className="stat-label">Build</span>
           <strong>{info.version}</strong>
-          <span className="stat-note">foundation release</span>
+          <span className="stat-note">local desktop build</span>
         </article>
         <article className="stat">
           <span className="stat-label">Rule packs</span>
@@ -53,57 +71,80 @@ export default function OverviewPage({ info, presets, onOpenScan, onOpenRules }:
         <article className="stat">
           <span className="stat-label">Rules</span>
           <strong>{info.ruleCount}</strong>
-          <span className="stat-note">declarative, English metadata</span>
+          <span className="stat-note">declarative Regelwerk rules</span>
         </article>
         <article className="stat">
-          <span className="stat-label">Rule system</span>
-          <strong>Regelwerk</strong>
-          <span className="stat-note">same format for built-ins and community</span>
+          <span className="stat-label">Execution</span>
+          <strong>Off</strong>
+          <span className="stat-note">review only in this build</span>
         </article>
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Consent first</p>
-            <h3>Safety contract</h3>
+            <p className="eyebrow">Pipeline</p>
+            <h3>Available path</h3>
           </div>
-          <span className="pill">Read-only foundation</span>
+          <Badge tone="info">Local only</Badge>
         </div>
-        <ol className="steps">
-          {safetySteps.map(([index, title, detail]) => (
-            <li key={index}>
-              <span className="step-index">{index}</span>
-              <div>
-                <strong>{title}</strong>
-                <p>{detail}</p>
+        <div className="workflow-list">
+          {workflow.map((item) => (
+            <div className="workflow-row" key={item.step}>
+              <span className="workflow-step">{item.step}</span>
+              <div className="workflow-detail">
+                <strong>{item.title}</strong>
+                <p>{item.detail}</p>
               </div>
-            </li>
+              <Badge tone={item.tone}>{item.status}</Badge>
+            </div>
           ))}
-        </ol>
+        </div>
       </section>
 
       <section className="panel">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Rule-set layer</p>
+            <p className="eyebrow">Regelwerk</p>
             <h3>Installed presets</h3>
           </div>
           <span className="muted">{presets.length} packs</span>
         </div>
-        <div className="preset-grid">
-          {presets.map((preset) => (
-            <article className="preset-card" key={preset.id}>
-              <div className="preset-card-head">
-                <span className="preset-id">{preset.id}</span>
-                <span className="pill">v{preset.version}</span>
-              </div>
-              <h4>{preset.name}</h4>
-              <p>{preset.description}</p>
-              <span className="muted">{preset.ruleCount} rules</span>
-            </article>
-          ))}
-        </div>
+        {presets.length === 0 ? (
+          <p className="muted">No presets are loaded.</p>
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table overview-presets">
+              <colgroup>
+                <col className="col-pack" />
+                <col />
+                <col className="col-version" />
+                <col className="col-count" />
+                <col className="col-origin" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Name</th>
+                  <th>Version</th>
+                  <th>Rules</th>
+                  <th>Origin</th>
+                </tr>
+              </thead>
+              <tbody>
+                {presets.map((preset) => (
+                  <tr key={preset.id}>
+                    <td className="mono">{preset.id}</td>
+                    <td>{preset.name}</td>
+                    <td className="mono">{preset.version}</td>
+                    <td className="num">{preset.ruleCount}</td>
+                    <td><Badge>built-in</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </>
   );

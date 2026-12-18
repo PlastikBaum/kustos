@@ -9,6 +9,20 @@ import * as domain$0 from "../domain/models.js";
 import * as engine$0 from "../engine/models.js";
 
 /**
+ * CandidateSummary aggregates the whole scan, independent of the current page.
+ */
+export interface CandidateSummary {
+    "candidates": number;
+    "bytes": number;
+    "fileCandidates": number;
+    "treeCandidates": number;
+    "riskSafe": number;
+    "riskCaution": number;
+    "riskDangerous": number;
+    "riskProtected": number;
+}
+
+/**
  * Info is the application summary exposed to hosts.
  */
 export interface Info {
@@ -46,6 +60,7 @@ export interface ScanPage {
     "limit": number;
     "total": number;
     "candidates": domain$0.Candidate[] | null;
+    "candidateSummary": CandidateSummary;
     "summary": engine$0.ScanSummary;
     "progress": engine$0.ScanProgress;
     "policyVersions"?: domain$0.PresetVersion[] | null;

@@ -30,7 +30,7 @@ describe("application pages", () => {
     await user.click(screen.getByRole("button", { name: "Build plan (1)" }));
 
     expect(startScan).toHaveBeenCalledWith({ presetIds: ["builtin.core"] });
-    expect(getScanPage).toHaveBeenCalledWith({ scanId: "scan_ui", offset: 0, limit: 50 });
+    expect(getScanPage).toHaveBeenCalledWith({ scanId: "scan_ui", offset: 0, limit: 20 });
     expect(buildPlan).toHaveBeenCalledWith({ scanId: "scan_ui", selected: ["cand_test_1"] });
     expect(onPlanBuilt).toHaveBeenCalledWith(plan);
   });

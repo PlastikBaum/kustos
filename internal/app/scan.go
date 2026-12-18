@@ -50,6 +50,18 @@ type ScanPageRequest struct {
 	Limit  int    `json:"limit"`
 }
 
+// CandidateSummary aggregates the whole scan, independent of the current page.
+type CandidateSummary struct {
+	Candidates     int   `json:"candidates"`
+	Bytes          int64 `json:"bytes"`
+	FileCandidates int   `json:"fileCandidates"`
+	TreeCandidates int   `json:"treeCandidates"`
+	RiskSafe       int   `json:"riskSafe"`
+	RiskCaution    int   `json:"riskCaution"`
+	RiskDangerous  int   `json:"riskDangerous"`
+	RiskProtected  int   `json:"riskProtected"`
+}
+
 // ScanSnapshot is the full copy-safe view used by the plan builder. It is not
 // exposed through Wails; callers must page results instead of receiving this.
 type ScanSnapshot struct {
@@ -65,33 +77,35 @@ type ScanSnapshot struct {
 
 // ScanPage is a bounded, copy-safe view of one scan session.
 type ScanPage struct {
-	ScanID         string                 `json:"scanId"`
-	Status         ScanStatus             `json:"status"`
-	Offset         int                    `json:"offset"`
-	Limit          int                    `json:"limit"`
-	Total          int                    `json:"total"`
-	Candidates     []domain.Candidate     `json:"candidates"`
-	Summary        engine.ScanSummary     `json:"summary"`
-	Progress       engine.ScanProgress    `json:"progress"`
-	PolicyVersions []domain.PresetVersion `json:"policyVersions,omitempty"`
-	Error          string                 `json:"error,omitempty"`
-	StartedAt      time.Time              `json:"startedAt"`
-	CompletedAt    time.Time              `json:"completedAt"`
+	ScanID           string                 `json:"scanId"`
+	Status           ScanStatus             `json:"status"`
+	Offset           int                    `json:"offset"`
+	Limit            int                    `json:"limit"`
+	Total            int                    `json:"total"`
+	Candidates       []domain.Candidate     `json:"candidates"`
+	CandidateSummary CandidateSummary       `json:"candidateSummary"`
+	Summary          engine.ScanSummary     `json:"summary"`
+	Progress         engine.ScanProgress    `json:"progress"`
+	PolicyVersions   []domain.PresetVersion `json:"policyVersions,omitempty"`
+	Error            string                 `json:"error,omitempty"`
+	StartedAt        time.Time              `json:"startedAt"`
+	CompletedAt      time.Time              `json:"completedAt"`
 }
 
 type scanSession struct {
-	id             string
-	presetIDs      []string
-	cancel         context.CancelFunc
-	done           chan struct{}
-	status         ScanStatus
-	candidates     []domain.Candidate
-	summary        engine.ScanSummary
-	progress       engine.ScanProgress
-	policyVersions []domain.PresetVersion
-	err            string
-	startedAt      time.Time
-	completedAt    time.Time
+	id               string
+	presetIDs        []string
+	cancel           context.CancelFunc
+	done             chan struct{}
+	status           ScanStatus
+	candidates       []domain.Candidate
+	summary          engine.ScanSummary
+	progress         engine.ScanProgress
+	candidateSummary CandidateSummary
+	policyVersions   []domain.PresetVersion
+	err              string
+	startedAt        time.Time
+	completedAt      time.Time
 }
 
 // ScanManager owns read-only scan sessions. It never exposes a destructive
@@ -172,6 +186,7 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession) {
 	}, func(candidate domain.Candidate) error {
 		m.mu.Lock()
 		session.candidates = append(session.candidates, candidate)
+		addToCandidateSummary(&session.candidateSummary, candidate)
 		m.mu.Unlock()
 		return nil
 	})
@@ -230,18 +245,19 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 	summary.Warnings = append([]string(nil), session.summary.Warnings...)
 
 	return ScanPage{
-		ScanID:         session.id,
-		Status:         session.status,
-		Offset:         request.Offset,
-		Limit:          limit,
-		Total:          len(session.candidates),
-		Candidates:     candidates,
-		Summary:        summary,
-		Progress:       session.progress,
-		PolicyVersions: append([]domain.PresetVersion(nil), session.policyVersions...),
-		Error:          session.err,
-		StartedAt:      session.startedAt,
-		CompletedAt:    session.completedAt,
+		ScanID:           session.id,
+		Status:           session.status,
+		Offset:           request.Offset,
+		Limit:            limit,
+		Total:            len(session.candidates),
+		Candidates:       candidates,
+		CandidateSummary: session.candidateSummary,
+		Summary:          summary,
+		Progress:         session.progress,
+		PolicyVersions:   append([]domain.PresetVersion(nil), session.policyVersions...),
+		Error:            session.err,
+		StartedAt:        session.startedAt,
+		CompletedAt:      session.completedAt,
 	}, nil
 }
 
@@ -298,6 +314,26 @@ func (m *ScanManager) Wait(ctx context.Context, scanID string) error {
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	}
+}
+
+func addToCandidateSummary(summary *CandidateSummary, candidate domain.Candidate) {
+	summary.Candidates++
+	summary.Bytes += candidate.Size
+	if candidate.Scope == domain.ScopeTree {
+		summary.TreeCandidates++
+	} else {
+		summary.FileCandidates++
+	}
+	switch candidate.Risk {
+	case domain.RiskSafe:
+		summary.RiskSafe++
+	case domain.RiskCaution:
+		summary.RiskCaution++
+	case domain.RiskDangerous:
+		summary.RiskDangerous++
+	case domain.RiskProtected:
+		summary.RiskProtected++
 	}
 }
 

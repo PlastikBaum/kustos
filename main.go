@@ -12,6 +12,12 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// colorRef builds a Windows COLORREF value (0x00BBGGRR).
+func colorRef(r, g, b uint32) *uint32 {
+	value := r | g<<8 | b<<16
+	return &value
+}
+
 func main() {
 	service, err := appcore.New()
 	if err != nil {
@@ -36,8 +42,25 @@ func main() {
 		Title:            "Kustos",
 		Width:            1280,
 		Height:           820,
+		MinWidth:         960,
+		MinHeight:        640,
 		BackgroundColour: application.NewRGB(13, 16, 20),
 		URL:              "/",
+		Windows: application.WindowsWindow{
+			Theme: application.Dark,
+			CustomTheme: application.ThemeSettings{
+				DarkModeActive: &application.WindowTheme{
+					TitleBarColour:  colorRef(11, 14, 18),
+					TitleTextColour: colorRef(238, 242, 246),
+					BorderColour:    colorRef(26, 32, 41),
+				},
+				DarkModeInactive: &application.WindowTheme{
+					TitleBarColour:  colorRef(11, 14, 18),
+					TitleTextColour: colorRef(154, 165, 180),
+					BorderColour:    colorRef(26, 32, 41),
+				},
+			},
+		},
 	})
 
 	if err := applicationInstance.Run(); err != nil {

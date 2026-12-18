@@ -9,7 +9,7 @@ describe("Kustos shell", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "A careful custodian for your disk." }),
+      await screen.findByRole("heading", { name: "Local cleanup workspace" }),
     ).toBeTruthy();
     expect(screen.getByText("Core")).toBeTruthy();
     expect(screen.getByText("builtin.core")).toBeTruthy();

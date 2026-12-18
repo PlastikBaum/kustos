@@ -21,7 +21,7 @@ import {
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime, titleCase } from "../../lib/format";
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 20;
 const POLL_MS = 400;
 
 type Props = {
@@ -88,6 +88,9 @@ export default function ScanPage({
   const warnings = page?.summary.warnings ?? [];
   const total = page?.total ?? 0;
   const pageLimit = page?.limit ?? PAGE_SIZE;
+  const totalPages = Math.max(1, Math.ceil(total / pageLimit));
+  const currentPage = total === 0 ? 1 : Math.floor(offset / pageLimit) + 1;
+  const candidateSummary = page?.candidateSummary;
   const selectedCount = selectedIds.size;
 
   useEffect(() => {
@@ -296,6 +299,44 @@ export default function ScanPage({
             </p>
           ) : null}
 
+          {completed && candidateSummary ? (
+            <div className="scan-summary" aria-label="Scan summary">
+              <div className="scan-summary-grid">
+                <article className="scan-summary-card">
+                  <span className="stat-label">Candidates</span>
+                  <strong>{candidateSummary.candidates}</strong>
+                  <span className="stat-note">
+                    {candidateSummary.fileCandidates} files · {candidateSummary.treeCandidates} trees
+                  </span>
+                </article>
+                <article className="scan-summary-card">
+                  <span className="stat-label">Candidate size</span>
+                  <strong>{formatBytes(candidateSummary.bytes)}</strong>
+                  <span className="stat-note">sum of matched candidates</span>
+                </article>
+                <article className="scan-summary-card">
+                  <span className="stat-label">Scanned</span>
+                  <strong>{formatBytes(page?.summary.bytes ?? 0)}</strong>
+                  <span className="stat-note">
+                    {page?.summary.files ?? 0} files · {page?.summary.dirs ?? 0} dirs
+                  </span>
+                </article>
+                <article className="scan-summary-card">
+                  <span className="stat-label">Warnings</span>
+                  <strong>{warnings.length}</strong>
+                  <span className="stat-note">see details above</span>
+                </article>
+              </div>
+              <div className="risk-summary" aria-label="Risk distribution">
+                <span className="muted">Risk</span>
+                <Badge tone="safe">Safe {candidateSummary.riskSafe}</Badge>
+                <Badge tone="caution">Caution {candidateSummary.riskCaution}</Badge>
+                <Badge tone="dangerous">Dangerous {candidateSummary.riskDangerous}</Badge>
+                <Badge tone="protected">Protected {candidateSummary.riskProtected}</Badge>
+              </div>
+            </div>
+          ) : null}
+
           {completed && candidates.length === 0 ? (
             <EmptyState
               eyebrow="No matches"
@@ -307,6 +348,14 @@ export default function ScanPage({
           ) : (
             <div className="data-table-wrap">
               <table className="data-table">
+                <colgroup>
+                  <col className="col-select" />
+                  <col />
+                  <col className="col-risk" />
+                  <col className="col-size" />
+                  <col className="col-files" />
+                  <col className="col-rules" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th aria-label="Select" />
@@ -342,7 +391,10 @@ export default function ScanPage({
                       </td>
                       <td className="num">{formatBytes(candidate.size)}</td>
                       <td className="num">{candidate.files}</td>
-                      <td className="rule-cell">{(candidate.ruleIds ?? []).join(", ")}</td>
+                      <td className="rule-cell" title={(candidate.ruleIds ?? []).join(", ")}>
+                        {(candidate.ruleIds ?? [])[0] ?? "—"}
+                        {(candidate.ruleIds?.length ?? 0) > 1 ? ` +${(candidate.ruleIds?.length ?? 1) - 1}` : ""}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -352,6 +404,7 @@ export default function ScanPage({
 
           <div className="pager">
             <span className="muted">
+              Page {currentPage} of {totalPages} ·{" "}
               {total === 0 ? "0" : `${offset + 1}–${Math.min(offset + pageLimit, total)}`} of {total}
             </span>
             <div className="action-row compact">

@@ -103,6 +103,13 @@ func TestScanManagerCompletesAndPagesCandidates(t *testing.T) {
 	if len(page.Summary.Warnings) != 1 || page.Summary.Warnings[0] != "one warning" {
 		t.Fatalf("summary = %+v", page.Summary)
 	}
+	summary := page.CandidateSummary
+	if summary.Candidates != 3 || summary.Bytes != 60 || summary.FileCandidates != 2 || summary.TreeCandidates != 1 {
+		t.Fatalf("candidate summary = %+v", summary)
+	}
+	if summary.RiskSafe != 2 || summary.RiskCaution != 1 || summary.RiskDangerous != 0 || summary.RiskProtected != 0 {
+		t.Fatalf("candidate risk summary = %+v", summary)
+	}
 	if page.StartedAt.IsZero() || page.CompletedAt.IsZero() {
 		t.Fatalf("timestamps missing: %+v", page)
 	}
