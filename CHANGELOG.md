@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Checkbox focus-scroll fix
+
+- Fixed candidate checkbox clicks jumping the page: the hidden native input was
+  moved onto the visible checkbox box so Chromium focus scrolling no longer
+  scrolls the document; document-level scrolling is also locked while `.main`
+  owns scroll.
+
 ### Task pages and higher-level confirmation
 
 - Removed Scan and Review from the sidebar; they are now task pages opened from

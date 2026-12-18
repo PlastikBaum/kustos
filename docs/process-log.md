@@ -905,3 +905,28 @@ it may have come from an older binary.
   do not appear as sidebar tabs.
 - The debug-only env flag adds a WebView2 remote-debugging port only when set;
   normal launches remain remote-debugging-free.
+
+### Checkbox page jump: root cause and fix
+
+The second user report showed the entire page moving up with a large blank area
+after selecting a checkbox. This was **not** a React render exception; it was a
+focus-scroll bug:
+
+- The candidate checkbox used a 1x1, visually hidden native input with
+  `position: absolute` but no concrete positioning inside the label.
+- Clicking it focused the input; Chromium's focus scrolling then moved the
+  document/main scroll container to bring the hidden control into view.
+- CDP measurement showed `window.scrollY` and `documentElement.scrollTop` moving
+  from 0 to 54 after the click.
+
+Fix:
+
+- Moved the native input onto the visual checkbox box (18x18, `top: 1px;
+  left: 0; opacity: 0`) and made the label a positioning context.
+- Locked document-level scrolling (`html { overflow: hidden }`) because the shell
+  owns scrolling in `.main`.
+- CDP verification after the fix: with the checkbox row visible, clicking it
+  leaves `window.scrollY`, `documentElement.scrollTop` and `.main.scrollTop`
+  unchanged; the checked count still updates. A programmatic click on an
+  off-screen row may still scroll that row into view, which is expected browser
+  behavior.

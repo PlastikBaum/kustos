@@ -86,6 +86,8 @@ authorization, journal and verification layers exist and are tested.
       pages with a main-page back stack.
 - [x] Put plan confirmation into a modal Dialog and add an app-level render
       error boundary.
+- [x] Fix checkbox selection jumping the page by keeping the native checkbox
+      input at the visual box instead of an off-flow 1x1 element.
 
 UI currently functional: Overview, Scan, Review, Regelwerk list, Community
 placeholder and Settings/Info. History and full execution remain placeholders.
