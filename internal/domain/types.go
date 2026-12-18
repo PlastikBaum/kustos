@@ -112,16 +112,57 @@ type RuleSource struct {
 	Reviewed bool   `json:"reviewed"`
 }
 
+// FileEntry is a filesystem entry read through a platform port.
+type FileEntry struct {
+	Path      string    `json:"path"`
+	Name      string    `json:"name"`
+	Size      int64     `json:"size"`
+	ModTime   time.Time `json:"modTime"`
+	IsDir     bool      `json:"isDir"`
+	IsReparse bool      `json:"isReparse"`
+}
+
+// WalkResult carries non-fatal traversal warnings.
+type WalkResult struct {
+	Warnings []string `json:"warnings,omitempty"`
+}
+
 // Candidate is a matched entry waiting for user selection and planning.
 type Candidate struct {
+	ID        string    `json:"id"`
 	Path      string    `json:"path"`
 	Scope     Scope     `json:"scope"`
 	Size      int64     `json:"size"`
 	Files     int       `json:"files"`
 	Risk      Risk      `json:"risk"`
 	RuleIDs   []string  `json:"ruleIds"`
+	Evidence  []string  `json:"evidence,omitempty"`
 	Modified  time.Time `json:"modified"`
 	Protected bool      `json:"protected"`
+}
+
+// Rank orders risks from least to most severe.
+func (r Risk) Rank() int {
+	switch r {
+	case RiskSafe:
+		return 0
+	case RiskCaution:
+		return 1
+	case RiskDangerous:
+		return 2
+	case RiskProtected:
+		return 3
+	default:
+		return -1
+	}
+}
+
+// HigherRisk returns the more severe of two risks.
+func HigherRisk(a, b Risk) Risk {
+	if a.Rank() >= b.Rank() {
+		return a
+	}
+	return b
 }
 
 // Plan is an immutable, hashable proposal. It is the only input accepted by

@@ -2,22 +2,65 @@ package engine
 
 import (
 	"context"
+	"time"
 
 	"kustos/internal/domain"
 )
 
+// FileSystem is the read-only filesystem port consumed by the scanner.
+// Implementations must not follow reparse points and must report non-fatal
+// problems as warnings.
+type FileSystem interface {
+	Walk(ctx context.Context, root string, visit func(domain.FileEntry) error) (domain.WalkResult, error)
+	Stat(ctx context.Context, path string) (domain.FileEntry, error)
+}
+
+// Clock is injected so age conditions are deterministic in tests.
+type Clock interface {
+	Now() time.Time
+}
+
+// VolumeInfo is the minimum volume description needed by the engine.
+type VolumeInfo struct {
+	ID         string `json:"id"`
+	MountPoint string `json:"mountPoint"`
+	FileSystem string `json:"fileSystem,omitempty"`
+	ReadOnly   bool   `json:"readOnly,omitempty"`
+}
+
+// Volume is the volume-discovery port.
+type Volume interface {
+	List(ctx context.Context) ([]VolumeInfo, error)
+}
+
+// Process is the running-application detection port used by plan preconditions.
+type Process interface {
+	Running(ctx context.Context, names []string) ([]string, error)
+}
+
+// ScanProgress is an intentionally small, batchable progress event.
+type ScanProgress struct {
+	Phase   string `json:"phase"`
+	Current string `json:"current,omitempty"`
+	Files   int    `json:"files"`
+	Dirs    int    `json:"dirs"`
+	Bytes   int64  `json:"bytes"`
+}
+
 // ScanRequest describes a read-only discovery run.
 type ScanRequest struct {
-	Root      string   `json:"root"`
 	PresetIDs []string `json:"presetIds"`
+	// Progress may be nil. It is called at a throttled cadence by the scanner.
+	Progress func(ScanProgress) `json:"-"`
 }
 
 // ScanSummary is the aggregate result of a discovery run.
 type ScanSummary struct {
-	Files    int      `json:"files"`
-	Dirs     int      `json:"dirs"`
-	Bytes    int64    `json:"bytes"`
-	Warnings []string `json:"warnings,omitempty"`
+	Files      int      `json:"files"`
+	Dirs       int      `json:"dirs"`
+	Bytes      int64    `json:"bytes"`
+	Candidates int      `json:"candidates"`
+	Warnings   []string `json:"warnings,omitempty"`
 }
 
 // CandidateSink receives candidates as the scanner discovers them.
