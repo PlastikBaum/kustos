@@ -766,3 +766,34 @@ logo-click menu is dated, and asked for a fully Kustos-owned window border.
 - Real drag/maximize/close behavior still requires manual verification on the
   Windows desktop; the build/launch smoke test covers startup, not gesture
   correctness.
+
+## 2026-12-19 — Titlebar correction: faded chrome, back stack and persistent Options
+
+The user observed that the text Options button was hard to find, clicking a
+logo for a menu is dubious, and asked for page-stack back navigation.
+
+### Decisions
+
+- Options is now in the window title bar, always visible, as a three-dot icon
+  with an accessible name. It no longer lives only in the page topbar.
+- The logo is static and drags the window; it does not navigate home and does
+  not open a menu.
+- A back button is placed left of the brand. It is disabled at the root level
+  and enabled for nested navigation:
+  - Overview -> Settings via Options;
+  - Scan -> Review after building a plan.
+  - Sidebar top-level navigation resets the stack; back returns to the parent
+    page instead of duplicating navigation.
+- The titlebar is visually faded (translucent, blurred, thin border) and no
+  longer repeats the Local-only status; that status stays in the sidebar footer.
+- The page-topbar Options was removed to avoid duplicate entry points.
+
+### Implementation notes
+
+- `TitleBar` receives `canGoBack`, `onBack` and the Options menu items.
+- App owns a small `backStack` of section IDs; no router is introduced yet.
+- Back-stack updates happen only in event handlers, not inside React state
+  updaters, to avoid side effects during StrictMode re-renders.
+- `SettingsPage` and `ReviewPage` no longer carry their own duplicated back
+  buttons; the titlebar owns the navigation affordance.
+- A fade/back test covers the enabled Back button and the Settings round trip.

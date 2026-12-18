@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Faded title bar, back stack and persistent Options
+
+- Moved the three-dot Options menu into the window title bar so it is available
+  on every page; removed the duplicate topbar entry.
+- Made the logo static; added a titlebar Back button driven by a small section
+  history stack for nested pages.
+- Faded the title bar visually and removed the duplicated Local-only status;
+  the sidebar footer remains the single Local-only indicator.
+
 ### Owned frameless window title bar
 
 - Replaced the native Windows title bar with a Kustos-owned frameless title bar,
