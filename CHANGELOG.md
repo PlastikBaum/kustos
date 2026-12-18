@@ -24,6 +24,14 @@ All notable changes to Kustos are documented here. The format follows
 - Engine tests for path handling, protection, rule conditions, scanning,
   merging, protection, cancellation and a scan benchmark.
 
+### Testing
+
+- Added unit tests for domain helpers, application info, preset loading and
+  validation branches, scanner edge cases, local filesystem statistics and
+  cancellation, version metadata and CLI flag parsing.
+- Documented the proposed frontend architecture and test stack in
+  `docs/frontend-plan.md`.
+
 ### Known limitations
 
 - Scanner output is buffered/merged before emission; paging and streaming to the

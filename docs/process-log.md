@@ -121,3 +121,73 @@ release changelog.
 - Wire scan results into the application layer with paging and a stable scan ID.
 - Connect the Scan page through Wails bindings.
 - Complete P0 then decide release version (likely 0.2.0).
+
+## 2026-12-19 — Unit-test checkpoint and frontend plan
+
+### What was added
+
+- Domain tests for risk ordering, scope and action validation.
+- Application-service tests for `Info` and sorted preset summaries.
+- Preset loader/validator tests for file/directory loading and rejected
+  documents (schema, version, risk, action, source, age range).
+- Extra scanner tests for disabled rules, tree-rule excludes, file excludes,
+  missing paths and protected files inside a tree.
+- Local filesystem tests for `Stat`, `SystemClock`, missing paths and cancelled
+  walks.
+- Version `String()` test and CLI flag parsing test.
+
+### Coverage snapshot
+
+`go test -cover ./internal/... ./presets ./cmd/...` at this checkpoint:
+
+| Package | Statement coverage |
+|---|---|
+| `internal/domain` | 100.0% |
+| `internal/app` | 92.9% |
+| `internal/engine/rules` | 85.4% |
+| `internal/engine/paths` | 83.6% |
+| `internal/engine/scan` | 81.3% |
+| `presets` | 78.6% |
+| `internal/engine/protect` | 68.9% |
+| `internal/platform/local` | 63.3% |
+| `internal/version` | 100.0% |
+| `cmd/dmctl` | 4.9% (argument parsing only) |
+
+Coverage is a diagnostic, not a target. The missing areas are mostly
+platform-error branches and CLI command execution; safety-critical invariants
+have explicit tests.
+
+### Frontend plan
+
+Wrote `docs/frontend-plan.md`, covering:
+
+- React + TypeScript + Vite with Wails bindings and a single `lib/bridge.ts`
+  facade.
+- Hash routing, TanStack Query for binding-backed data, Zustand for UI-only
+  state, TanStack Table/Virtual for candidate lists.
+- Radix primitives, CSS variables/CSS Modules, command palette and keyboard
+  first design; no fixed-theme component kit.
+- Feature isolation and a test stack of Vitest, Testing Library and Playwright
+  with a mock bridge.
+- Phased rollout: F1 foundation, F2 scan UI, F3 review/execute, F4 Regelwerk
+  management, F5 settings/polish.
+- Patterns borrowed from VS Code, Obsidian, Linear, Raycast and SillyTavern,
+  with explicit security boundaries.
+
+### Pitfall to remember
+
+A validation test was initially placed under `internal/presets` although the
+preset loader lives in the root `presets` package; Go correctly failed to build
+it. It was moved to `presets/validation_test.go`. When adding package-named
+tests, check the package path first.
+
+### Next test-first target
+
+The next feature is the application-level scan session. Tests should be written
+before implementation for:
+
+- stable `scanID` creation and lookup,
+- paging boundaries and deterministic ordering,
+- cancellation and unknown-session errors,
+- merged candidates and warning propagation,
+- no destructive methods on the session API.

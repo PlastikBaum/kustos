@@ -104,6 +104,9 @@ wails3 generate bindings -ts -clean=true
 The working checklist is [docs/roadmap.md](docs/roadmap.md). Completed items are
 marked there as work lands; the foundation (0.1.0) state is recorded in section 0.
 
+The proposed frontend architecture, libraries, state model and testing plan are
+in [docs/frontend-plan.md](docs/frontend-plan.md).
+
 ## Versioning
 
 Application releases use Semantic Versioning. Version information is centralised
