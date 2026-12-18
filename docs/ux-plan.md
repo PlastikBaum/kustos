@@ -17,8 +17,8 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Window title bar: Back / Brand / Options / Window controls             │
-│ Sidebar              │ Top bar: Breadcrumb / Title / Context actions  │
+│ Window title bar: Brand / Options / Window controls                    │
+│ Sidebar              │ Top bar: Back / Title / Context actions        │
 │ Kustos               │                                                │
 │  ├ Overview          │                                                │
 │  ├ Scan              │                                                │
@@ -36,8 +36,9 @@
 ### 全局元素
 
 - **Sidebar**：固定 6 个一级入口：Overview、Scan、Review、History、Regelwerk、Community；Community 当前是预留窗口。Settings 不进入主导航，通过窗口标题栏的三点 Options 菜单进入。底部显示当前 Profile、卷选择、本地状态和版本。Review 有待处理计划时显示一个小红点/数字，不使用弹窗打断。
-- **Top bar**：左侧是当前页面标题和面包屑；右侧放当前页面的主操作、Profile/卷选择器和 `Ctrl+K` 命令入口。Options 已上移到窗口标题栏，任何页面都可直接点击。
-- **Window title bar**：纯自绘、视觉淡化的 34px 顶栏；左侧是返回按钮和静态 Kustos/Regelwerk 品牌，点击 logo 不再被当作菜单或首页入口；返回按钮记录页面层级，在 Settings、Review 等次级页面可返回上一级；右侧是三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
+- **Top bar（主页面层级）**：位于右侧主页面内部，左侧是返回按钮和当前页面标题/面包屑；右侧放当前页面的主操作、Profile/卷选择器和 `Ctrl+K` 命令入口。返回按钮靠近侧边栏，只在主页面层级内工作。
+- **Window title bar（窗口级 chrome）**：纯自绘、视觉淡化的 42px 顶栏；左侧是静态 Kustos/Regelwerk 品牌，不是菜单或首页入口；右侧是常驻三点 Options 菜单和最小化、最大化/还原、关闭。标题栏空白区域用于拖动窗口，按钮区域不触发拖动。`Local only` 只保留在侧边栏底部，避免标题栏重复。
+- **两个系统**：侧边栏负责工作区一级入口；右侧主页面负责页面标题、层级返回和内容。窗口标题栏是第三个全局层，只承载品牌、全局 Options 和窗口控制。
 - **Status bar**：显示扫描/计划/执行状态、警告数量、是否需要管理员、`Local only`。点击任务状态跳转到对应页面。
 - **Command palette**：`Ctrl+K`；只列出当前状态可用的命令，例如 Start scan、Open Regelwerk、Open review。不可用命令显示原因，不安静消失。
 - **导航原则**：一级入口不超过 6 个；详情页从列表进入，返回时保留筛选/滚动位置；所有跳转都使用 hash 路由，支持刷新后恢复。
@@ -280,7 +281,7 @@ Regelwerk                                      [Import pack] [Open folder]
 
 ## 9. Settings（通过 Options 菜单进入）
 
-Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮打开一个菜单，包含 Settings、Reload workspace data 和 About Kustos。进入 Settings 后，标题栏返回按钮回到上一级页面。
+Settings 不占 Sidebar 一级入口；窗口标题栏的三点 Options 按钮打开一个菜单，包含 Settings、Reload workspace data 和 About Kustos。进入 Settings 后，右侧主页面顶栏的返回按钮回到上一级页面。
 
 ### Options 与直接 Settings 按钮的取舍
 

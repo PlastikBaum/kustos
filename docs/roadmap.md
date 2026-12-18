@@ -67,10 +67,11 @@ authorization, journal and verification layers exist and are tested.
       target layout, 20 rows per page), add whole-scan candidate/risk summary
       and explicit `Page X of Y` pagination.
 - [x] Replace the native chrome with a faded Kustos-owned frameless title bar:
-      static brand, back button for nested pages, drag region, 42px height,
-      borderless controls and minimize/maximize/close; Options is an
-      always-available three-dot button in the title bar, not hidden behind the
-      logo.
+      static brand, drag region, 42px height, position-independent Options and
+      window controls. Page-level back navigation lives in the right-hand page
+      topbar, not in the window chrome.
+- [x] Flatten main page sections into open, type-led sections instead of
+      repeating the same bordered card for every area.
 - [x] Refine hierarchy against the "AI look": wider sidebar with larger nav
       targets, lower-contrast panel/table lines, restrained accent color, and
       borderless buttons instead of uniformly outlined controls.

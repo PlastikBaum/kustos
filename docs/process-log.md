@@ -835,3 +835,24 @@ logo for a menu is dubious, and asked for page-stack back navigation.
 4. **Reducing "AI feel" is not a single toggle** — this pass varies hierarchy,
    spacing, line weight and color emphasis while preserving consistent interaction
    behavior. It should be reviewed visually, not only through tests.
+
+## 2026-12-19 — Page hierarchy moves into the main page
+
+The user clarified that the sidebar and the right-hand main page should read as
+two systems: the sidebar owns workspace-level destinations, while page hierarchy
+belongs inside the main page, with a back button at the top-left near the
+sidebar. Sections should also be less card-like.
+
+- Moved the Back button out of the window title bar into the right-hand page
+  topbar, left of the page title.
+- The window title bar now contains only the static brand, global Options and
+  window controls.
+- Flattened Overview, Scan and Review sections into open `section` blocks;
+  typography, spacing and section headings now carry hierarchy instead of a
+  border/background card per section.
+- Kept surface panels where they indicate an actual bounded object (tables,
+  challenge box, summary cards).
+- Updated the back-stack test so Settings opened from Options can return via the
+  main-page Back control.
+- Clarified in the UX plan that the sidebar, the main page and window chrome are
+  three separate layers.

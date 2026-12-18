@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Page-level hierarchy
+
+- Moved page Back navigation from the window title bar into the right-hand page
+  topbar, next to the sidebar.
+- Flattened Overview, Scan and Review into open sections; cards remain only for
+  actual bounded objects such as tables and the confirmation box.
+- Kept the sidebar as the workspace-navigation system and the title bar as
+  global window chrome.
+
 ### Visual hierarchy refinement
 
 - Raised the frameless title bar to 42px and removed button borders in favor of
