@@ -113,7 +113,6 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
           </div>
           <div className="header-actions">
             <Badge tone={riskTone(plan.risk)}>{titleCase(plan.risk)} risk</Badge>
-            <Button onClick={onOpenScan}>Back to scan</Button>
           </div>
         </div>
         <p className="muted panel-intro">

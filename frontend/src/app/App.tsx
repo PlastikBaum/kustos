@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Dialog, Menu } from "../components/ui";
+import { Button, Dialog } from "../components/ui";
 import { bridge, type Info, type Plan, type PresetSummary } from "../lib/bridge";
 import TitleBar from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
@@ -31,6 +31,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [backStack, setBackStack] = useState<SectionId[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,8 +66,29 @@ export default function App() {
     index: "—",
   };
 
+  const navigate = (next: SectionId, pushHistory = false) => {
+    if (next === section) {
+      return;
+    }
+    if (pushHistory) {
+      setBackStack((previous) => [...previous, section]);
+    } else {
+      setBackStack([]);
+    }
+    setSection(next);
+  };
+
+  const goBack = () => {
+    if (backStack.length === 0) {
+      return;
+    }
+    const previous = backStack[backStack.length - 1];
+    setBackStack(backStack.slice(0, -1));
+    setSection(previous);
+  };
+
   const options = [
-    { id: "settings", label: "Settings", onSelect: () => setSection("settings") },
+    { id: "settings", label: "Settings", onSelect: () => navigate("settings", true) },
     { id: "reload", label: "Reload workspace data", onSelect: () => setReloadToken((value) => value + 1) },
     { id: "about", label: "About Kustos", onSelect: () => setAboutOpen(true) },
   ];
@@ -74,7 +96,7 @@ export default function App() {
   return (
     <>
       <div className="window-shell">
-        <TitleBar onHome={() => setSection("overview")} />
+        <TitleBar canGoBack={backStack.length > 0} onBack={goBack} options={options} />
         <div className="app-shell">
           <aside className="sidebar">
             <nav className="nav" aria-label="Main navigation">
@@ -84,7 +106,7 @@ export default function App() {
               type="button"
               className={`nav-button${section === entry.id ? " is-active" : ""}`}
               aria-current={section === entry.id ? "page" : undefined}
-              onClick={() => setSection(entry.id)}
+              onClick={() => navigate(entry.id)}
             >
               <span className="nav-index">{entry.index}</span>
               <span>{entry.label}</span>
@@ -106,17 +128,6 @@ export default function App() {
             <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
           </div>
           <div className="topbar-meta">
-            <Menu
-              ariaLabel="Options"
-              label={
-                <svg className="options-icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <circle cx="8" cy="3" r="1.2" />
-                  <circle cx="8" cy="8" r="1.2" />
-                  <circle cx="8" cy="13" r="1.2" />
-                </svg>
-              }
-              items={options}
-            />
             <span className="pill">Preview build</span>
             <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
           </div>
@@ -145,8 +156,8 @@ export default function App() {
                 <OverviewPage
                   info={info}
                   presets={presets}
-                  onOpenScan={() => setSection("scan")}
-                  onOpenRules={() => setSection("rules")}
+                  onOpenScan={() => navigate("scan")}
+                  onOpenRules={() => navigate("rules")}
                 />
               )}
               {section === "scan" && (
@@ -156,17 +167,17 @@ export default function App() {
                   onScanStarted={setScanId}
                   onPlanBuilt={(nextPlan) => {
                     setPlan(nextPlan);
-                    setSection("review");
+                    navigate("review", true);
                   }}
                 />
               )}
               {section === "review" && (
-                <ReviewPage plan={plan} onOpenScan={() => setSection("scan")} />
+                <ReviewPage plan={plan} onOpenScan={() => navigate("scan")} />
               )}
               {section === "history" && <HistoryPage />}
               {section === "rules" && <RulesPage presets={presets} />}
               {section === "community" && <CommunityPage />}
-              {section === "settings" && <SettingsPage info={info} onBack={() => setSection("overview")} />}
+              {section === "settings" && <SettingsPage info={info} />}
             </>
           )}
             </div>

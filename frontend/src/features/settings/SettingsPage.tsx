@@ -1,12 +1,10 @@
-import { Button } from "../../components/ui";
 import type { Info } from "../../lib/bridge";
 
 type Props = {
   info: Info;
-  onBack: () => void;
 };
 
-export default function SettingsPage({ info, onBack }: Props) {
+export default function SettingsPage({ info }: Props) {
   return (
     <>
       <section className="panel">
@@ -15,10 +13,7 @@ export default function SettingsPage({ info, onBack }: Props) {
             <p className="eyebrow">Local build</p>
             <h3>Application</h3>
           </div>
-          <div className="header-actions">
-            <Button onClick={onBack}>Back to overview</Button>
-            <span className="pill">Local only</span>
-          </div>
+          <span className="pill">Local only</span>
         </div>
         <dl className="detail-grid">
           <div>

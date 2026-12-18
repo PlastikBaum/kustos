@@ -26,6 +26,9 @@ describe("Kustos shell", () => {
     await user.click(screen.getByRole("menuitem", { name: "Settings" }));
 
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Back to overview" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();
   });
 });
