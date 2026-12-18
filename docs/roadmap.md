@@ -97,18 +97,33 @@ Current P0 scan limitations (recorded for the next iteration):
 
 ## 2. Planning and approval (P0)
 
-- [ ] Implement immutable plan building: selection, parent/child overlap,
-      hard-link handling and protected-path enforcement.
-- [ ] Record preconditions (file ID, size, modification time, process state,
-      elevation need) and warnings in the plan.
-- [ ] Add plan hashing and persistence; changing a selection creates a new plan.
-- [ ] Add confirmation challenges and single-use tokens bound to plan hash and
+Minimal Stage B framework currently implemented: immutable in-memory plans,
+canonical plan hashing, selection validation, protected-candidate rejection,
+risk/root computation, policy-version freezing, challenge/confirm with
+single-use expiring tokens bound to the plan hash. No executor or file action
+is wired yet.
+
+- [x] Minimal immutable plan builder: selection validation, deterministic
+      candidate ordering, protected-candidate rejection, highest-risk/root
+      computation and canonical plan hash.
+- [x] Freeze scan ID, preset IDs and policy versions in the plan.
+- [ ] Add parent/child selection overlap, hard-link handling and stronger
+      protected-path revalidation at plan time.
+- [ ] Record full preconditions (file ID, size, modification time, process
+      state, elevation need) and warnings in the plan.
+- [x] Add plan hashing and an immutable in-memory PlanStore; a new selection
+      creates a new plan.
+- [ ] Persist plans across process lifetime and invalidate them on policy or
+      rule-pack changes.
+- [x] Add confirmation challenges and single-use, expiring tokens bound to the
+      plan hash.
+- [ ] Implement the full authorization state machine and reject unconfirmed
+      plans at execution time (requires the executor).
+- [x] Add tests for tampered plans, protected targets, token reuse and token
       expiry.
-- [ ] Implement the authorization state machine and reject unconfirmed plans.
+- [ ] Add stale-plan tests (file identity / size / time / process-state changes).
 - [ ] Add plan-review UI: risk, evidence, dry-run report and explicit
       confirmation challenges.
-- [ ] Add tests for stale plans, tampered plans, protected targets and token
-      reuse.
 
 ## 3. Execution, verification and recovery (P1, after the safety gate)
 

@@ -412,3 +412,68 @@ risk-raise-only overrides, immutable snapshot) are implemented. `requires`
 metadata now reaches candidates. Remaining deferred work is user-override
 persistence/UI, session persistence/streaming/progress events, and full policy
 snapshot freezing in Stage B plans.
+
+## 2026-12-19 — Stage B minimal framework: Plan, PlanStore, Authorizer
+
+Implemented the smallest safe plan/authorization slice without adding any
+execution or file-mutation capability.
+
+### Implemented
+
+- Domain `Plan` now carries `ScanID`, `PolicyVersions` and canonical-hash
+  content; `PresetVersion` moved to domain and policy aliases it.
+- `PlanManager.Build`:
+  - requires a completed scan and at least one selected candidate;
+  - rejects empty/duplicate/unknown IDs and protected candidates;
+  - produces deterministic candidate ordering;
+  - computes highest risk and elevation requirement;
+  - freezes scan ID, preset IDs and policy versions;
+  - generates a plan ID and canonical SHA-256 plan hash.
+- `PlanHash` canonicalizes preset IDs, policy versions, candidates, rule IDs,
+  evidence, required apps and UTC timestamps while excluding plan ID/hash.
+- `MemoryPlanStore`: deep-copies plans, rejects duplicate IDs, verifies hash on
+  save and load.
+- `Authorizer`:
+  - issues a risk-flavoured confirmation phrase containing plan ID and hash
+    prefix;
+  - requires the exact phrase;
+  - removes the challenge after confirmation;
+  - mints a single-use, 10-minute token bound to plan ID + plan hash;
+  - `Consume` atomically validates and invalidates the token.
+- `Service`/`KustosService` expose BuildPlan, GetPlan, PlanChallenge and
+  ConfirmPlan; bindings and `lib/bridge.ts` updated. No executor endpoint exists.
+- Minimum-framework tests cover plan freezing, invalid selections, protected
+  candidates, incomplete scans, canonical hashing, tamper detection, store
+  integrity, wrong/reused challenges, single-use tokens, expiry and plan
+  cleanup.
+
+### Pitfalls found and fixes
+
+1. **Policy type ownership** — `PresetVersion` lived in the policy package but
+   plans are domain state. Moved it to `domain` with a policy alias so both scan
+   DTOs and plans share one serializable type.
+2. **Plan hash canonicalization** — hashing raw Go values would make equivalent
+   slices hash differently. The hash input sorts ID lists, rule IDs, evidence,
+   required apps and candidates, and normalizes timestamps to UTC. Plan ID and
+   hash are excluded.
+3. **Hash comparison** — replaced a hand-written byte comparison with
+   `crypto/subtle.ConstantTimeCompare`.
+4. **Plan identity vs plan content** — the plan ID is random and excluded from
+   the hash; identical frozen content at the same timestamp hashes the same,
+   while content changes always change the hash. Token binding still stores both
+   plan ID and hash.
+5. **Challenge reuse** — a challenge is deleted after a successful confirmation;
+   tests prove it cannot be reused. Wrong answers do not consume it.
+6. **No execution** — `Consume` exists and is tested, but is not exposed through
+   Wails; there is no executor, journal or file-action path in this build.
+
+### Remaining before execution
+
+- Full preconditions: file identity, size, mtime, process state, warnings.
+- Parent/child overlap and hard-link handling.
+- Persistent plan storage and invalidation when policy/rules change.
+- Executor integration must consume the token and re-verify the plan hash.
+- Challenge phrases are currently deterministic for a plan (containing ID/hash);
+  a future UI can add typed risk-specific challenges, but the token remains the
+  authorization artifact.
+- Plan review UI and the full authorization state machine.

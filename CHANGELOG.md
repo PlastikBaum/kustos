@@ -76,6 +76,18 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Plan and authorization framework (minimal Stage B)
+
+- Added immutable plan building from completed scan selections with canonical
+  plan hashing, deterministic candidate ordering, protected-candidate rejection,
+  risk/elevation computation and frozen scan/policy version metadata.
+- Added an in-memory, hash-verifying PlanStore; duplicate IDs and tampered plans
+  are rejected.
+- Added confirmation challenges and single-use, expiring tokens bound to plan ID
+  and plan hash, with atomic token consumption.
+- Added Wails service and bridge methods for BuildPlan, GetPlan, PlanChallenge
+  and ConfirmPlan. No executor or file-mutating method exists.
+
 ### Known limitations
 
 - Scanner output is buffered/merged before emission; paging and streaming to the

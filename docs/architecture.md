@@ -63,13 +63,19 @@ release; these additions are under `[Unreleased]`):
 - Engine ports, fake adapters, safe path resolution, hard protection policy,
   rule conditions, policy resolution/snapshots, reparse-point-aware local
   filesystem adapter and a read-only scanner with stable candidate IDs.
+- Minimal plan framework: immutable plan builder, canonical plan hash,
+  in-memory plan store, challenge/confirm with single-use expiring tokens bound
+  to the plan hash, and Wails/bridge methods for plan building and confirmation.
 - Application/domain/version packages and tests.
 
 Not implemented yet:
 
 - Scan-session persistence, streaming candidate output and UI scan wiring.
   In-memory paged sessions and Wails scan bindings now exist.
-- Plan builder and authorization state machine.
+- Plan preconditions (file identity/size/time/process state), selection overlap
+  and hard-link handling.
+- Plan persistence and the authorization state-machine integration with an
+  executor.
 - Trash/quarantine/recycle-bin execution, journals and undo.
 - Windows native volume/process adapters and elevation helper.
 - Store and audit files.

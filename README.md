@@ -9,9 +9,10 @@ only that plan, verify the result and support undo where the chosen strategy
 allows it.
 
 **Status: 0.1.0 foundation tag plus P0 read-only scan work in `[Unreleased]`.**
-The desktop shell, Regelwerk preset layer, CLI validation and a read-only scan
-engine are in place. The UI scan wiring, planning and execution are deliberately
-not wired yet, and there is no destructive operation in this build.
+The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
+engine and a minimal in-memory plan/authorization framework are in place. UI
+scan/plan wiring and execution are deliberately not wired yet, and there is no
+destructive operation in this build.
 
 ## Stack
 
