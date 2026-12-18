@@ -11,6 +11,7 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/engine/policy"
 )
 
 const (
@@ -52,31 +53,33 @@ type ScanPageRequest struct {
 
 // ScanPage is a bounded, copy-safe view of one scan session.
 type ScanPage struct {
-	ScanID      string              `json:"scanId"`
-	Status      ScanStatus          `json:"status"`
-	Offset      int                 `json:"offset"`
-	Limit       int                 `json:"limit"`
-	Total       int                 `json:"total"`
-	Candidates  []domain.Candidate  `json:"candidates"`
-	Summary     engine.ScanSummary  `json:"summary"`
-	Progress    engine.ScanProgress `json:"progress"`
-	Error       string              `json:"error,omitempty"`
-	StartedAt   time.Time           `json:"startedAt"`
-	CompletedAt time.Time           `json:"completedAt"`
+	ScanID         string                 `json:"scanId"`
+	Status         ScanStatus             `json:"status"`
+	Offset         int                    `json:"offset"`
+	Limit          int                    `json:"limit"`
+	Total          int                    `json:"total"`
+	Candidates     []domain.Candidate     `json:"candidates"`
+	Summary        engine.ScanSummary     `json:"summary"`
+	Progress       engine.ScanProgress    `json:"progress"`
+	PolicyVersions []policy.PresetVersion `json:"policyVersions,omitempty"`
+	Error          string                 `json:"error,omitempty"`
+	StartedAt      time.Time              `json:"startedAt"`
+	CompletedAt    time.Time              `json:"completedAt"`
 }
 
 type scanSession struct {
-	id          string
-	presetIDs   []string
-	cancel      context.CancelFunc
-	done        chan struct{}
-	status      ScanStatus
-	candidates  []domain.Candidate
-	summary     engine.ScanSummary
-	progress    engine.ScanProgress
-	err         string
-	startedAt   time.Time
-	completedAt time.Time
+	id             string
+	presetIDs      []string
+	cancel         context.CancelFunc
+	done           chan struct{}
+	status         ScanStatus
+	candidates     []domain.Candidate
+	summary        engine.ScanSummary
+	progress       engine.ScanProgress
+	policyVersions []policy.PresetVersion
+	err            string
+	startedAt      time.Time
+	completedAt    time.Time
 }
 
 // ScanManager owns read-only scan sessions. It never exposes a destructive
@@ -87,8 +90,9 @@ type ScanManager struct {
 	clock       engine.Clock
 	idGenerator func() (string, error)
 
-	mu       sync.RWMutex
-	sessions map[string]*scanSession
+	mu             sync.RWMutex
+	sessions       map[string]*scanSession
+	policyVersions []policy.PresetVersion
 }
 
 // NewScanManager creates a manager around an injected Scanner and Clock.
@@ -108,6 +112,14 @@ func NewScanManager(scanner engine.Scanner, clock engine.Clock, idGenerator func
 	}
 }
 
+// SetPolicyVersions records which resolved rule-set versions future scans use.
+// It is copied at Start so each session keeps its own policy identity.
+func (m *ScanManager) SetPolicyVersions(versions []policy.PresetVersion) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.policyVersions = append([]policy.PresetVersion(nil), versions...)
+}
+
 // Start creates a session and runs the scanner asynchronously. The caller must
 // poll GetPage or use Wait; no execution permission is created here.
 func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
@@ -119,16 +131,17 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 		return ScanStartResult{}, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	session := &scanSession{
-		id:        id,
-		presetIDs: append([]string(nil), request.PresetIDs...),
-		cancel:    cancel,
-		done:      make(chan struct{}),
-		status:    ScanStatusRunning,
-		startedAt: m.clock.Now(),
-	}
 
 	m.mu.Lock()
+	session := &scanSession{
+		id:             id,
+		presetIDs:      append([]string(nil), request.PresetIDs...),
+		cancel:         cancel,
+		done:           make(chan struct{}),
+		status:         ScanStatusRunning,
+		policyVersions: append([]policy.PresetVersion(nil), m.policyVersions...),
+		startedAt:      m.clock.Now(),
+	}
 	m.sessions[id] = session
 	m.mu.Unlock()
 
@@ -205,17 +218,18 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 	summary.Warnings = append([]string(nil), session.summary.Warnings...)
 
 	return ScanPage{
-		ScanID:      session.id,
-		Status:      session.status,
-		Offset:      request.Offset,
-		Limit:       limit,
-		Total:       len(session.candidates),
-		Candidates:  candidates,
-		Summary:     summary,
-		Progress:    session.progress,
-		Error:       session.err,
-		StartedAt:   session.startedAt,
-		CompletedAt: session.completedAt,
+		ScanID:         session.id,
+		Status:         session.status,
+		Offset:         request.Offset,
+		Limit:          limit,
+		Total:          len(session.candidates),
+		Candidates:     candidates,
+		Summary:        summary,
+		Progress:       session.progress,
+		PolicyVersions: append([]policy.PresetVersion(nil), session.policyVersions...),
+		Error:          session.err,
+		StartedAt:      session.startedAt,
+		CompletedAt:    session.completedAt,
 	}, nil
 }
 
@@ -252,6 +266,7 @@ func cloneCandidate(candidate domain.Candidate) domain.Candidate {
 	cloned := candidate
 	cloned.RuleIDs = append([]string(nil), candidate.RuleIDs...)
 	cloned.Evidence = append([]string(nil), candidate.Evidence...)
+	cloned.Requires.AppClosed = append([]string(nil), candidate.Requires.AppClosed...)
 	return cloned
 }
 

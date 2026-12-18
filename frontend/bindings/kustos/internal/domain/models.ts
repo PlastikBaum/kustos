@@ -11,10 +11,19 @@ export interface Candidate {
     "size": number;
     "files": number;
     "risk": Risk;
+    "requires": Requires;
     "ruleIds": string[] | null;
     "evidence"?: string[] | null;
     "modified": string;
     "protected": boolean;
+}
+
+/**
+ * Requires describes preconditions for a Rule.
+ */
+export interface Requires {
+    "elevation": boolean;
+    "appClosed"?: string[] | null;
 }
 
 /**

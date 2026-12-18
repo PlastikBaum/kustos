@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine/policy"
 	"kustos/internal/engine/protect"
 	scanengine "kustos/internal/engine/scan"
 	"kustos/internal/platform/local"
@@ -46,20 +47,32 @@ type PresetSummary struct {
 // Service is the application layer. Hosts (Wails, CLI) call it; it does not
 // depend on Wails or any UI framework.
 type Service struct {
-	presets []domain.Preset
-	scans   *ScanManager
+	presets        []domain.Preset
+	scans          *ScanManager
+	policyResolver *policy.Resolver
+	policySnapshot policy.Snapshot
 }
 
-// New loads the embedded Regelwerk presets and wires the read-only scanner.
+// New loads the embedded Regelwerk presets, resolves the default policy and
+// wires the read-only scanner.
 func New() (*Service, error) {
 	loaded, err := presets.LoadBuiltin()
 	if err != nil {
 		return nil, err
 	}
-	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, loaded, protect.Default())
+	resolver := policy.New(loaded)
+	resolved, err := resolver.Resolve(nil)
+	if err != nil {
+		return nil, err
+	}
+	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
+	scans := NewScanManager(scanner, local.SystemClock{}, nil)
+	scans.SetPolicyVersions(resolved.Versions)
 	return &Service{
-		presets: loaded,
-		scans:   NewScanManager(scanner, local.SystemClock{}, nil),
+		presets:        loaded,
+		scans:          scans,
+		policyResolver: resolver,
+		policySnapshot: resolved,
 	}, nil
 }
 

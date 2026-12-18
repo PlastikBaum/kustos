@@ -135,6 +135,7 @@ type Candidate struct {
 	Size      int64     `json:"size"`
 	Files     int       `json:"files"`
 	Risk      Risk      `json:"risk"`
+	Requires  Requires  `json:"requires"`
 	RuleIDs   []string  `json:"ruleIds"`
 	Evidence  []string  `json:"evidence,omitempty"`
 	Modified  time.Time `json:"modified"`

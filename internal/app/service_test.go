@@ -4,6 +4,26 @@ import (
 	"testing"
 )
 
+func TestServiceResolvesDefaultPolicy(t *testing.T) {
+	service, err := New()
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if len(service.policySnapshot.Presets) != 3 {
+		t.Fatalf("policy preset count = %d, want 3", len(service.policySnapshot.Presets))
+	}
+	enabled := 0
+	for _, preset := range service.policySnapshot.Presets {
+		enabled += len(preset.Rules)
+	}
+	if enabled != 15 {
+		t.Fatalf("enabled rule count = %d, want 15", enabled)
+	}
+	if service.policyResolver == nil {
+		t.Fatal("service did not keep its policy resolver")
+	}
+}
+
 func TestServiceInfoAndPresetSummaries(t *testing.T) {
 	service, err := New()
 	if err != nil {

@@ -127,8 +127,8 @@ func TestScanMergesRulesAndKeepsHighestRisk(t *testing.T) {
 	preset := domain.Preset{
 		ID: "test.merge",
 		Rules: []domain.Rule{
-			{ID: "test.first", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskSafe, EnabledByDefault: true},
-			{ID: "test.second", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskDangerous, EnabledByDefault: true},
+			{ID: "test.first", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskSafe, Requires: domain.Requires{AppClosed: []string{"code.exe"}}, EnabledByDefault: true},
+			{ID: "test.second", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskDangerous, Requires: domain.Requires{Elevation: true, AppClosed: []string{"chrome.exe", "code.exe"}}, EnabledByDefault: true},
 		},
 	}
 	scanner := New(fs, fake.Clock{NowTime: now}, []domain.Preset{preset}, protect.New(nil, nil, nil))
@@ -147,6 +147,12 @@ func TestScanMergesRulesAndKeepsHighestRisk(t *testing.T) {
 	}
 	if len(got[0].RuleIDs) != 2 {
 		t.Errorf("rule IDs = %v, want 2", got[0].RuleIDs)
+	}
+	if !got[0].Requires.Elevation {
+		t.Error("merged candidate should require elevation")
+	}
+	if len(got[0].Requires.AppClosed) != 2 || got[0].Requires.AppClosed[0] != "chrome.exe" || got[0].Requires.AppClosed[1] != "code.exe" {
+		t.Errorf("merged requires.appClosed = %v, want [chrome.exe code.exe]", got[0].Requires.AppClosed)
 	}
 }
 
@@ -188,7 +194,7 @@ func TestScanRejectsUnknownPreset(t *testing.T) {
 	}
 }
 
-func TestScanSkipsDisabledRulesAndTreeExcludes(t *testing.T) {
+func TestScanSkipsTreeRulesWithExcludes(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	root := "cache"
 	fs := &fake.FileSystem{Entries: []domain.FileEntry{
@@ -198,7 +204,6 @@ func TestScanSkipsDisabledRulesAndTreeExcludes(t *testing.T) {
 	preset := domain.Preset{
 		ID: "test.skip",
 		Rules: []domain.Rule{
-			{ID: "test.disabled", Scope: domain.ScopeTree, Paths: []string{root}, Risk: domain.RiskSafe, EnabledByDefault: false},
 			{ID: "test.excluded-tree", Scope: domain.ScopeTree, Paths: []string{root}, Exclude: []string{"*.bin"}, Risk: domain.RiskSafe, EnabledByDefault: true},
 		},
 	}

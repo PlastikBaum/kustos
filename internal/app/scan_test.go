@@ -10,6 +10,7 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/engine/policy"
 	"kustos/internal/platform/fake"
 )
 
@@ -45,7 +46,7 @@ func (s staticScanner) Scan(_ context.Context, _ engine.ScanRequest, sink engine
 
 func testCandidates() []domain.Candidate {
 	return []domain.Candidate{
-		{ID: "c1", Path: "C:\\temp\\a", Scope: domain.ScopeFile, Size: 10, Files: 1, Risk: domain.RiskSafe, RuleIDs: []string{"rule.a"}, Evidence: []string{"pack/rule.a"}},
+		{ID: "c1", Path: "C:\\temp\\a", Scope: domain.ScopeFile, Size: 10, Files: 1, Risk: domain.RiskSafe, Requires: domain.Requires{AppClosed: []string{"chrome.exe"}}, RuleIDs: []string{"rule.a"}, Evidence: []string{"pack/rule.a"}},
 		{ID: "c2", Path: "C:\\temp\\b", Scope: domain.ScopeFile, Size: 20, Files: 1, Risk: domain.RiskCaution, RuleIDs: []string{"rule.b"}, Evidence: []string{"pack/rule.b"}},
 		{ID: "c3", Path: "C:\\temp\\c", Scope: domain.ScopeTree, Size: 30, Files: 2, Risk: domain.RiskSafe, RuleIDs: []string{"rule.c"}, Evidence: []string{"pack/rule.c"}},
 	}
@@ -130,6 +131,7 @@ func TestScanManagerPageCopyDoesNotExposeInternalSlices(t *testing.T) {
 	}
 	page := waitForScan(t, manager, result.ScanID)
 	page.Candidates[0].RuleIDs[0] = "mutated"
+	page.Candidates[0].Requires.AppClosed[0] = "evil.exe"
 
 	again, err := manager.GetPage(ScanPageRequest{ScanID: result.ScanID, Limit: 1})
 	if err != nil {
@@ -137,6 +139,9 @@ func TestScanManagerPageCopyDoesNotExposeInternalSlices(t *testing.T) {
 	}
 	if again.Candidates[0].RuleIDs[0] != "rule.a" {
 		t.Fatalf("internal candidate was mutated through page copy: %+v", again.Candidates[0])
+	}
+	if again.Candidates[0].Requires.AppClosed[0] != "chrome.exe" {
+		t.Fatalf("internal requires were mutated through page copy: %+v", again.Candidates[0].Requires)
 	}
 }
 
@@ -214,6 +219,29 @@ func TestScanManagerCancelStopsRunningScan(t *testing.T) {
 	page = waitForScan(t, manager, result.ScanID)
 	if page.Status != ScanStatusCancelled {
 		t.Fatalf("status after cancel = %q, want cancelled", page.Status)
+	}
+}
+
+func TestScanManagerRecordsPolicyVersionsPerSession(t *testing.T) {
+	manager := newTestManager(t, staticScanner{}, "scan_policy_one", "scan_policy_two")
+	manager.SetPolicyVersions([]policy.PresetVersion{{ID: "builtin.core", Version: "0.1.0", Rules: 4, EnabledRules: 4}})
+	first, err := manager.Start(ScanStartRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.SetPolicyVersions([]policy.PresetVersion{{ID: "builtin.dev", Version: "0.2.0", Rules: 8, EnabledRules: 6}})
+	second, err := manager.Start(ScanStartRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstPage := waitForScan(t, manager, first.ScanID)
+	secondPage := waitForScan(t, manager, second.ScanID)
+	if len(firstPage.PolicyVersions) != 1 || firstPage.PolicyVersions[0].ID != "builtin.core" {
+		t.Fatalf("first session policy = %+v", firstPage.PolicyVersions)
+	}
+	if len(secondPage.PolicyVersions) != 1 || secondPage.PolicyVersions[0].ID != "builtin.dev" || secondPage.PolicyVersions[0].EnabledRules != 6 {
+		t.Fatalf("second session policy = %+v", secondPage.PolicyVersions)
 	}
 }
 

@@ -7,5 +7,6 @@ export {
 } from "./models.js";
 
 export type {
-    Candidate
+    Candidate,
+    Requires
 } from "./models.js";

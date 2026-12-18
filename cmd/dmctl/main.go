@@ -13,6 +13,7 @@ import (
 	"kustos/internal/app"
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/engine/policy"
 	"kustos/internal/engine/protect"
 	"kustos/internal/engine/scan"
 	"kustos/internal/platform/local"
@@ -141,7 +142,11 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	scanner := scan.New(local.FileSystem{}, local.SystemClock{}, loaded, protect.Default())
+	resolved, err := policy.New(loaded).Resolve(nil)
+	if err != nil {
+		return err
+	}
+	scanner := scan.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
 
 	// Human-readable output gets a small progress line on stderr; JSON output
 	// keeps stdout clean for piping.

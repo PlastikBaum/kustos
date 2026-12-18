@@ -107,9 +107,8 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 
 	for _, preset := range selected {
 		for _, rule := range preset.Rules {
-			if !rule.EnabledByDefault {
-				continue
-			}
+			// Rule enablement is resolved by the policy layer before scanning.
+			// The scanner scans exactly the rules it is given.
 			if err := ctx.Err(); err != nil {
 				return summary, err
 			}
@@ -378,9 +377,31 @@ func (s *Scanner) addCandidate(preset domain.Preset, rule domain.Rule, candidate
 		existing.RuleIDs = append(existing.RuleIDs, rule.ID)
 		existing.Evidence = append(existing.Evidence, preset.ID+"/"+rule.ID)
 		existing.Risk = domain.HigherRisk(existing.Risk, candidate.Risk)
+		existing.Requires = mergeRequires(existing.Requires, rule.Requires)
 		return
 	}
+	candidate.Requires = cloneRequires(rule.Requires)
 	candidates[candidate.ID] = &candidate
+}
+
+func cloneRequires(requires domain.Requires) domain.Requires {
+	return domain.Requires{
+		Elevation: requires.Elevation,
+		AppClosed: append([]string(nil), requires.AppClosed...),
+	}
+}
+
+func mergeRequires(a, b domain.Requires) domain.Requires {
+	merged := domain.Requires{Elevation: a.Elevation || b.Elevation}
+	seen := make(map[string]bool, len(a.AppClosed)+len(b.AppClosed))
+	for _, app := range append(append([]string(nil), a.AppClosed...), b.AppClosed...) {
+		if !seen[app] {
+			seen[app] = true
+			merged.AppClosed = append(merged.AppClosed, app)
+		}
+	}
+	sort.Strings(merged.AppClosed)
+	return merged
 }
 
 func candidateID(scope domain.Scope, path string) string {
