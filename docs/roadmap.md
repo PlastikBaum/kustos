@@ -39,9 +39,12 @@ authorization, journal and verification layers exist and are tested.
 - [x] Implement rule matching: scope, age/size/extension conditions, per-rule
       exclude patterns and effective risk across matched packs.
 - [x] Give candidates stable IDs and record matched rule IDs and evidence.
-- [ ] Add cross-pack/user-override precedence and surface `requires` metadata on
-      candidates/plans (policy layer). This is the next Stage A item before
-      planning.
+- [x] Add a Policy resolver with cross-pack additive precedence, per-rule
+      enable/disable overrides, risk-raise-only risk overrides, an immutable
+      policy snapshot, and propagation of `requires` metadata onto candidates.
+      The scanner now scans exactly the rules resolved by Policy.
+- [ ] Persist user rule overrides and expose policy editing; freeze the policy
+      snapshot in plans (Stage B planning).
 - [x] Add an in-memory ScanSession manager with stable scan IDs, paged reads,
       cancellation, status/error reporting and copy-safe page DTOs.
 - [ ] Persist/fetch scan sessions beyond process lifetime; keep large result
@@ -51,6 +54,13 @@ authorization, journal and verification layers exist and are tested.
 - [x] Add tests and benchmark for traversal, conditions, protected paths,
       cancellation and scanner merging.
 - [ ] Wire the Scan page to the read-only engine through Wails bindings.
+
+Stage A (read-only input) is complete for this iteration: in-memory paged
+ScanSession, Policy resolver/snapshot, cross-pack additive precedence,
+enable/disable and risk-raise overrides, per-scan policy versions and
+`requires` metadata on candidates. User-override persistence/UI, session
+persistence/streaming/events and full policy snapshot freezing in plans remain
+deferred.
 
 Current P0 scan limitations (recorded for the next iteration):
 

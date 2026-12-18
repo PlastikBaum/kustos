@@ -65,6 +65,17 @@ All notable changes to Kustos are documented here. The format follows
   `GetScanPage` and `CancelScan`.
 - Scan sessions are read-only; no execution or deletion capability was added.
 
+### Policy layer
+
+- Added a Policy resolver with rule enable/disable overrides, risk-raise-only
+  overrides, an immutable effective-rule snapshot and cross-pack additive
+  precedence.
+- Propagated `requires` (elevation and app-closed metadata) to candidates and
+  merged requirements across overlapping rules.
+- Scanner enablement now comes exclusively from Policy; the scanner scans the
+  resolved rule set it is given.
+- Scan page DTOs record the policy preset versions used for each session.
+
 ### Known limitations
 
 - Scanner output is buffered/merged before emission; paging and streaming to the

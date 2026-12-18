@@ -61,8 +61,8 @@ release; these additions are under `[Unreleased]`):
 - Regelwerk loader/validator and embedded built-in presets.
 - CLI `dmctl` for version, preset validation and read-only scanning.
 - Engine ports, fake adapters, safe path resolution, hard protection policy,
-  rule conditions, reparse-point-aware local filesystem adapter and a read-only
-  scanner with stable candidate IDs.
+  rule conditions, policy resolution/snapshots, reparse-point-aware local
+  filesystem adapter and a read-only scanner with stable candidate IDs.
 - Application/domain/version packages and tests.
 
 Not implemented yet:

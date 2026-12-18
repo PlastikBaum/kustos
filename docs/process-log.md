@@ -350,3 +350,65 @@ priority order.
   next Stage A item and must be defined before Planner work.
 - Unique-ID collision checking is not enforced for custom ID generators; the
   production generator uses cryptographic random IDs.
+
+## 2026-12-19 — Stage A: Policy resolver and requires propagation
+
+### Implemented
+
+- Added `internal/engine/policy` with:
+  - `RuleOverride` (preset/rule target, enable/disable, risk override).
+  - `Snapshot` containing filtered effective presets plus source versions and
+    rule counts.
+  - `Resolver.Resolve`: starts from `EnabledByDefault`, applies rule overrides,
+    rejects unknown/duplicate targets and invalid risk values, and prevents a
+    risk override from lowering a rule's authored risk.
+- Cross-pack behavior is additive: all enabled rules remain in the snapshot;
+  the scanner merges candidates, takes the highest risk and unions requirements
+  from all matching rules. No pack silently suppresses another.
+- Added `Requires` to `domain.Candidate`; the scanner now copies requirements
+  on first match and unions `elevation` / `appClosed` when rules merge.
+- Scanner no longer decides enablement: the policy layer filters rules and the
+  scanner scans exactly the rules it receives. `app.New` and `dmctl scan`
+  resolve the default policy before constructing the scanner.
+- `ScanManager` pages now deep-copy `Requires.AppClosed` as well as rule IDs and
+  evidence.
+
+### Verification
+
+- Policy tests cover defaults, enable/disable, risk raise, risk-lowering
+  rejection, unknown/duplicate overrides, deep-copy isolation and cross-pack
+  additivity.
+- Scanner tests cover requirement union and highest-risk merge.
+- Application tests verify the built-in default policy resolves to 3 presets
+  and 15 enabled rules.
+- `go test ./...` passes; CLI scan still returns candidates with `requires`.
+
+### Pitfalls found and fixes
+
+1. **Scanner and Policy both owning enablement** — the scanner previously
+   skipped `enabledByDefault` rules. This would block a user override that
+   enabled a default-off rule. Enablement now belongs solely to Policy; the
+   scanner scans the rule set it is handed.
+2. **Slice aliasing in page copies** — `Requires.AppClosed` is a slice and was
+   initially missed by `cloneCandidate`. The page-copy test now mutates both
+   rule IDs and required app names to prove isolation.
+3. **Risk override semantics** — allowing arbitrary risk lowering would reduce
+   confirmation friction. The resolver only permits raising risk; lowering it
+   requires explicitly editing/forking the preset.
+
+### Remaining before Stage B
+
+- Persist user overrides and expose them through settings/Regelwerk UI.
+- Freeze the complete policy snapshot/hash in plans; each scan page now records
+  policy version metadata (`policyVersions`), but not the full effective rule
+  snapshot.
+- `Snapshot` is defined and used by the app composition root.
+
+## Stage A status
+
+ScanSession (in-memory, paged, cancellable, versioned) and the Policy resolver
+(effective rules, additive cross-pack precedence, enable/disable and
+risk-raise-only overrides, immutable snapshot) are implemented. `requires`
+metadata now reaches candidates. Remaining deferred work is user-override
+persistence/UI, session persistence/streaming/progress events, and full policy
+snapshot freezing in Stage B plans.
