@@ -1,0 +1,11 @@
+.task
+.wails
+.idea
+.vscode
+bin/
+frontend/dist
+frontend/node_modules
+*.exe
+*.syso
+*.log
+.DS_Store

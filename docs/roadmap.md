@@ -1,0 +1,144 @@
+# Kustos roadmap
+
+Legend: `[x]` done, `[~]` in progress, `[ ]` pending. This file is the working
+checklist for the project. Mark an item only when the relevant code, tests and
+documentation are in place.
+
+Safety gate: no UI or CLI path may perform a file action until the scan, plan,
+authorization, journal and verification layers exist and are tested.
+
+## 0. Foundation (0.1.0)
+
+- [x] Go 1.27 + Wails v3.1.0 + React/TypeScript/Vite project created.
+- [x] Wails CLI and WebView2 environment verified; desktop app builds and launches.
+- [x] Layered structure: domain, app, engine contracts, platform placeholders,
+      store placeholder, version metadata, CLI and UI.
+- [x] Regelwerk loader and validator with schema checks and tests.
+- [x] Built-in presets: `builtin.core`, `builtin.office`, `builtin.dev`
+      (15 rules total).
+- [x] `dmctl version`, `dmctl presets list` and `dmctl presets validate`.
+- [x] Kustos UI shell with Overview, Scan, Review, History, Regelwerk and
+      Settings pages; no destructive controls.
+- [x] Version metadata: `VERSION`, `internal/version`, version consistency test,
+      `CHANGELOG.md`.
+- [x] Local scripts for Wails PATH setup and full verification.
+- [x] CI workflow (frontend build, Go vet/test, CLI validation) and tag-triggered
+      release workflow.
+- [x] Architecture, conventions, versioning and ADR documents.
+- [x] Git repository initialised and files staged.
+- [ ] Configure Git identity, create the initial commit and tag `v0.1.0`.
+
+## 1. Read-only scan engine (next, P0)
+
+- [ ] Define consumer-owned ports in `internal/engine`: file enumeration,
+      volumes, process checks and clock; add a fake implementation for tests.
+- [ ] Implement safe path resolution: environment variables, globs, duplicate
+      target removal, reparse-point policy and protected-root rejection.
+- [ ] Implement streaming file/tree scanning with cancellation, progress
+      batching and per-path warnings.
+- [ ] Implement rule matching: include/exclude precedence, age/size/extension
+      conditions, `requires` metadata and effective risk.
+- [ ] Give candidates stable IDs and record matched rule IDs and evidence.
+- [ ] Persist/fetch scan results with paging; keep large result sets out of
+      bindings and event payloads.
+- [ ] Add `dmctl scan` (read-only) and a JSON output mode.
+- [ ] Add tests and benchmarks for traversal, conditions, duplicate targets,
+      overlap/precedence and large directory trees.
+- [ ] Wire the Scan page to the read-only engine through Wails bindings.
+
+## 2. Planning and approval (P0)
+
+- [ ] Implement immutable plan building: selection, parent/child overlap,
+      hard-link handling and protected-path enforcement.
+- [ ] Record preconditions (file ID, size, modification time, process state,
+      elevation need) and warnings in the plan.
+- [ ] Add plan hashing and persistence; changing a selection creates a new plan.
+- [ ] Add confirmation challenges and single-use tokens bound to plan hash and
+      expiry.
+- [ ] Implement the authorization state machine and reject unconfirmed plans.
+- [ ] Add plan-review UI: risk, evidence, dry-run report and explicit
+      confirmation challenges.
+- [ ] Add tests for stale plans, tampered plans, protected targets and token
+      reuse.
+
+## 3. Execution, verification and recovery (P1, after the safety gate)
+
+- [ ] Implement the executor and journal-first rule.
+- [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
+      the strategy through user policy, never rule files.
+- [ ] Revalidate each item immediately before acting; skip locked/unavailable
+      files with explicit results.
+- [ ] Add cancellation, bounded concurrency and per-volume behaviour.
+- [ ] Implement verification using actual volume free-space deltas and item
+      results.
+- [ ] Implement undo/restore where the chosen strategy supports it and record
+      irreversible actions clearly.
+- [ ] Add execution progress UI with batching, history and audit records.
+
+## 4. Windows platform integration (P1)
+
+- [ ] Implement native file enumeration, reparse-point/long-path handling and
+      metadata collection; avoid WMI on hot paths.
+- [ ] Add volume discovery and per-volume filesystem/permission capabilities.
+- [ ] Add process/app detection for `requires.appClosed`.
+- [ ] Add the separate elevation helper with a minimal, job-scoped command
+      surface and validation of plan hashes.
+- [ ] Add platform adapter tests and Windows integration tests.
+- [ ] Optional later: NTFS USN/MFT fast-path behind an engine port.
+
+## 5. Policy, settings and audit (P1)
+
+- [ ] Define local data layout and atomic persistence under
+      `%LOCALAPPDATA%\Kustos`.
+- [ ] Implement settings and user policy: scan roots, protection extensions,
+      risk thresholds, confirmation levels, trash strategy and retention.
+- [ ] Add profile selection (Office / Developer / Both) and default preset
+      enablement.
+- [ ] Implement append-only audit records and execution journals.
+- [ ] Add export/import for policy and audit data; no telemetry and no default
+      network access.
+
+## 6. Regelwerk community and pack management (P1)
+
+- [ ] Add import preview, validation report and explicit enable/pin/rollback.
+- [ ] Enforce licence and source metadata for community packs; decide the
+      project licence before accepting outside packs.
+- [ ] Add signature/verified-publisher support (optional, never auto-enable).
+- [ ] Add diff/changelog views so pack updates never silently change rule
+      behaviour.
+- [ ] Add import adapters for declarative community formats where licensing
+      permits, with unsupported actions rejected.
+- [ ] Publish a public preset schema and contribution/testing guide.
+
+## 7. Rule coverage (P1/P2)
+
+- [ ] Validate `builtin.core`, `builtin.office` and `builtin.dev` against real
+      application versions on clean Windows test machines.
+- [ ] Add optional packs: `builtin.system`, `builtin.diagnostics`,
+      `builtin.dev-stores`, `builtin.office-extra`.
+- [ ] Add rule tests/fixtures and provenance for every built-in rule.
+- [ ] Keep user overrides when built-in packs update.
+- [ ] Add community coverage for Chinese office software and developer caches
+      after path/version verification.
+
+## 8. Quality, performance and release engineering (P1)
+
+- [ ] Frontend component tests and end-to-end smoke coverage.
+- [ ] Benchmarks for million-entry trees; memory and event-batching budgets.
+- [ ] CI build of the Wails desktop app and platform integration tests.
+- [ ] Signing certificate setup, installer/MSIX build and signed release checks.
+- [ ] Auto-update and telemetry-free crash/diagnostic handling.
+- [ ] Runbooks for rollback and rule-pack incidents.
+
+## 9. Later product modules (P2)
+
+- [ ] Large-file/space analysis.
+- [ ] Downloads organisation as a user-defined workflow.
+- [ ] Chat-file relocation as a generic directory-move workflow.
+- [ ] Hardware monitoring (non-WMI polling; user-controlled).
+- [ ] Scheduling/tray support only with explicit user-created policy.
+
+## Progress update rule
+
+When an item is completed, update this file to `[x]`, update `CHANGELOG.md` when
+the change is user-visible, and run `scripts/verify.ps1` before committing.

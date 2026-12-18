@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin.office",
+  "name": "Office",
+  "version": "0.1.0",
+  "description": "Caches used by common office suites and collaboration tools.",
+  "rules": [
+    {
+      "id": "office.office-file-cache",
+      "revision": 1,
+      "name": "Office file cache",
+      "description": "The Office synced-file cache. Office applications must be closed first.",
+      "category": "office",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Office\\*\\OfficeFileCache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": {
+        "elevation": false,
+        "appClosed": ["WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE"]
+      },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "office.teams-cache",
+      "revision": 1,
+      "name": "Teams cache",
+      "description": "Classic Teams webview caches. Other Teams installations may use different paths and should be handled by a verified preset.",
+      "category": "office",
+      "scope": "tree",
+      "paths": [
+        "%APPDATA%\\Microsoft\\Teams\\Cache",
+        "%APPDATA%\\Microsoft\\Teams\\Code Cache",
+        "%APPDATA%\\Microsoft\\Teams\\GPUCache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["Teams.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "office.onedrive-logs",
+      "revision": 1,
+      "name": "OneDrive logs",
+      "description": "Diagnostic logs only. OneDrive must be closed before removal.",
+      "category": "office",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\OneDrive\\logs"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["OneDrive.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    }
+  ]
+}

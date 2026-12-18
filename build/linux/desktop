@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Kustos
+Comment=A careful custodian for your disk.
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/kustos.exe %u
+Terminal=false
+Type=Application
+Icon=kustos.exe
+Categories=Utility;
+StartupWMClass=kustos.exe
+
+ 

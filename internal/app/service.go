@@ -1,0 +1,93 @@
+// Package app contains Kustos application use cases and UI-agnostic DTOs.
+package app
+
+import (
+	"runtime"
+	"sort"
+
+	"kustos/internal/domain"
+	"kustos/internal/version"
+	"kustos/presets"
+)
+
+const (
+	Name        = "Kustos"
+	Description = "A careful custodian for your disk."
+	RuleSystem  = "Regelwerk"
+)
+
+// Info is the application summary exposed to hosts.
+type Info struct {
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Commit      string `json:"commit"`
+	BuildDate   string `json:"buildDate"`
+	Description string `json:"description"`
+	RuleSystem  string `json:"ruleSystem"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	GoVersion   string `json:"goVersion"`
+	PresetCount int    `json:"presetCount"`
+	RuleCount   int    `json:"ruleCount"`
+}
+
+// PresetSummary is the lightweight form of a preset used by list views.
+type PresetSummary struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	Description string `json:"description"`
+	RuleCount   int    `json:"ruleCount"`
+}
+
+// Service is the application layer. Hosts (Wails, CLI) call it; it does not
+// depend on Wails or any UI framework.
+type Service struct {
+	presets []domain.Preset
+}
+
+// New loads the embedded Regelwerk presets.
+func New() (*Service, error) {
+	loaded, err := presets.LoadBuiltin()
+	if err != nil {
+		return nil, err
+	}
+	return &Service{presets: loaded}, nil
+}
+
+// Info returns a summary of the current build and rule set.
+func (s *Service) Info() Info {
+	rules := 0
+	for _, preset := range s.presets {
+		rules += len(preset.Rules)
+	}
+	return Info{
+		Name:        Name,
+		Version:     version.Version,
+		Commit:      version.Commit,
+		BuildDate:   version.BuildDate,
+		Description: Description,
+		RuleSystem:  RuleSystem,
+		OS:          runtime.GOOS,
+		Arch:        runtime.GOARCH,
+		GoVersion:   runtime.Version(),
+		PresetCount: len(s.presets),
+		RuleCount:   rules,
+	}
+}
+
+// ListPresets returns the loaded presets in stable order.
+func (s *Service) ListPresets() []PresetSummary {
+	summaries := make([]PresetSummary, 0, len(s.presets))
+	for _, preset := range s.presets {
+		summaries = append(summaries, PresetSummary{
+			ID:          preset.ID,
+			Name:        preset.Name,
+			Version:     preset.Version,
+			Description: preset.Description,
+			RuleCount:   len(preset.Rules),
+		})
+	}
+	sort.Slice(summaries, func(i, j int) bool { return summaries[i].ID < summaries[j].ID })
+	return summaries
+}

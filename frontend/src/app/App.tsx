@@ -1,0 +1,131 @@
+import { useEffect, useState } from "react";
+import { bridge, type Info, type PresetSummary } from "../lib/bridge";
+import OverviewPage from "../features/overview/OverviewPage";
+import ScanPage from "../features/scan/ScanPage";
+import ReviewPage from "../features/review/ReviewPage";
+import HistoryPage from "../features/history/HistoryPage";
+import RulesPage from "../features/rules/RulesPage";
+import SettingsPage from "../features/settings/SettingsPage";
+
+type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "settings";
+
+const sections: { id: SectionId; label: string; index: string }[] = [
+  { id: "overview", label: "Overview", index: "01" },
+  { id: "scan", label: "Scan", index: "02" },
+  { id: "review", label: "Review", index: "03" },
+  { id: "history", label: "History", index: "04" },
+  { id: "rules", label: "Regelwerk", index: "05" },
+  { id: "settings", label: "Settings", index: "06" },
+];
+
+export default function App() {
+  const [section, setSection] = useState<SectionId>("overview");
+  const [info, setInfo] = useState<Info | null>(null);
+  const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const [nextInfo, nextPresets] = await Promise.all([bridge.info(), bridge.listPresets()]);
+        if (!cancelled) {
+          setInfo(nextInfo);
+          setPresets(nextPresets ?? []);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sectionMeta = sections.find((entry) => entry.id === section) ?? sections[0];
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">K</span>
+          <span>
+            <span className="brand-name">Kustos</span>
+            <span className="brand-sub">Regelwerk</span>
+          </span>
+        </div>
+
+        <nav className="nav" aria-label="Main navigation">
+          {sections.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              className={`nav-button${section === entry.id ? " is-active" : ""}`}
+              aria-current={section === entry.id ? "page" : undefined}
+              onClick={() => setSection(entry.id)}
+            >
+              <span className="nav-index">{entry.index}</span>
+              <span>{entry.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-foot">
+          <span className="status-dot" aria-hidden="true" />
+          <span>Local only</span>
+          <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
+        </div>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">{sectionMeta.index} / Kustos</p>
+            <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
+          </div>
+          <div className="topbar-meta">
+            <span className="pill">Preview build</span>
+            <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
+          </div>
+        </header>
+
+        <div className="content">
+          {loading && (
+            <section className="card empty-card">
+              <p className="eyebrow">Connecting</p>
+              <h2>Loading Kustos…</h2>
+              <p className="muted">Reading the embedded Regelwerk presets.</p>
+            </section>
+          )}
+
+          {!loading && error && (
+            <section className="card empty-card" role="alert">
+              <p className="eyebrow">Backend unavailable</p>
+              <h2>Kustos could not reach its Go service.</h2>
+              <p className="muted">{error}</p>
+            </section>
+          )}
+
+          {!loading && !error && info && (
+            <>
+              {section === "overview" && <OverviewPage info={info} presets={presets} />}
+              {section === "scan" && <ScanPage />}
+              {section === "review" && <ReviewPage />}
+              {section === "history" && <HistoryPage />}
+              {section === "rules" && <RulesPage presets={presets} />}
+              {section === "settings" && <SettingsPage info={info} />}
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

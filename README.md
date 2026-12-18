@@ -1,0 +1,114 @@
+# Kustos
+
+**A careful custodian for your disk.**
+
+Kustos is a Windows-first, local-only disk cleanup tool for people who work with
+office suites and developer tooling. It is built around a simple safety contract:
+identify candidates, build an immutable plan, ask the user to approve it, execute
+only that plan, verify the result and support undo where the chosen strategy
+allows it.
+
+**Status: 0.1.0 foundation build.** The desktop shell, Regelwerk preset layer and
+CLI validation path are in place. Scanning, planning and execution are
+deliberately not wired yet, and there is no destructive operation in this build.
+
+## Stack
+
+- **Go 1.27** — application service, Regelwerk loader, CLI and future engine.
+- **Wails v3.1.x** — desktop shell and generated TypeScript bindings.
+- **React 18 + TypeScript + Vite** — local UI.
+- **npm** — package manager; `frontend/package-lock.json` is authoritative.
+- **WebView2** — Windows webview runtime.
+
+## Safety contract
+
+1. Scanning and rule matching never delete anything.
+2. A cleanup requires an immutable plan with an explicit user confirmation.
+3. Rule files are declarative and cannot contain commands or scripts.
+4. Execution is the only layer allowed to perform file actions; it accepts a
+   confirmed plan token rather than arbitrary paths.
+5. Privileged work belongs in a separate, job-scoped helper process.
+6. No telemetry and no default network access.
+
+The built-in presets are authored in the same format intended for community
+presets. `Regelwerk` is the rule-set layer: presets carry rules, versions,
+risk levels, source metadata and validation tests.
+
+## Project layout
+
+```text
+cmd/dmctl/                 headless CLI
+internal/domain/           pure models and enums
+internal/app/              application use cases and DTOs
+internal/engine/           future scan, rules, plan, execute and verify packages
+internal/platform/         Windows/fake platform adapters (placeholders)
+internal/store/            future local persistence
+internal/version/          version/build metadata
+presets/                   embedded Regelwerk presets + loader/validator
+frontend/                  React + TypeScript UI
+docs/                      architecture, conventions, versioning and ADRs
+build/                     Wails platform build assets
+```
+
+## Development
+
+Prerequisites: Go 1.27, Node 24, npm 11, Wails v3.1.x, WebView2 Runtime on
+Windows.
+
+```powershell
+# Install the pinned Wails CLI (once)
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+# Run the desktop app with hot reload
+.\scripts\wails.ps1 dev
+
+# Build the desktop app
+.\scripts\wails.ps1 build
+
+# Frontend only
+cd frontend
+npm install
+npm run build
+
+# Go checks (build the frontend first so frontend/dist exists for embedding)
+go test ./...
+go vet ./...
+
+# Headless checks
+go run ./cmd/dmctl version
+go run ./cmd/dmctl presets list
+go run ./cmd/dmctl presets validate
+
+# Full local verification (frontend build + Go vet/test + CLI validation)
+.\scripts\verify.ps1
+```
+
+`scripts/wails.ps1` adds `$(go env GOPATH)/bin` and Git's `usr/bin` to PATH for
+the current process, because Wails' generated Taskfile calls `wails3`, `uname`,
+`tail` and other Unix-style helpers. The wrapper does not change the machine's
+persistent PATH.
+
+Wails bindings are generated into `frontend/bindings` and are kept in the
+repository so the frontend can be type-checked and built without regenerating
+them first. Regenerate them after changing a bound service:
+
+```powershell
+wails3 generate bindings -ts -clean=true
+```
+
+## Roadmap
+
+The working checklist is [docs/roadmap.md](docs/roadmap.md). Completed items are
+marked there as work lands; the foundation (0.1.0) state is recorded in section 0.
+
+## Versioning
+
+Application releases use Semantic Versioning. Version information is centralised
+in `internal/version/version.go`; keep it aligned with `VERSION`,
+`build/config.yml` and `CHANGELOG.md`. Presets have their own semver and a
+separate `schemaVersion`. See [docs/versioning.md](docs/versioning.md).
+
+## Licence
+
+No licence has been selected yet. Add a `LICENSE` file before distributing the
+project or accepting community presets.

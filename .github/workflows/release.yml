@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Test Go packages
+        run: go test ./...
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+
+      - name: Build desktop app
+        shell: pwsh
+        run: |
+          $env:PATH = "$(go env GOPATH)\bin;C:\Program Files\Git\usr\bin;$env:PATH"
+          wails3 build
+
+      - name: Write checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash bin/kustos.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  kustos.exe" | Set-Content -Encoding ascii bin/kustos.exe.sha256
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            bin/kustos.exe
+            bin/kustos.exe.sha256
+          generate_release_notes: true

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "id": "builtin.core",
+  "name": "Core",
+  "version": "0.1.0",
+  "description": "Conservative, user-scope cleanup rules for common temporary files and browser caches.",
+  "rules": [
+    {
+      "id": "core.user-temp",
+      "revision": 1,
+      "name": "User temporary files",
+      "description": "Files in the current user's temporary directory older than 24 hours. Locked files are skipped by the executor.",
+      "category": "temp",
+      "scope": "file",
+      "paths": ["%TEMP%"],
+      "conditions": { "minAge": "24h" },
+      "risk": "safe",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.browser-chrome-cache",
+      "revision": 1,
+      "name": "Chrome cache",
+      "description": "Chrome profile cache directories only; cookies, history and session data are never matched.",
+      "category": "browser",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache\\Cache_Data",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["chrome.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.browser-edge-cache",
+      "revision": 1,
+      "name": "Edge cache",
+      "description": "Microsoft Edge profile cache directories only; profile data is never matched.",
+      "category": "browser",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache\\Cache_Data",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
+        "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["msedge.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.browser-firefox-cache",
+      "revision": 1,
+      "name": "Firefox cache",
+      "description": "Firefox cache2 directories only; bookmarks, history and profile data are never matched.",
+      "category": "browser",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["firefox.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    }
+  ]
+}
