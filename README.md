@@ -17,7 +17,8 @@ strategies; History lists persisted scans, plans and executions, filters and
 audits execution journals, and supports restoring Kustos quarantine items. The
 Community is local-only: validated user packs can be previewed/imported and
 local publisher keys trusted from the Community page or `dmctl presets`.
-Community also lists pack versions and supports pin/unpin and explicit rollback;
+Community also lists pack versions, supports pin/unpin and explicit rollback,
+and can remove a trusted publisher key with confirmation;
 Regelwerk can toggle individual rules or all rules in one pack; imported rules
 remain disabled until explicitly enabled. Permanent deletion of normal plan items,
 audit retention, packaging and full settings remain incomplete. Plans needing elevation can request a job-scoped helper
@@ -99,6 +100,7 @@ go run ./cmd/dmctl presets validate
 go run ./cmd/dmctl presets preview <file>
 go run ./cmd/dmctl presets import <file>       # licensed pack; rules start disabled
 go run ./cmd/dmctl presets trust-key <keyId> <publisher> <publicKeyFile>
+go run ./cmd/dmctl presets untrust-key <keyId>
 go run ./cmd/dmctl presets sign <file> <keyId> <privateKeyFile> <output>
 go run ./cmd/dmctl presets versions <presetId>
 go run ./cmd/dmctl presets rollback <presetId> <version>

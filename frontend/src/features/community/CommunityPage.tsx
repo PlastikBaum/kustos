@@ -55,6 +55,9 @@ export default function CommunityPage({ onImported }: Props) {
   const [trusting, setTrusting] = useState(false);
   const [trustError, setTrustError] = useState<string | null>(null);
   const [trustedKey, setTrustedKey] = useState<TrustedKeySummary | null>(null);
+  const [keyToRemove, setKeyToRemove] = useState<TrustedKeySummary | null>(null);
+  const [removingKey, setRemovingKey] = useState(false);
+  const [keyNotice, setKeyNotice] = useState<string | null>(null);
   const [userPacks, setUserPacks] = useState<PresetSummary[]>([]);
   const [selectedPack, setSelectedPack] = useState("");
   const [versions, setVersions] = useState<UserPackVersion[]>([]);
@@ -157,6 +160,28 @@ export default function CommunityPage({ onImported }: Props) {
       setTrustError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setTrusting(false);
+    }
+  };
+
+  const removeKey = async () => {
+    if (!keyToRemove) {
+      return;
+    }
+    setRemovingKey(true);
+    setTrustError(null);
+    setKeyNotice(null);
+    try {
+      await bridge.removeTrustedKey(keyToRemove.keyId);
+      setKeyNotice(`Removed trusted key ${keyToRemove.keyId}.`);
+      setKeyToRemove(null);
+      await loadTrustedKeys();
+      if (path.trim() !== "") {
+        await previewPack();
+      }
+    } catch (cause) {
+      setTrustError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRemovingKey(false);
     }
   };
 
@@ -306,6 +331,7 @@ export default function CommunityPage({ onImported }: Props) {
                   <th>Publisher</th>
                   <th>Fingerprint</th>
                   <th>Added</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -317,6 +343,16 @@ export default function CommunityPage({ onImported }: Props) {
                       {key.fingerprint.slice(0, 16)}…
                     </td>
                     <td>{formatDateTime(key.addedAt)}</td>
+                    <td>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={removingKey}
+                        onClick={() => setKeyToRemove(key)}
+                      >
+                        Remove
+                      </Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -381,6 +417,11 @@ export default function CommunityPage({ onImported }: Props) {
         {trustedKey ? (
           <Alert tone="success" title="Publisher trusted">
             {trustedKey.publisher} ({trustedKey.keyId}) is now trusted for future signature checks.
+          </Alert>
+        ) : null}
+        {keyNotice ? (
+          <Alert tone="success" title="Trusted key removed">
+            {keyNotice} Existing signed packs using this key will now show as unverified.
           </Alert>
         ) : null}
       </section>
@@ -628,6 +669,41 @@ export default function CommunityPage({ onImported }: Props) {
           The current version is kept in history, so this can be reversed from the version list.
           Imported rules that are enabled through local overrides remain subject to the new
           version's rule IDs.
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={keyToRemove !== null}
+        onOpenChange={(open) => {
+          if (!open && !removingKey) {
+            setKeyToRemove(null);
+          }
+        }}
+        title="Remove trusted publisher"
+        description="Existing signatures using this key will become unverifiable."
+        footer={
+          <>
+            <Button disabled={removingKey} onClick={() => setKeyToRemove(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              loading={removingKey}
+              disabled={removingKey}
+              onClick={() => void removeKey()}
+            >
+              Remove key
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Remove trusted key <span className="mono">{keyToRemove?.keyId}</span> published by{" "}
+          {keyToRemove?.publisher}?
+        </p>
+        <p className="muted">
+          The key material is deleted locally. Signed packs that depend on it will not verify until
+          the key is trusted again. This does not delete or change any installed pack.
         </p>
       </Dialog>
     </div>

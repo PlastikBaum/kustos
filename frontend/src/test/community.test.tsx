@@ -63,6 +63,24 @@ describe("community pack import", () => {
     expect(await screen.findByText("Example Publisher")).toBeTruthy();
   });
 
+  it("removes a trusted publisher key after confirmation", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(bridge, "listTrustedKeys")
+      .mockResolvedValueOnce([sampleTrustedKey()])
+      .mockResolvedValueOnce([]);
+    vi.spyOn(bridge, "listPresets").mockResolvedValue([]);
+    const remove = vi.spyOn(bridge, "removeTrustedKey").mockResolvedValue(undefined);
+
+    render(<CommunityPage />);
+    expect(await screen.findByText("Example Publisher")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
+
+    expect(remove).toHaveBeenCalledWith("publisher.test");
+    expect(await screen.findByText("Trusted key removed")).toBeTruthy();
+  });
+
   it("pins and rolls back a user pack version", async () => {
     const user = userEvent.setup();
     vi.spyOn(bridge, "listTrustedKeys").mockResolvedValue([]);

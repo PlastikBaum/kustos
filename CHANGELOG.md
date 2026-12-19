@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Trusted publisher removal
+
+- Community can remove a trusted publisher key after confirmation; existing
+  signatures using it become unverifiable until re-trusted.
+- Added `dmctl presets untrust-key`; atomic key replacement and version-diff UI
+  remain pending.
+
 ### User-pack version UI
 
 - Community lists imported pack versions, supports pin/unpin and an explicit

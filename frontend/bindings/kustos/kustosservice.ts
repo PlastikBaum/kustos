@@ -180,6 +180,13 @@ export function PurgeExpiredQuarantine(phrase: string): $CancellablePromise<app$
 }
 
 /**
+ * RemoveTrustedKey removes a local trusted preset signing key.
+ */
+export function RemoveTrustedKey(keyID: string): $CancellablePromise<void> {
+    return $Call.ByID(4043910950, keyID);
+}
+
+/**
  * ResetRuleOverrides removes all local rule overrides.
  */
 export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> {

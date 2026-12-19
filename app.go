@@ -113,6 +113,11 @@ func (k *KustosService) TrustPresetKey(keyID, publisher, publicKeyPath string) (
 	return k.service.TrustPresetKey(keyID, publisher, publicKeyPath)
 }
 
+// RemoveTrustedKey removes a local trusted preset signing key.
+func (k *KustosService) RemoveTrustedKey(keyID string) error {
+	return k.service.RemoveTrustedKey(keyID)
+}
+
 // SetPackEnabled toggles every rule in one preset.
 func (k *KustosService) SetPackEnabled(presetID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetPackEnabled(presetID, enabled)

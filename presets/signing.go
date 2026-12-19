@@ -127,6 +127,29 @@ func TrustKey(st *store.Store, keyID, publisher, publicKeyBase64 string) error {
 	return nil
 }
 
+// RemoveTrustedKey removes one local trusted publisher key. Existing signatures
+// using that key become unverifiable; the caller must re-preview/re-import.
+func RemoveTrustedKey(st *store.Store, keyID string) error {
+	if st == nil {
+		return errors.New("trusted key store is required")
+	}
+	keyID = strings.TrimSpace(keyID)
+	if !idPattern.MatchString(keyID) {
+		return fmt.Errorf("invalid signing key id %q", keyID)
+	}
+	keys, err := LoadTrustedKeys(st)
+	if err != nil {
+		return err
+	}
+	if _, ok := keys[keyID]; !ok {
+		return fmt.Errorf("trusted key %q was not found", keyID)
+	}
+	if err := st.Remove(trustedKeyDir + "/" + keyID + ".json"); err != nil {
+		return fmt.Errorf("remove trusted key: %w", err)
+	}
+	return nil
+}
+
 // VerifyPresetSignature verifies an optional preset signature against the local
 // trusted key store. An unsigned preset returns signed=false and no error.
 func VerifyPresetSignature(preset domain.Preset, trusted map[string]TrustedKey) (publisher string, signed bool, err error) {

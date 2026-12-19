@@ -2417,3 +2417,38 @@ Community without hiding the policy side effects.
 
 Rule-pack version diff/changelog view and key removal/rotation. Public release
 remains blocked on the project license decision.
+
+## 2026-12-19 — Round 28: trusted publisher key removal
+
+Priority selected: make publisher rotation possible by explicitly removing an
+old trusted key, without silently deleting or modifying installed packs.
+
+### Implemented
+
+- `presets.RemoveTrustedKey(keyID)`:
+  - validates key ID and existence;
+  - removes only `trusted-keys/<keyID>.json`.
+- Service/Wails/bridge `RemoveTrustedKey`.
+- Community table:
+  - Action column with `Remove`;
+  - confirmation dialog explaining signatures become unverifiable;
+  - removal refreshes key list;
+  - existing preset preview re-runs after removal so signature status updates.
+- CLI:
+  - `dmctl presets untrust-key <keyId>`.
+- Rotation path is explicit: remove old key, then trust the new key file.
+- No atomic same-ID replace flow and no version diff UI yet.
+
+### Verification
+
+- Service test covers listing, removal, empty list and unknown-key rejection.
+- Frontend tests: 8 files, 38 tests, including removal confirmation and callback.
+- Typecheck passes.
+- Go tests pass.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Version diff/changelog view and atomic key replacement. Public release still
+requires the project license decision.

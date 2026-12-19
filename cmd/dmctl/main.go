@@ -76,6 +76,7 @@ func runPresets(args []string) error {
 		fmt.Println("       dmctl presets preview <file>")
 		fmt.Println("       dmctl presets import <file>")
 		fmt.Println("       dmctl presets trust-key <keyId> <publisher> <publicKeyFile>")
+		fmt.Println("       dmctl presets untrust-key <keyId>")
 		fmt.Println("       dmctl presets sign <file> <keyId> <privateKeyFile> <output>")
 		fmt.Println("       dmctl presets versions <presetId>")
 		fmt.Println("       dmctl presets rollback <presetId> <version>")
@@ -216,6 +217,19 @@ func runPresets(args []string) error {
 			return err
 		}
 		fmt.Printf("Trusted publisher %s as key %s.\n", args[2], args[1])
+		return nil
+	case "untrust-key":
+		if len(args) != 2 {
+			return errors.New("presets untrust-key requires a keyId")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		if err := presets.RemoveTrustedKey(settingsStore, args[1]); err != nil {
+			return err
+		}
+		fmt.Printf("Removed trusted key %s. Existing signed packs will no longer verify with it.\n", args[1])
 		return nil
 	case "sign":
 		if len(args) != 5 {

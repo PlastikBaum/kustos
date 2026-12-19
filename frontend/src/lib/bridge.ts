@@ -82,6 +82,7 @@ export const bridge = {
   listTrustedKeys: () => KustosService.ListTrustedKeys(),
   trustPresetKey: (keyID: string, publisher: string, publicKeyPath: string) =>
     KustosService.TrustPresetKey(keyID, publisher, publicKeyPath),
+  removeTrustedKey: (keyID: string) => KustosService.RemoveTrustedKey(keyID),
   listUserPackVersions: (presetID: string) => KustosService.ListUserPackVersions(presetID),
   setUserPackPinned: (presetID: string, pinned: boolean) =>
     KustosService.SetUserPackPinned(presetID, pinned),

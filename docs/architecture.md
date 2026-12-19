@@ -107,7 +107,8 @@ release; these additions are under `[Unreleased]`):
   under `packs/history/<id>/<version>.json`; pushes are blocked while the pack is
   pinned in `pack-pins.json`, and rollback reactivates a retained version.
   The Community page lists retained versions and exposes pin/unpin and explicit
-  rollback with policy reload; update diffs and key rotation remain pending.
+  rollback with policy reload; trusted keys can also be removed with explicit
+  confirmation. Update diffs and atomic key replacement remain pending.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.

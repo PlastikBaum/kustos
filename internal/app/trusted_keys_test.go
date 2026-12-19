@@ -36,4 +36,17 @@ func TestTrustPresetKeyAndList(t *testing.T) {
 	if _, err := service.TrustPresetKey("bad id", "Example", path); err == nil {
 		t.Fatal("TrustPresetKey() accepted an invalid key id")
 	}
+	if err := service.RemoveTrustedKey("publisher.test"); err != nil {
+		t.Fatalf("RemoveTrustedKey() error = %v", err)
+	}
+	keys, err = service.ListTrustedKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 0 {
+		t.Fatalf("keys after removal = %+v", keys)
+	}
+	if err := service.RemoveTrustedKey("publisher.test"); err == nil {
+		t.Fatal("RemoveTrustedKey() accepted an unknown key")
+	}
 }

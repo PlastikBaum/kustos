@@ -58,6 +58,17 @@ func (s *Service) ListTrustedKeys() ([]TrustedKeySummary, error) {
 	return result, nil
 }
 
+// RemoveTrustedKey removes one local trusted publisher key.
+func (s *Service) RemoveTrustedKey(keyID string) error {
+	if s.settingsStore == nil {
+		return ErrExecutionUnavailable
+	}
+	if strings.TrimSpace(keyID) == "" {
+		return fmt.Errorf("keyId is required")
+	}
+	return presets.RemoveTrustedKey(s.settingsStore, keyID)
+}
+
 // TrustPresetKey registers a base64-encoded Ed25519 public key from a local
 // file. It never downloads or auto-discovers keys.
 func (s *Service) TrustPresetKey(keyID, publisher, publicKeyPath string) (TrustedKeySummary, error) {
