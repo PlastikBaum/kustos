@@ -173,9 +173,21 @@ SHA-256 checksums under `dist/`.
 
 The script refuses to cut a public bundle without a `LICENSE` file. A
 `-AllowUnlicensed` switch exists only for an internal local test bundle.
-The generated bundle contains `kustos.exe`, `dmctl.exe`, README/CHANGELOG, docs,
-`PRESET_SCHEMA.md`, `BUILDINFO.txt` and `SHA256SUMS.txt`. It is a portable
-bundle, not an MSIX/NSIS installer; installer signing is still pending.
+The generated bundle contains `kustos.exe`, `dmctl.exe`, `install.ps1`,
+`uninstall.ps1`, README/CHANGELOG, docs, `PRESET_SCHEMA.md`, `BUILDINFO.txt`
+and `SHA256SUMS.txt`.
+
+To install for the current user without administrator rights:
+
+```powershell
+./install.ps1
+```
+
+It copies Kustos to `%LOCALAPPDATA%\Programs\Kustos` and creates Start Menu
+and desktop shortcuts. `-NoStartMenu` and `-NoDesktopShortcut` are available.
+The uninstaller removes the install directory and shortcuts but leaves
+`%LOCALAPPDATA%\Kustos` user data untouched. This is still not an MSIX/NSIS
+installer and is unsigned; installer signing is pending.
 
 ## Licence
 

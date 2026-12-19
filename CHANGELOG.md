@@ -121,6 +121,12 @@ All notable changes to Kustos are documented here. The format follows
   fingerprints and registers keys from local files.
 - No network key discovery; key removal/rotation remains pending.
 
+### Per-user install and uninstall scripts
+
+- Release bundles include `install.ps1`/`uninstall.ps1` for per-user installs with
+  shortcuts; uninstall preserves user data and requires an install marker.
+- Shortcut creation is not automated-tested; no MSIX/NSIS or signed installer.
+
 ### Portable release bundle
 
 - Added `scripts/release.ps1` with verification, license gate, version-injected

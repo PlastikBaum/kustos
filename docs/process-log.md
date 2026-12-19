@@ -2531,3 +2531,43 @@ delete-then-add gap.
 
 Public release preparation still requires the project license decision. After
 that, regenerate the public bundle and continue MSIX/NSIS installer work.
+
+## 2026-12-19 — Round 31: per-user install and uninstall scripts
+
+Priority selected: provide a usable installation path inside the portable
+bundle without claiming a signed MSIX/NSIS installer.
+
+### Implemented
+
+- `scripts/install.ps1`:
+  - installs for the current user to `%LOCALAPPDATA%\Programs\Kustos`;
+  - copies `kustos.exe`, `dmctl.exe`, and `uninstall.ps1`;
+  - creates Start Menu and desktop shortcuts by default;
+  - can skip Start Menu/desktop shortcuts;
+  - refuses to install while `kustos` is running;
+  - writes `.kustos-install` marker;
+  - does not require administrator rights and does not modify user data.
+- `scripts/uninstall.ps1`:
+  - removes shortcuts and the install directory;
+  - requires the marker file before recursive removal;
+  - refuses drive-root/LocalAppData removal;
+  - leaves `%LOCALAPPDATA%\Kustos` user data intact;
+  - handles removal when the uninstaller itself is inside the install folder.
+- Release bundle now includes both scripts.
+
+### Verification
+
+- Built the unlicensed internal release bundle with the new scripts.
+- Ran `install.ps1 -NoStartMenu -NoDesktopShortcut` into a temporary install dir:
+  - verified `kustos.exe`, `dmctl.exe`, `uninstall.ps1` and marker;
+- Ran the installed uninstaller:
+  - install directory removed successfully.
+- Bundle script files present.
+- Frontend tests unchanged at 8 files, 39 tests.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Public release still requires the project license decision. Shortcut creation
+was not automated-tested. MSIX/NSIS installer and signing remain pending.

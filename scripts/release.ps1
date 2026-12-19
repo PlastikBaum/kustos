@@ -96,6 +96,8 @@ Copy-Item (Join-Path $root 'CHANGELOG.md') (Join-Path $bundle 'CHANGELOG.md')
 Copy-Item (Join-Path $root 'VERSION') (Join-Path $bundle 'VERSION')
 Copy-Item (Join-Path $root 'docs') (Join-Path $bundle 'docs') -Recurse
 Copy-Item (Join-Path $root 'presets\README.md') (Join-Path $bundle 'PRESET_SCHEMA.md')
+Copy-Item (Join-Path $root 'scripts\install.ps1') (Join-Path $bundle 'install.ps1')
+Copy-Item (Join-Path $root 'scripts\uninstall.ps1') (Join-Path $bundle 'uninstall.ps1')
 if (Test-Path (Join-Path $root 'LICENSE')) {
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $bundle 'LICENSE')
 }
