@@ -100,7 +100,7 @@ func NewWithStore(st *store.Store) (*Service, error) {
 	if st == nil {
 		return nil, errors.New("settings store is required")
 	}
-	loaded, err := presets.LoadBuiltin()
+	loaded, err := presets.LoadWithUser(st)
 	if err != nil {
 		return nil, err
 	}

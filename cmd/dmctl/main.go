@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -40,7 +41,7 @@ func run(args []string) error {
 
 	switch args[0] {
 	case "version", "info":
-		service, err := app.New()
+		service, err := app.NewLocal()
 		if err != nil {
 			return err
 		}
@@ -70,12 +71,14 @@ func runPresets(args []string) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Println("Usage: dmctl presets list")
 		fmt.Println("       dmctl presets validate [path]")
+		fmt.Println("       dmctl presets preview <file>")
+		fmt.Println("       dmctl presets import <file>")
 		return nil
 	}
 
 	switch args[0] {
 	case "list":
-		service, err := app.New()
+		service, err := app.NewLocal()
 		if err != nil {
 			return err
 		}
@@ -105,8 +108,47 @@ func runPresets(args []string) error {
 		info := service.Info()
 		fmt.Printf("valid: %d built-in presets, %d rules\n", info.PresetCount, info.RuleCount)
 		return nil
+	case "preview":
+		if len(args) != 2 {
+			return errors.New("presets preview requires one file path")
+		}
+		loaded, err := presets.LoadFile(args[1])
+		if err != nil {
+			return err
+		}
+		printPresetPreview(loaded[0])
+		return nil
+	case "import":
+		if len(args) != 2 {
+			return errors.New("presets import requires one file path")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		preset, err := presets.ImportUserPack(settingsStore, args[1])
+		if err != nil {
+			return err
+		}
+		printPresetPreview(preset)
+		fmt.Println("Imported rules are disabled by default; restart Kustos to load the pack.")
+		return nil
 	default:
 		return fmt.Errorf("unknown presets command %q", args[0])
+	}
+}
+
+func printPresetPreview(preset domain.Preset) {
+	fmt.Printf("ID: %s\n", preset.ID)
+	fmt.Printf("Name: %s\n", preset.Name)
+	fmt.Printf("Version: %s\n", preset.Version)
+	fmt.Printf("License: %s\n", preset.License)
+	if preset.Description != "" {
+		fmt.Printf("Description: %s\n", preset.Description)
+	}
+	fmt.Printf("Rules: %d\n", len(preset.Rules))
+	for _, rule := range preset.Rules {
+		fmt.Printf("  - %s (%s, %s, paths=%d)\n", rule.ID, rule.Risk, rule.Scope, len(rule.Paths))
 	}
 }
 
@@ -147,11 +189,11 @@ func runScan(args []string) error {
 		return err
 	}
 
-	loaded, err := presets.LoadBuiltin()
+	settingsStore, err := store.OpenDefault()
 	if err != nil {
 		return err
 	}
-	settingsStore, err := store.OpenDefault()
+	loaded, err := presets.LoadWithUser(settingsStore)
 	if err != nil {
 		return err
 	}
@@ -163,7 +205,13 @@ func runScan(args []string) error {
 	if err != nil {
 		return err
 	}
-	scanner := scan.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
+	scanner := scan.NewWithRoots(
+		local.FileSystem{},
+		local.SystemClock{},
+		resolved.Presets,
+		protect.Default().WithExtensions(settings.ProtectedExtensions),
+		settings.ScanRoots,
+	)
 
 	// Human-readable output gets a small progress line on stderr; JSON output
 	// keeps stdout clean for piping.
@@ -353,6 +401,8 @@ func printUsage() {
 	fmt.Println("  dmctl version                         Show build and Regelwerk summary")
 	fmt.Println("  dmctl presets list                    List installed presets")
 	fmt.Println("  dmctl presets validate [path]         Validate built-in or external presets")
+	fmt.Println("  dmctl presets preview <file>          Preview one preset before import")
+	fmt.Println("  dmctl presets import <file>           Import a licensed user pack (rules disabled)")
 	fmt.Println("  dmctl scan [--preset ID ...]          Read-only scan (flags: --json, --limit N)")
 	fmt.Println("  dmctl plans list                      List valid plans for the current policy")
 	fmt.Println("  dmctl execute [--elevate] <planId>    Confirm and execute one valid plan")

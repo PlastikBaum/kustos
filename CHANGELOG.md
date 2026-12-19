@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### User rule-pack import
+
+- Added user pack storage under `packs/`, validated loading, and `dmctl presets
+  preview/import`.
+- Imported packs require a license, reserve the builtin namespace and keep all
+  rules disabled by default until local overrides enable them.
+- Signing and UI import remain pending.
+
 ### Desktop elevation launch flow
 
 - Added Wails/bridge methods to prepare and launch job-scoped elevation requests.

@@ -2032,3 +2032,59 @@ desktop Review flow.
 Community rule-pack import/preview/signing, followed by release packaging. The
 elevation helper is now reachable from both the desktop and CLI; the real UAC
 prompt remains a manual verification step.
+
+## 2026-12-19 — Round 20: user rule-pack import and startup loading
+
+Priority selected: make a validated community-format pack importable through
+the local CLI and loadable on the next service start, without network access or
+automatic enabling.
+
+### Implemented
+
+- User pack storage:
+  - validated packs stored under `packs/<presetId>.json`;
+  - `LoadUserPacks` validates stored files and IDs;
+  - `LoadWithUser` combines built-ins with local user packs and rejects duplicate
+    IDs.
+- Import:
+  - `ImportUserPack` validates via the existing Regelwerk loader;
+  - requires exactly one preset file;
+  - requires a non-empty license;
+  - rejects the reserved `builtin.*` namespace and duplicate IDs;
+  - imported rules are forced to `enabledByDefault=false`;
+  - writes a local copy without enabling or running anything.
+- Service:
+  - `NewWithStore` now loads built-ins plus local user packs;
+  - user packs appear in `ListPresets` and in Regelwerk policy settings, with
+    rules disabled until the user explicitly enables overrides.
+- CLI:
+  - `dmctl presets preview <file>`;
+  - `dmctl presets import <file>`;
+  - `dmctl presets list` uses the local store and shows imported packs;
+  - `dmctl scan` loads local user packs and applies settings scan roots and
+    protected extensions.
+- Signing, UI import/preview, enable/pin/rollback and update/diff flows are not
+  implemented yet.
+
+### Verification
+
+- Preset tests:
+  - import disables every rule by default;
+  - stored pack loads with built-ins;
+  - duplicate import rejected;
+  - reserved builtin ID rejected;
+  - missing license rejected.
+- CLI tests and Go tests pass.
+- Frontend tests remain 34 passing.
+- End-to-end CLI test:
+  - previewed a community-format preset;
+  - imported it into an isolated data directory;
+  - stored rule had `enabledByDefault=false`;
+  - `dmctl presets list` showed the new pack after import.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Community pack UI import/preview and signing/publication boundary, followed by
+release packaging. Imported packs remain default-disabled and local-only.

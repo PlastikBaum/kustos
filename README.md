@@ -15,7 +15,8 @@ framework are in place. The UI flow from scan → select → build plan → revi
 confirm → execute is wired with Kustos quarantine and Windows Recycle Bin
 strategies; History lists persisted scans, plans and executions, filters and
 audits execution journals, and supports restoring Kustos quarantine items. The
-Community navigation window is reserved as a local-only placeholder. Permanent
+Community navigation window remains a local-only placeholder; validated local
+user packs can be previewed/imported through `dmctl presets`. Permanent
 deletion of normal plan items, audit retention, packaging and full settings
 remain incomplete. Plans needing elevation can request a job-scoped helper
 through a UAC prompt from Review or the CLI. Confirmation can be risk-based or strict,
@@ -93,6 +94,8 @@ go vet ./...
 go run ./cmd/dmctl version
 go run ./cmd/dmctl presets list
 go run ./cmd/dmctl presets validate
+go run ./cmd/dmctl presets preview <file>
+go run ./cmd/dmctl presets import <file>       # licensed pack; rules start disabled
 go run ./cmd/dmctl scan --preset builtin.core --limit 20
 go run ./cmd/dmctl scan --preset builtin.office --json
 go run ./cmd/dmctl plans list
