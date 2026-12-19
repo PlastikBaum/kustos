@@ -19,7 +19,9 @@ Community navigation window is reserved as a local-only placeholder. Permanent
 deletion of normal plan items, the elevation helper, audit retention, packaging
 and full settings remain incomplete. Confirmation can be risk-based or strict,
 and Settings exposes both plus execution strategy and explicit cleanup of
-expired Kustos quarantine items. The CLI has no execution command.
+expired Kustos quarantine items. The CLI can list valid plans and execute one
+after typing its exact confirmation phrase; the CLI still cannot execute an
+arbitrary path or bypass the plan/token chain.
 
 ## Stack
 
@@ -91,6 +93,8 @@ go run ./cmd/dmctl presets list
 go run ./cmd/dmctl presets validate
 go run ./cmd/dmctl scan --preset builtin.core --limit 20
 go run ./cmd/dmctl scan --preset builtin.office --json
+go run ./cmd/dmctl plans list
+go run ./cmd/dmctl execute <planId>   # requires the exact confirmation phrase
 
 # Full local verification (frontend build + Go vet/test + CLI validation)
 .\scripts\verify.ps1

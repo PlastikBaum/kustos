@@ -1889,3 +1889,45 @@ before authorizing privileged jobs.
 
 Implement the separate job-scoped elevation helper and explicit restart flow;
 then community pack import/signing and release packaging.
+
+## 2026-12-19 — Round 17: CLI plan execution
+
+Priority selected: expose the existing plan/token/executor chain through the
+headless CLI, using the same policies as the desktop.
+
+### Implemented
+
+- `dmctl plans list`:
+  - lists valid plans for the current policy;
+  - prints ID, risk, candidate count, creation time and hash.
+- `dmctl execute <planId>`:
+  - loads the local service and the selected plan;
+  - refuses a `requiresRoot` plan when the CLI process is not elevated;
+  - prints plan identity, risk, candidate count, elevation requirement and
+    current execution strategy;
+  - requests the existing challenge phrase;
+  - requires the exact phrase on stdin;
+  - confirms and executes through the existing token/executor path;
+  - prints the execution summary and History hint.
+- No `--yes` or phrase-argument bypass was added.
+- No arbitrary path execution was added; only a valid immutable plan can run.
+- Help text and README CLI examples updated.
+
+### Verification
+
+- CLI unit test covers the execution summary line.
+- Go tests pass.
+- End-to-end CLI test:
+  - built a real plan through the desktop flow in an isolated data directory;
+  - `dmctl plans list` showed it;
+  - `dmctl execute <planId>` printed its challenge;
+  - piping the exact phrase executed the plan;
+  - the source file moved into Kustos quarantine;
+  - the data directory contained the matching quarantine candidate.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Implement the separate job-scoped elevation helper and explicit elevated
+restart/launch flow; then community pack import/signing and release packaging.

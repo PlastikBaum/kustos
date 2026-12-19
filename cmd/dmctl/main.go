@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -52,6 +53,10 @@ func run(args []string) error {
 		return runPresets(args[1:])
 	case "scan":
 		return runScan(args[1:])
+	case "plans":
+		return runPlans(args[1:])
+	case "execute":
+		return runExecute(args[1:])
 	default:
 		printUsage()
 		return fmt.Errorf("unknown command %q", args[0])
@@ -217,6 +222,106 @@ func runScan(args []string) error {
 	return nil
 }
 
+func runPlans(args []string) error {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
+		fmt.Println("Usage: dmctl plans list")
+		return nil
+	}
+	if args[0] != "list" {
+		return fmt.Errorf("unknown plans command %q", args[0])
+	}
+	service, err := app.NewLocal()
+	if err != nil {
+		return err
+	}
+	plans, err := service.ListPlans()
+	if err != nil {
+		return err
+	}
+	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
+	fmt.Fprintln(writer, "ID\tRISK\tCANDIDATES\tCREATED\tHASH")
+	for _, plan := range plans {
+		fmt.Fprintf(writer, "%s\t%s\t%d\t%s\t%s\n",
+			plan.ID, plan.Risk, plan.CandidateCount, plan.CreatedAt.Format("2006-01-02 15:04:05"), plan.Hash)
+	}
+	return writer.Flush()
+}
+
+func runExecute(args []string) error {
+	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
+		fmt.Println("Usage: dmctl execute <planId>")
+		fmt.Println("Requires the exact confirmation phrase printed by the challenge.")
+		return nil
+	}
+	if len(args) != 1 {
+		return fmt.Errorf("execute requires exactly one plan ID")
+	}
+	planID := strings.TrimSpace(args[0])
+	service, err := app.NewLocal()
+	if err != nil {
+		return err
+	}
+	plan, err := service.GetPlan(planID)
+	if err != nil {
+		return err
+	}
+	info := service.Info()
+	if plan.RequiresRoot && !info.Elevated {
+		return fmt.Errorf("plan %s requires an elevated process; restart dmctl from an administrator terminal", planID)
+	}
+	settings, err := service.GetPolicySettings()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Plan: %s\n", plan.ID)
+	fmt.Printf("Hash: %s\n", plan.Hash)
+	fmt.Printf("Risk: %s\n", plan.Risk)
+	fmt.Printf("Candidates: %d\n", len(plan.Candidates))
+	fmt.Printf("Requires elevation: %t\n", plan.RequiresRoot)
+	fmt.Printf("Execution strategy: %s\n", settings.ExecutionStrategy)
+
+	challenge, err := service.PlanChallenge(planID)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Confirmation phrase:")
+	fmt.Println("  " + challenge)
+	fmt.Print("Type the exact phrase: ")
+	reader := bufio.NewReader(os.Stdin)
+	answer, err := reader.ReadString('\n')
+	if err != nil && strings.TrimSpace(answer) == "" {
+		return fmt.Errorf("read confirmation phrase: %w", err)
+	}
+	token, err := service.ConfirmPlan(planID, strings.TrimSpace(answer))
+	if err != nil {
+		return err
+	}
+	summary, executeErr := service.ExecutePlan(planID, token)
+	if summary.ID != "" {
+		fmt.Println(executionSummaryLine(summary))
+	}
+	if executeErr != nil {
+		return executeErr
+	}
+	fmt.Printf("Audit: execution %s is available in Kustos History.\n", summary.ID)
+	return nil
+}
+
+func executionSummaryLine(summary app.ExecutionSummary) string {
+	parts := []string{
+		fmt.Sprintf("Execution: %s", summary.ID),
+		fmt.Sprintf("Status: %s", summary.Status),
+		fmt.Sprintf("Strategy: %s", summary.Strategy),
+		fmt.Sprintf("Applied: %d", summary.Applied),
+		fmt.Sprintf("Recycled: %d", summary.Recycled),
+		fmt.Sprintf("Restored: %d", summary.Restored),
+		fmt.Sprintf("Skipped: %d", summary.Skipped),
+		fmt.Sprintf("Failed: %d", summary.Failed),
+		fmt.Sprintf("Purged: %d", summary.Purged),
+	}
+	return strings.Join(parts, " | ")
+}
+
 func printUsage() {
 	fmt.Println("Kustos command line")
 	fmt.Println()
@@ -225,6 +330,8 @@ func printUsage() {
 	fmt.Println("  dmctl presets list                    List installed presets")
 	fmt.Println("  dmctl presets validate [path]         Validate built-in or external presets")
 	fmt.Println("  dmctl scan [--preset ID ...]          Read-only scan (flags: --json, --limit N)")
+	fmt.Println("  dmctl plans list                      List valid plans for the current policy")
+	fmt.Println("  dmctl execute <planId>                Confirm and execute one valid plan")
 	fmt.Println()
-	fmt.Println("Scanning is read-only in this build; destructive operations are not implemented.")
+	fmt.Println("Scanning is read-only. Execution requires the exact confirmation phrase.")
 }

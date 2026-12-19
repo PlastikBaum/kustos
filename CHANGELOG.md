@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### CLI plan execution
+
+- Added `dmctl plans list` and `dmctl execute <planId>`.
+- CLI execution uses the existing challenge phrase, single-use token, policy
+  signature, precondition revalidation and journal; no arbitrary-path or
+  `--yes` bypass exists.
+- Elevation-required plans are refused unless the CLI process is elevated.
+
 ### Elevation detection and gating
 
 - Added Windows current-process elevation detection and Info reporting.

@@ -87,7 +87,8 @@ release; these additions are under `[Unreleased]`):
   page executes confirmed plans through a single-use token and receives
   per-candidate progress events. Execution is quarantine-only or Windows
   Recycle Bin; Kustos restores only quarantine items, while Windows manages
-  Recycle Bin restore. The CLI still has no execution command.
+  Recycle Bin restore. The CLI can list valid plans and execute a selected plan
+  after the exact confirmation phrase; it cannot execute arbitrary paths.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
@@ -117,5 +118,5 @@ Not implemented yet:
 Quarantine moves/restores and Windows Recycle Bin moves are implemented for
 confirmed plans. Explicit expiry-based quarantine cleanup is implemented in the
 backend with a typed phrase and journal records. Permanent deletion for normal
-plan items, elevated execution and arbitrary-path CLI execution are not
+plan items, elevated helper execution and arbitrary-path CLI execution are not
 available.

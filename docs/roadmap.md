@@ -57,6 +57,8 @@ authorization, journal and verification layers exist and are tested.
       bindings and event payloads; stream instead of buffering and merging all
       candidates in the scanner.
 - [x] Add `dmctl scan` (read-only) and a JSON output mode.
+- [x] Add `dmctl plans list` and `dmctl execute <planId>` with the exact
+      challenge phrase and the same plan/policy/token chain as the desktop.
 - [x] Add tests and benchmark for traversal, conditions, protected paths,
       cancellation and scanner merging.
 - [x] Wire the Scan page to the read-only engine through Wails bindings, with

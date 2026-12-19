@@ -1,6 +1,23 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"kustos/internal/app"
+)
+
+func TestExecutionSummaryLine(t *testing.T) {
+	line := executionSummaryLine(app.ExecutionSummary{
+		ID: "exec_cli", Status: app.ExecutionStatusCompleted, Strategy: "quarantine",
+		Applied: 2, Recycled: 1, Restored: 1, Skipped: 3, Failed: 4, Purged: 5,
+	})
+	for _, want := range []string{"Execution: exec_cli", "Status: completed", "Strategy: quarantine", "Applied: 2", "Recycled: 1", "Restored: 1", "Skipped: 3", "Failed: 4", "Purged: 5"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("summary line = %q, missing %q", line, want)
+		}
+	}
+}
 
 func TestStringListSet(t *testing.T) {
 	var list stringList
