@@ -109,8 +109,8 @@ release; these additions are under `[Unreleased]`):
   The Community page lists retained versions and exposes pin/unpin and explicit
   rollback with policy reload; the rollback dialog shows a rule diff (added,
   removed, changed fields) and `dmctl presets diff` exposes the same model.
-  Trusted keys can be removed with explicit confirmation; atomic key replacement
-  remains pending.
+  Trusted keys can be removed with explicit confirmation or replaced atomically
+  under the same key ID; old signatures become unverifiable after replacement.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.

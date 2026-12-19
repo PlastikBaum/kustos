@@ -282,8 +282,8 @@ is wired yet.
 - [~] Add signature/verified-publisher support: Ed25519 preset signatures,
       local trusted-key storage, CLI trust/untrust/sign commands, Community
       trusted-key management (including removal) and import blocking on
-      unknown/invalid signatures exist. Rotation is currently remove and re-add;
-      atomic key replacement remains. Unsigned packs stay allowed with a warning.
+      unknown/invalid signatures exist. Rotation supports explicit removal or
+      atomic same-ID replacement; unsigned packs stay allowed with a warning.
 - [~] Add diff/changelog views so pack updates never silently change rule
       behaviour: current/history rule diffs (added, removed, changed fields) are
       shown in the rollback dialog and via `dmctl presets diff`; authored pack

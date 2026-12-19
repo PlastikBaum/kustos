@@ -415,6 +415,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const removeTrustedKeySpy = vi
     .spyOn(bridge, "removeTrustedKey")
     .mockResolvedValue(undefined);
+  const replaceTrustedKeySpy = vi
+    .spyOn(bridge, "replaceTrustedKey")
+    .mockResolvedValue(sampleTrustedKey({ publisher: "New Publisher" }));
   const listUserPackVersionsSpy = vi
     .spyOn(bridge, "listUserPackVersions")
     .mockResolvedValue([sampleUserPackVersion()]);
@@ -452,6 +455,7 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     listTrustedKeysSpy,
     trustPresetKeySpy,
     removeTrustedKeySpy,
+    replaceTrustedKeySpy,
     listUserPackVersionsSpy,
     setUserPackPinnedSpy,
     rollbackUserPackSpy,

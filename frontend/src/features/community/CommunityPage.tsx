@@ -59,6 +59,11 @@ export default function CommunityPage({ onImported }: Props) {
   const [keyToRemove, setKeyToRemove] = useState<TrustedKeySummary | null>(null);
   const [removingKey, setRemovingKey] = useState(false);
   const [keyNotice, setKeyNotice] = useState<string | null>(null);
+  const [keyToReplace, setKeyToReplace] = useState<TrustedKeySummary | null>(null);
+  const [replacePublisher, setReplacePublisher] = useState("");
+  const [replacePublicKeyPath, setReplacePublicKeyPath] = useState("");
+  const [replacingKey, setReplacingKey] = useState(false);
+  const [replaceError, setReplaceError] = useState<string | null>(null);
   const [userPacks, setUserPacks] = useState<PresetSummary[]>([]);
   const [selectedPack, setSelectedPack] = useState("");
   const [versions, setVersions] = useState<UserPackVersion[]>([]);
@@ -198,6 +203,36 @@ export default function CommunityPage({ onImported }: Props) {
       setTrustError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setTrusting(false);
+    }
+  };
+
+  const replaceKey = async () => {
+    if (
+      !keyToReplace ||
+      replacePublisher.trim() === "" ||
+      replacePublicKeyPath.trim() === ""
+    ) {
+      return;
+    }
+    setReplacingKey(true);
+    setReplaceError(null);
+    setKeyNotice(null);
+    try {
+      await bridge.replaceTrustedKey(
+        keyToReplace.keyId,
+        replacePublisher.trim(),
+        replacePublicKeyPath.trim(),
+      );
+      setKeyNotice(`Replaced trusted key ${keyToReplace.keyId}.`);
+      setKeyToReplace(null);
+      await loadTrustedKeys();
+      if (path.trim() !== "") {
+        await previewPack();
+      }
+    } catch (cause) {
+      setReplaceError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setReplacingKey(false);
     }
   };
 
@@ -382,14 +417,29 @@ export default function CommunityPage({ onImported }: Props) {
                     </td>
                     <td>{formatDateTime(key.addedAt)}</td>
                     <td>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={removingKey}
-                        onClick={() => setKeyToRemove(key)}
-                      >
-                        Remove
-                      </Button>
+                      <div className="settings-scope__actions">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={removingKey || replacingKey}
+                          onClick={() => {
+                            setKeyToReplace(key);
+                            setReplacePublisher(key.publisher);
+                            setReplacePublicKeyPath("");
+                            setReplaceError(null);
+                          }}
+                        >
+                          Replace
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={removingKey || replacingKey}
+                          onClick={() => setKeyToRemove(key)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -458,7 +508,10 @@ export default function CommunityPage({ onImported }: Props) {
           </Alert>
         ) : null}
         {keyNotice ? (
-          <Alert tone="success" title="Trusted key removed">
+          <Alert
+            tone="success"
+            title={keyNotice.startsWith("Replaced") ? "Trusted key replaced" : "Trusted key removed"}
+          >
             {keyNotice} Existing signed packs using this key will now show as unverified.
           </Alert>
         ) : null}
@@ -773,6 +826,73 @@ export default function CommunityPage({ onImported }: Props) {
             ) : null}
           </div>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        open={keyToReplace !== null}
+        onOpenChange={(open) => {
+          if (!open && !replacingKey) {
+            setKeyToReplace(null);
+          }
+        }}
+        title="Replace trusted publisher key"
+        description="Existing signatures using the old key material become unverifiable."
+        footer={
+          <>
+            <Button disabled={replacingKey} onClick={() => setKeyToReplace(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              loading={replacingKey}
+              disabled={
+                replacingKey ||
+                replacePublisher.trim() === "" ||
+                replacePublicKeyPath.trim() === ""
+              }
+              onClick={() => void replaceKey()}
+            >
+              Replace key
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Replace key <span className="mono">{keyToReplace?.keyId}</span> with a new Ed25519 public
+          key. The key ID stays the same.
+        </p>
+        <div className="settings-scope">
+          <Field label="Publisher" htmlFor="community-replace-publisher">
+            <Input
+              id="community-replace-publisher"
+              value={replacePublisher}
+              disabled={replacingKey}
+              onChange={(event) => setReplacePublisher(event.target.value)}
+            />
+          </Field>
+          <Field
+            label="New public key file"
+            htmlFor="community-replace-key-file"
+            hint="A base64-encoded 32-byte Ed25519 public key."
+          >
+            <Input
+              id="community-replace-key-file"
+              value={replacePublicKeyPath}
+              disabled={replacingKey}
+              placeholder="D:\\packs\\publisher-new.pub"
+              onChange={(event) => setReplacePublicKeyPath(event.target.value)}
+            />
+          </Field>
+        </div>
+        {replaceError ? (
+          <Alert tone="danger" title="Key replacement failed">
+            {replaceError}
+          </Alert>
+        ) : null}
+        <p className="muted">
+          The replacement is atomic: the old material is overwritten under the same key ID. Re-import
+          or re-preview signed packs after rotating.
+        </p>
       </Dialog>
 
       <Dialog

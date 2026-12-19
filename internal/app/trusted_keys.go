@@ -72,6 +72,16 @@ func (s *Service) RemoveTrustedKey(keyID string) error {
 // TrustPresetKey registers a base64-encoded Ed25519 public key from a local
 // file. It never downloads or auto-discovers keys.
 func (s *Service) TrustPresetKey(keyID, publisher, publicKeyPath string) (TrustedKeySummary, error) {
+	return s.trustPresetKey(keyID, publisher, publicKeyPath, false)
+}
+
+// ReplacePresetKey atomically replaces an already trusted key. Existing
+// signatures using the old material become unverifiable.
+func (s *Service) ReplacePresetKey(keyID, publisher, publicKeyPath string) (TrustedKeySummary, error) {
+	return s.trustPresetKey(keyID, publisher, publicKeyPath, true)
+}
+
+func (s *Service) trustPresetKey(keyID, publisher, publicKeyPath string, replace bool) (TrustedKeySummary, error) {
 	if s.settingsStore == nil {
 		return TrustedKeySummary{}, ErrExecutionUnavailable
 	}
@@ -90,8 +100,14 @@ func (s *Service) TrustPresetKey(keyID, publisher, publicKeyPath string) (Truste
 	if err != nil {
 		return TrustedKeySummary{}, fmt.Errorf("read public key file: %w", err)
 	}
-	if err := presets.TrustKey(s.settingsStore, keyID, publisher, strings.TrimSpace(string(data))); err != nil {
-		return TrustedKeySummary{}, err
+	var storeErr error
+	if replace {
+		storeErr = presets.ReplaceTrustedKey(s.settingsStore, keyID, publisher, strings.TrimSpace(string(data)))
+	} else {
+		storeErr = presets.TrustKey(s.settingsStore, keyID, publisher, strings.TrimSpace(string(data)))
+	}
+	if storeErr != nil {
+		return TrustedKeySummary{}, storeErr
 	}
 	keys, err := presets.LoadTrustedKeys(s.settingsStore)
 	if err != nil {

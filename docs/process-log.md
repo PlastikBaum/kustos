@@ -2495,3 +2495,39 @@ version numbers.
 
 Atomic trusted-key replacement and public release preparation. The project
 license decision still blocks a public bundle.
+
+## 2026-12-19 — Round 30: atomic trusted publisher key replacement
+
+Priority selected: complete the signing rotation path without requiring a
+delete-then-add gap.
+
+### Implemented
+
+- `presets.ReplaceTrustedKey`:
+  - validates key id, publisher, and 32-byte Ed25519 public key;
+  - requires an existing key;
+  - atomically overwrites the trusted key file with new material/publisher;
+  - old signatures using that key id no longer verify.
+- Service/Wails/bridge `ReplacePresetKey`.
+- Community trusted-key table:
+  - `Replace` action with publisher and new public-key file inputs;
+  - confirmation text explains old signatures become unverifiable;
+  - successful replacement refreshes the key list and existing preview.
+- CLI:
+  - `dmctl presets replace-key <keyId> <publisher> <publicKeyFile>`.
+- No version diff or license decision changes in this round.
+
+### Verification
+
+- Crypto test:
+  - old key verifies signed pack;
+  - replacement with a new key invalidates the old signature;
+  - newly signed pack verifies under the same key id with the new publisher.
+- Frontend tests: 8 files, 39 tests, including Replace action, call arguments and
+  success message.
+- Go tests, typecheck, `scripts/verify.ps1`, Wails build and smoke test pass.
+
+### Next priority
+
+Public release preparation still requires the project license decision. After
+that, regenerate the public bundle and continue MSIX/NSIS installer work.

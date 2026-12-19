@@ -118,6 +118,11 @@ func (k *KustosService) RemoveTrustedKey(keyID string) error {
 	return k.service.RemoveTrustedKey(keyID)
 }
 
+// ReplacePresetKey atomically replaces an existing trusted publisher key.
+func (k *KustosService) ReplacePresetKey(keyID, publisher, publicKeyPath string) (app.TrustedKeySummary, error) {
+	return k.service.ReplacePresetKey(keyID, publisher, publicKeyPath)
+}
+
 // SetPackEnabled toggles every rule in one preset.
 func (k *KustosService) SetPackEnabled(presetID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetPackEnabled(presetID, enabled)

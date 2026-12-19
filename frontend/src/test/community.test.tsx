@@ -82,6 +82,35 @@ describe("community pack import", () => {
     expect(await screen.findByText("Trusted key removed")).toBeTruthy();
   });
 
+  it("replaces a trusted publisher key", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(bridge, "listTrustedKeys").mockResolvedValueOnce([sampleTrustedKey()]);
+    vi.spyOn(bridge, "listPresets").mockResolvedValue([]);
+    const replace = vi
+      .spyOn(bridge, "replaceTrustedKey")
+      .mockResolvedValue(sampleTrustedKey({ publisher: "New Publisher" }));
+
+    render(<CommunityPage />);
+    expect(await screen.findByText("Example Publisher")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Replace" }));
+    const dialog = await screen.findByRole("dialog");
+    const publisher = within(dialog).getByLabelText("Publisher");
+    await user.clear(publisher);
+    await user.type(publisher, "New Publisher");
+    await user.type(
+      within(dialog).getByLabelText("New public key file"),
+      "D:\\packs\\publisher-new.pub",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Replace key" }));
+
+    expect(replace).toHaveBeenCalledWith(
+      "publisher.test",
+      "New Publisher",
+      "D:\\packs\\publisher-new.pub",
+    );
+    expect(await screen.findByText("Trusted key replaced")).toBeTruthy();
+  });
+
   it("pins and rolls back a user pack version", async () => {
     const user = userEvent.setup();
     vi.spyOn(bridge, "listTrustedKeys").mockResolvedValue([]);

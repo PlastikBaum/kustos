@@ -82,6 +82,12 @@ All notable changes to Kustos are documented here. The format follows
   fields; `dmctl presets diff` exposes the same comparison.
 - Authored pack changelogs and atomic key replacement remain pending.
 
+### Atomic trusted key replacement
+
+- Community and `dmctl presets replace-key` can atomically replace a trusted
+  publisher key under the same key ID; old signatures become unverifiable.
+- Public release still awaits the project license decision.
+
 ### Trusted publisher removal
 
 - Community can remove a trusted publisher key after confirmation; existing

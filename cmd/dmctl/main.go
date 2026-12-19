@@ -76,6 +76,7 @@ func runPresets(args []string) error {
 		fmt.Println("       dmctl presets preview <file>")
 		fmt.Println("       dmctl presets import <file>")
 		fmt.Println("       dmctl presets trust-key <keyId> <publisher> <publicKeyFile>")
+		fmt.Println("       dmctl presets replace-key <keyId> <publisher> <publicKeyFile>")
 		fmt.Println("       dmctl presets untrust-key <keyId>")
 		fmt.Println("       dmctl presets sign <file> <keyId> <privateKeyFile> <output>")
 		fmt.Println("       dmctl presets versions <presetId>")
@@ -232,6 +233,23 @@ func runPresets(args []string) error {
 			return err
 		}
 		fmt.Printf("Trusted publisher %s as key %s.\n", args[2], args[1])
+		return nil
+	case "replace-key":
+		if len(args) != 4 {
+			return errors.New("presets replace-key requires keyId, publisher and publicKeyFile")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		publicKey, err := os.ReadFile(args[3])
+		if err != nil {
+			return err
+		}
+		if err := presets.ReplaceTrustedKey(settingsStore, args[1], args[2], strings.TrimSpace(string(publicKey))); err != nil {
+			return err
+		}
+		fmt.Printf("Replaced trusted key %s for publisher %s. Existing signatures using the old key no longer verify.\n", args[1], args[2])
 		return nil
 	case "untrust-key":
 		if len(args) != 2 {

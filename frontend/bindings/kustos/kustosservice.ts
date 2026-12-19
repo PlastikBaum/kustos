@@ -194,6 +194,13 @@ export function RemoveTrustedKey(keyID: string): $CancellablePromise<void> {
 }
 
 /**
+ * ReplacePresetKey atomically replaces an existing trusted publisher key.
+ */
+export function ReplacePresetKey(keyID: string, publisher: string, publicKeyPath: string): $CancellablePromise<app$0.TrustedKeySummary> {
+    return $Call.ByID(164165050, keyID, publisher, publicKeyPath);
+}
+
+/**
  * ResetRuleOverrides removes all local rule overrides.
  */
 export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> {

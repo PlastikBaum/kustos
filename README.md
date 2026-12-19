@@ -100,6 +100,7 @@ go run ./cmd/dmctl presets validate
 go run ./cmd/dmctl presets preview <file>
 go run ./cmd/dmctl presets import <file>       # licensed pack; rules start disabled
 go run ./cmd/dmctl presets trust-key <keyId> <publisher> <publicKeyFile>
+go run ./cmd/dmctl presets replace-key <keyId> <publisher> <publicKeyFile>
 go run ./cmd/dmctl presets untrust-key <keyId>
 go run ./cmd/dmctl presets sign <file> <keyId> <privateKeyFile> <output>
 go run ./cmd/dmctl presets versions <presetId>

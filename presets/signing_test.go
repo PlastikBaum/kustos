@@ -98,6 +98,71 @@ func TestSignedPackRejectsTamperAndUnknownKey(t *testing.T) {
 	}
 }
 
+func TestReplaceTrustedKeyInvalidatesOldMaterial(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := writeUserPreset(t, "community.rotate", "MIT")
+	loaded, err := LoadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPublic, oldPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPublic, newPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldSigned, err := SignPreset(loaded[0], "publisher.rotate", oldPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPath := filepath.Join(t.TempDir(), "old-signed.json")
+	oldData, err := json.MarshalIndent(oldSigned, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(oldPath, oldData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := TrustKey(st, "publisher.rotate", "Old Publisher", base64.StdEncoding.EncodeToString(oldPublic)); err != nil {
+		t.Fatal(err)
+	}
+	inspection, err := InspectUserPack(st, oldPath)
+	if err != nil || !inspection.Signed || !inspection.CanImport {
+		t.Fatalf("old signature inspection = %+v, error = %v", inspection, err)
+	}
+	if err := ReplaceTrustedKey(st, "publisher.rotate", "New Publisher", base64.StdEncoding.EncodeToString(newPublic)); err != nil {
+		t.Fatalf("ReplaceTrustedKey() error = %v", err)
+	}
+	inspection, err = InspectUserPack(st, oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspection.CanImport {
+		t.Fatal("old signature remained importable after key replacement")
+	}
+	newSigned, err := SignPreset(loaded[0], "publisher.rotate", newPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newPath := filepath.Join(t.TempDir(), "new-signed.json")
+	newData, err := json.MarshalIndent(newSigned, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(newPath, newData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inspection, err = InspectUserPack(st, newPath)
+	if err != nil || !inspection.Signed || inspection.Publisher != "New Publisher" || !inspection.CanImport {
+		t.Fatalf("new signature inspection = %+v, error = %v", inspection, err)
+	}
+}
+
 func TestUnsignedPackIsAllowedWithWarning(t *testing.T) {
 	st, err := store.Open(t.TempDir())
 	if err != nil {

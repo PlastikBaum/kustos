@@ -90,6 +90,17 @@ func LoadTrustedKeys(st *store.Store) (map[string]TrustedKey, error) {
 
 // TrustKey stores a publisher public key for future preset signature checks.
 func TrustKey(st *store.Store, keyID, publisher, publicKeyBase64 string) error {
+	return storeTrustKey(st, keyID, publisher, publicKeyBase64, false)
+}
+
+// ReplaceTrustedKey atomically replaces an already trusted key's publisher
+// metadata and public key material. Existing signatures using the old material
+// become unverifiable under the same key id.
+func ReplaceTrustedKey(st *store.Store, keyID, publisher, publicKeyBase64 string) error {
+	return storeTrustKey(st, keyID, publisher, publicKeyBase64, true)
+}
+
+func storeTrustKey(st *store.Store, keyID, publisher, publicKeyBase64 string, replace bool) error {
 	if st == nil {
 		return errors.New("trusted key store is required")
 	}
@@ -109,11 +120,15 @@ func TrustKey(st *store.Store, keyID, publisher, publicKeyBase64 string) error {
 		return err
 	}
 	if existing, ok := keys[keyID]; ok {
-		existingKey, _ := base64.StdEncoding.DecodeString(existing.PublicKey)
-		if string(existingKey) == string(publicKey) {
-			return nil
+		if !replace {
+			existingKey, _ := base64.StdEncoding.DecodeString(existing.PublicKey)
+			if string(existingKey) == string(publicKey) {
+				return nil
+			}
+			return fmt.Errorf("trusted key %q already exists with different material", keyID)
 		}
-		return fmt.Errorf("trusted key %q already exists with different material", keyID)
+	} else if replace {
+		return fmt.Errorf("trusted key %q was not found", keyID)
 	}
 	key := TrustedKey{
 		KeyID:     keyID,
