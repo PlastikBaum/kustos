@@ -136,6 +136,14 @@ describe("application pages", () => {
     expect(await screen.findByText("Quarantine completed")).toBeTruthy();
   });
 
+  it("disables confirmation when a plan requires elevation", async () => {
+    const plan = samplePlan({ requiresRoot: true });
+    render(<ReviewPage plan={plan} onOpenScan={vi.fn()} elevated={false} />);
+    expect(await screen.findByText("Elevation required")).toBeTruthy();
+    const confirm = screen.getByRole("button", { name: "Review confirmation…" }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+  });
+
   it("shows an empty review state without a plan", async () => {
     const user = userEvent.setup();
     const onOpenScan = vi.fn();

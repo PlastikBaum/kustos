@@ -491,6 +491,7 @@ export default function App() {
                 <ReviewPage
                   plan={plan}
                   executionStrategy={policySettings?.executionStrategy}
+                  elevated={info.elevated}
                   onOpenScan={() => navigate("scan", true)}
                   onOpenHistory={() => navigate("history", true)}
                 />

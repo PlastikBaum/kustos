@@ -1849,3 +1849,43 @@ desktop Settings page.
 Windows elevation helper and job-scoped privileged operation, followed by
 community pack import/signing and release packaging. Permanent deletion of
 normal plan items remains disabled.
+
+## 2026-12-19 — Round 16: elevation detection and execution gating
+
+Priority selected: add the safety prerequisite for a future elevation helper
+before authorizing privileged jobs.
+
+### Implemented
+
+- Windows elevation detection:
+  - `windows.IsElevated` uses the current process token;
+  - non-Windows stub returns false.
+- `Info` now exposes `elevated`.
+- Executor:
+  - rejects plans with `requiresRoot` when Kustos is not elevated;
+  - returns `ErrElevationRequired`;
+  - performs the check before token consumption, so a refused token remains
+    valid.
+- Review UI:
+  - receives the elevated state from Info;
+  - shows an `Elevation required` warning;
+  - disables confirmation/execution for un-elevated required plans;
+  - tells the user to explicitly restart Kustos elevated.
+- Settings Application section shows current elevation state.
+- No UAC helper process, `runas` launcher or job-scoped protocol was added;
+  restarting Kustos elevated is the only currently supported route.
+
+### Verification
+
+- Executor test: elevated required plan returns `ErrElevationRequired` and the
+  token remains consumable.
+- Frontend tests: 34 tests, including Review disablement for elevation-required
+  plans.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Implement the separate job-scoped elevation helper and explicit restart flow;
+then community pack import/signing and release packaging.

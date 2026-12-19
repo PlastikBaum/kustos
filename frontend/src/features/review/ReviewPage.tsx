@@ -25,6 +25,7 @@ import { formatBytes, formatDateTime, shortHash, titleCase } from "../../lib/for
 type Props = {
   plan: Plan | null;
   executionStrategy?: string;
+  elevated?: boolean;
   onOpenScan: () => void;
   onOpenHistory?: () => void;
 };
@@ -48,7 +49,13 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export default function ReviewPage({ plan, executionStrategy = "quarantine", onOpenScan, onOpenHistory }: Props) {
+export default function ReviewPage({
+  plan,
+  executionStrategy = "quarantine",
+  elevated = false,
+  onOpenScan,
+  onOpenHistory,
+}: Props) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [token, setToken] = useState<string | null>(null);
@@ -103,6 +110,7 @@ export default function ReviewPage({ plan, executionStrategy = "quarantine", onO
   const recycleBin = executionStrategy === "recycle-bin";
   const strategyLabel = recycleBin ? "Windows Recycle Bin" : "Kustos quarantine";
   const actionVerb = recycleBin ? "Recycle" : "Quarantine";
+  const needsElevation = plan.requiresRoot && !elevated;
 
   const requestChallenge = async () => {
     setError(null);
@@ -226,6 +234,14 @@ export default function ReviewPage({ plan, executionStrategy = "quarantine", onO
           </div>
         </dl>
 
+        {needsElevation ? (
+          <Alert tone="warning" title="Elevation required">
+            This plan contains items that require administrator rights. Kustos is not running
+            elevated; confirmation and execution are disabled. Restart Kustos elevated, reload the
+            plan, and review it again.
+          </Alert>
+        ) : null}
+
         {warnings.length > 0 ? (
           <Alert tone="warning" title={`${warnings.length} plan warning${warnings.length === 1 ? "" : "s"}`}>
             <VirtualList
@@ -323,7 +339,12 @@ export default function ReviewPage({ plan, executionStrategy = "quarantine", onO
             <h3>{execution ? (recycleBin ? "Recycle completed" : "Quarantine completed") : "Confirm this plan"}</h3>
           </div>
           {!execution ? (
-            <Button variant="primary" onClick={() => setConfirmOpen(true)}>
+            <Button
+              variant="primary"
+              disabled={needsElevation}
+              title={needsElevation ? "Restart Kustos elevated to execute this plan" : undefined}
+              onClick={() => setConfirmOpen(true)}
+            >
               Review confirmation…
             </Button>
           ) : null}

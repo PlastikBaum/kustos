@@ -29,6 +29,7 @@ type QuarantineExecutorOptions struct {
 	Protection      func() *protect.Policy
 	PolicySignature func() string
 	Strategy        func() string
+	Elevated        func() bool
 	QuarantineRoot  string
 	IDGenerator     func() (string, error)
 }
@@ -47,6 +48,7 @@ type QuarantineExecutor struct {
 	protection      func() *protect.Policy
 	policySignature func() string
 	strategy        func() string
+	elevated        func() bool
 	quarantineRoot  string
 	idGenerator     func() (string, error)
 }
@@ -86,10 +88,19 @@ func NewQuarantineExecutor(options QuarantineExecutorOptions) (*QuarantineExecut
 		protection:      options.Protection,
 		policySignature: options.PolicySignature,
 		strategy:        options.Strategy,
+		elevated:        options.Elevated,
 		quarantineRoot:  absolute,
 		idGenerator:     idGenerator,
 	}, nil
 }
+
+func (e *QuarantineExecutor) isElevated() bool {
+	return e.elevated != nil && e.elevated()
+}
+
+// ErrElevationRequired is returned when a plan needs administrator rights but
+// Kustos itself is not running elevated. The token is not consumed in that case.
+var ErrElevationRequired = errors.New("plan requires an elevated Kustos process")
 
 func (e *QuarantineExecutor) currentStrategy() string {
 	if e.strategy == nil {
@@ -188,6 +199,9 @@ func (e *QuarantineExecutor) ExecuteWithID(ctx context.Context, plan domain.Plan
 	}
 	if stored.Hash != plan.Hash {
 		return "", fmt.Errorf("%w: %s", ErrTokenPlanMismatch, plan.ID)
+	}
+	if stored.RequiresRoot && !e.isElevated() {
+		return "", fmt.Errorf("%w: %s", ErrElevationRequired, stored.ID)
 	}
 
 	executionID, err := e.idGenerator()

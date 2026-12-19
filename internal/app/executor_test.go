@@ -226,6 +226,38 @@ func TestQuarantineCleanupPreviewAndPurge(t *testing.T) {
 	}
 }
 
+func TestExecutorRefusesElevatedPlanWithoutConsumingToken(t *testing.T) {
+	_, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	base, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootPlan := base
+	rootPlan.ID = "plan_root"
+	rootPlan.RequiresRoot = true
+	rootPlan.Hash, err = PlanHash(rootPlan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.plans.Save(rootPlan); err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := fixture.authorizer.Challenge(context.Background(), rootPlan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := fixture.authorizer.Confirm(context.Background(), rootPlan.ID, challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.executor.ExecuteWithID(context.Background(), rootPlan, token, nil); !errors.Is(err, ErrElevationRequired) {
+		t.Fatalf("ExecuteWithID() error = %v, want ErrElevationRequired", err)
+	}
+	if _, err := fixture.authorizer.Consume(context.Background(), token); err != nil {
+		t.Fatalf("token was consumed despite elevation refusal: %v", err)
+	}
+}
+
 func TestExecutorUsesRecycleBinStrategyAndDoesNotOfferUndo(t *testing.T) {
 	actions := &fakeExecutorActions{}
 	candidate, _, fixture := fileExecutorFixtureWith(t, fake.Processes{}, domain.Requires{}, actions, store.ExecutionStrategyRecycleBin)

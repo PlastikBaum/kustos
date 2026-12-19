@@ -29,6 +29,7 @@ export function sampleInfo(): Info {
     goVersion: "go1.27",
     presetCount: 1,
     ruleCount: 1,
+    elevated: false,
   };
 }
 

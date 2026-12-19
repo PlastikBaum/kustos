@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Elevation detection and gating
+
+- Added Windows current-process elevation detection and Info reporting.
+- Plans requiring elevation are refused before token consumption unless Kustos
+  was explicitly started elevated; Review disables confirmation in that case.
+- The separate UAC helper/job protocol is still pending.
+
 ### Quarantine cleanup UI
 
 - Added Wails/bridge retention, preview and purge methods.

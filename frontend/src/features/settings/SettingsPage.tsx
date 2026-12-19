@@ -340,6 +340,10 @@ export default function SettingsPage({
             <dd>{info.os} / {info.arch}</dd>
           </div>
           <div>
+            <dt>Elevation</dt>
+            <dd>{info.elevated ? "Elevated" : "Standard user"}</dd>
+          </div>
+          <div>
             <dt>Go</dt>
             <dd>{info.goVersion}</dd>
           </div>

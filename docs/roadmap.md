@@ -223,8 +223,11 @@ is wired yet.
       metadata collection; avoid WMI on hot paths.
 - [ ] Add volume discovery and per-volume filesystem/permission capabilities.
 - [ ] Add process/app detection for `requires.appClosed`.
-- [ ] Add the separate elevation helper with a minimal, job-scoped command
-      surface and validation of plan hashes.
+- [~] Add the separate elevation helper with a minimal, job-scoped command
+      surface and validation of plan hashes: current-process elevation
+      detection, Info reporting and backend refusal of elevation-required plans
+      are implemented; the separate UAC helper process and job-scoped protocol
+      remain.
 - [ ] Add platform adapter tests and Windows integration tests.
 - [ ] Optional later: NTFS USN/MFT fast-path behind an engine port.
 

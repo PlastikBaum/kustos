@@ -106,8 +106,10 @@ Not implemented yet:
   implemented with a retention window, Settings preview dialog and typed
   confirmation phrase; Kustos quarantine still has undo/restore, Windows
   Recycle Bin does not, and cleanup of expired quarantine items is irreversible.
-- Windows native volume adapter and elevation helper (process detection is
-  present on Windows).
+- Windows native volume adapter and the separate elevation helper. Current
+  process elevation is detected; plans requiring elevation are rejected until
+  Kustos is explicitly restarted elevated, but no UAC helper process exists yet.
+  Process detection is present on Windows.
 - Audit UI and retention policy. Execution journals are persisted; a dedicated
   audit surface and retention windows are not implemented.
 - User-defined preset import UI and signing.

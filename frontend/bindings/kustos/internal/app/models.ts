@@ -94,6 +94,7 @@ export interface Info {
     "goVersion": string;
     "presetCount": number;
     "ruleCount": number;
+    "elevated": boolean;
 }
 
 /**

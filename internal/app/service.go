@@ -15,6 +15,7 @@ import (
 	"kustos/internal/engine/protect"
 	scanengine "kustos/internal/engine/scan"
 	"kustos/internal/platform/local"
+	windowsplatform "kustos/internal/platform/windows"
 	"kustos/internal/store"
 	"kustos/internal/version"
 	"kustos/presets"
@@ -39,6 +40,7 @@ type Info struct {
 	GoVersion   string `json:"goVersion"`
 	PresetCount int    `json:"presetCount"`
 	RuleCount   int    `json:"ruleCount"`
+	Elevated    bool   `json:"elevated"`
 }
 
 // PresetSummary is the lightweight form of a preset used by list views.
@@ -170,6 +172,7 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 			Protection:      service.currentProtection,
 			PolicySignature: service.currentPolicySignature,
 			Strategy:        service.currentExecutionStrategy,
+			Elevated:        windowsplatform.IsElevated,
 			QuarantineRoot:  filepath.Join(settingsStore.Dir(), "quarantine"),
 		})
 		if err != nil {
@@ -282,6 +285,7 @@ func (s *Service) Info() Info {
 		GoVersion:   runtime.Version(),
 		PresetCount: len(s.presets),
 		RuleCount:   rules,
+		Elevated:    windowsplatform.IsElevated(),
 	}
 }
 
