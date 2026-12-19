@@ -124,10 +124,22 @@ func InspectUserPack(st *store.Store, path string) (UserPackInspection, error) {
 		return UserPackInspection{}, err
 	}
 	for _, item := range existing {
-		if item.ID == preset.ID {
-			block(fmt.Sprintf("preset id %q is already imported", preset.ID))
-			break
+		if item.ID != preset.ID {
+			continue
 		}
+		if item.Version == preset.Version {
+			block(fmt.Sprintf("preset id %q version %q is already imported", preset.ID, preset.Version))
+		} else {
+			inspection.Warnings = append(inspection.Warnings, fmt.Sprintf("import replaces version %s with %s", item.Version, preset.Version))
+			pinned, err := UserPackPinned(st, preset.ID)
+			if err != nil {
+				return UserPackInspection{}, err
+			}
+			if pinned {
+				block(fmt.Sprintf("preset %q is pinned; unpin before updating", preset.ID))
+			}
+		}
+		break
 	}
 	for _, rule := range preset.Rules {
 		if !rule.Source.Reviewed {
@@ -167,6 +179,18 @@ func ImportUserPack(st *store.Store, path string) (domain.Preset, error) {
 	preset := inspection.Preset
 	for index := range preset.Rules {
 		preset.Rules[index].EnabledByDefault = false
+	}
+	current, found, err := readStoredUserPack(st, userPackCurrentPath(preset.ID))
+	if err != nil {
+		return domain.Preset{}, err
+	}
+	if found {
+		if current.Version == preset.Version {
+			return domain.Preset{}, fmt.Errorf("preset %q version %q is already imported", preset.ID, preset.Version)
+		}
+		if err := archiveUserPack(st, current); err != nil {
+			return domain.Preset{}, err
+		}
 	}
 	if _, err := ImportedPackFile(st, preset); err != nil {
 		return domain.Preset{}, err

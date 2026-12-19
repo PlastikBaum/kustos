@@ -77,6 +77,9 @@ func runPresets(args []string) error {
 		fmt.Println("       dmctl presets import <file>")
 		fmt.Println("       dmctl presets trust-key <keyId> <publisher> <publicKeyFile>")
 		fmt.Println("       dmctl presets sign <file> <keyId> <privateKeyFile> <output>")
+		fmt.Println("       dmctl presets versions <presetId>")
+		fmt.Println("       dmctl presets rollback <presetId> <version>")
+		fmt.Println("       dmctl presets pin <presetId> <on|off>")
 		return nil
 	}
 
@@ -147,6 +150,56 @@ func runPresets(args []string) error {
 		printInspection(inspection)
 		fmt.Println("Imported rules are disabled by default; restart Kustos to load the pack.")
 		return nil
+	case "versions":
+		if len(args) != 2 {
+			return errors.New("presets versions requires one preset id")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		versions, err := presets.ListUserPackVersions(settingsStore, args[1])
+		if err != nil {
+			return err
+		}
+		writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
+		fmt.Fprintln(writer, "VERSION\tCURRENT\tPINNED\tRULES")
+		for _, version := range versions {
+			fmt.Fprintf(writer, "%s\t%t\t%t\t%d\n", version.Version, version.Current, version.Pinned, version.RuleCount)
+		}
+		return writer.Flush()
+	case "rollback":
+		if len(args) != 3 {
+			return errors.New("presets rollback requires preset id and version")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		preset, err := presets.RollbackUserPack(settingsStore, args[1], args[2])
+		if err != nil {
+			return err
+		}
+		printPresetPreview(preset)
+		fmt.Println("Rolled back; restart Kustos to load the pack.")
+		return nil
+	case "pin":
+		if len(args) != 3 {
+			return errors.New("presets pin requires preset id and on|off")
+		}
+		pinned, err := parsePinState(args[2])
+		if err != nil {
+			return err
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		if err := presets.SetUserPackPinned(settingsStore, args[1], pinned); err != nil {
+			return err
+		}
+		fmt.Printf("Preset %s %s.\n", args[1], map[bool]string{true: "pinned", false: "unpinned"}[pinned])
+		return nil
 	case "trust-key":
 		if len(args) != 4 {
 			return errors.New("presets trust-key requires keyId, publisher and publicKeyFile")
@@ -195,6 +248,17 @@ func runPresets(args []string) error {
 		return nil
 	default:
 		return fmt.Errorf("unknown presets command %q", args[0])
+	}
+}
+
+func parsePinState(value string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "on", "true", "yes":
+		return true, nil
+	case "off", "false", "no":
+		return false, nil
+	default:
+		return false, fmt.Errorf("pin state must be on or off, got %q", value)
 	}
 }
 

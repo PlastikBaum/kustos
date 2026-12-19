@@ -2323,3 +2323,50 @@ at a time, while keeping every change explicit and local.
 
 Pack version pin/rollback and update diff, plus key removal/rotation. Public
 release remains blocked on the project license choice.
+
+## 2026-12-19 — Round 26: user-pack version history, pin and rollback
+
+Priority selected: make imported user packs updateable without silently losing
+the previous version, while keeping updates explicit and reversible.
+
+### Implemented
+
+- Version history:
+  - importing a different version of an existing pack archives the current pack
+    under `packs/history/<id>/<version>.json`;
+  - rollback archives the current version before reactivating a retained one;
+  - same-version re-import is still rejected.
+- Pin state:
+  - stored in `pack-pins.json` outside the current-pack directory;
+  - a pinned pack cannot be updated or rolled back until explicitly unpinned;
+  - pin state is reported in version listing.
+- CLI:
+  - `dmctl presets versions <presetId>`;
+  - `dmctl presets rollback <presetId> <version>`;
+  - `dmctl presets pin <presetId> on|off`;
+  - import previews now show replacement/pin warnings.
+- No pin/rollback UI, update diff view, or trust-key rotation was added.
+
+### Verification
+
+- Preset tests:
+  - import v1 then v2 creates history;
+  - pinned update is rejected;
+  - unpinned update succeeds;
+  - rollback restores v2 and keeps v3 in history.
+- CLI end-to-end:
+  - imported v1/v2;
+  - listed versions;
+  - pin blocked v3 import;
+  - unpinning allowed v3 import;
+  - rollback returned v2;
+  - version list showed retained history.
+- Go tests pass.
+- Frontend tests unchanged at 8 files, 36 tests.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Pin/rollback and version-diff UI, then key removal/rotation. Public release
+still requires a human license decision.

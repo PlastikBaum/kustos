@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### User-pack version history
+
+- Updating an imported pack archives the prior version; rollback reactivates a
+  retained version.
+- Packs can be pinned against updates/rollback via `dmctl presets pin`.
+- Pin/rollback UI and version-diff views remain pending.
+
 ### Whole-pack rule toggles
 
 - Regelwerk can enable/disable every rule in one pack while preserving existing

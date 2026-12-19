@@ -11,12 +11,17 @@ import (
 
 func writeUserPreset(t *testing.T, id, license string) string {
 	t.Helper()
+	return writeUserPresetVersion(t, id, "1.0.0", license)
+}
+
+func writeUserPresetVersion(t *testing.T, id, version, license string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "preset.json")
 	body := `{
   "schemaVersion": 1,
   "id": "` + id + `",
   "name": "Community Test",
-  "version": "1.0.0",
+  "version": "` + version + `",
   "license": "` + license + `",
   "rules": [{
     "id": "community.test.rule",
@@ -64,6 +69,51 @@ func TestImportUserPackDisablesRulesAndLoadsWithBuiltin(t *testing.T) {
 	}
 	if len(all) != 4 {
 		t.Fatalf("LoadWithUser() returned %d presets, want 4", len(all))
+	}
+}
+
+func TestUserPackUpdatePinAndRollback(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, version := range []string{"1.0.0", "2.0.0"} {
+		if _, err := ImportUserPack(st, writeUserPresetVersion(t, "community.versioned", version, "MIT")); err != nil {
+			t.Fatalf("import %s: %v", version, err)
+		}
+	}
+	versions, err := ListUserPackVersions(st, "community.versioned")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(versions) != 2 || versions[0].Version != "2.0.0" || !versions[0].Current || versions[1].Version != "1.0.0" {
+		t.Fatalf("versions = %+v", versions)
+	}
+	if err := SetUserPackPinned(st, "community.versioned", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportUserPack(st, writeUserPresetVersion(t, "community.versioned", "3.0.0", "MIT")); err == nil || !strings.Contains(err.Error(), "pinned") {
+		t.Fatalf("pinned update error = %v", err)
+	}
+	if err := SetUserPackPinned(st, "community.versioned", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportUserPack(st, writeUserPresetVersion(t, "community.versioned", "3.0.0", "MIT")); err != nil {
+		t.Fatalf("unpinned update: %v", err)
+	}
+	rolledBack, err := RollbackUserPack(st, "community.versioned", "2.0.0")
+	if err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	if rolledBack.Version != "2.0.0" {
+		t.Fatalf("rolled back to %s", rolledBack.Version)
+	}
+	loaded, err := LoadUserPacks(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded) != 1 || loaded[0].Version != "2.0.0" {
+		t.Fatalf("loaded packs after rollback = %+v", loaded)
 	}
 }
 
