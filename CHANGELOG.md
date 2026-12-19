@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Community pack preview/import UI
+
+- Community page now previews a local preset JSON, shows validation warnings
+  and per-rule details, and imports it explicitly.
+- Import reloads the live policy and invalidates old plans; rules stay disabled
+  by default and no network/signature flow exists.
+
 ### User rule-pack import
 
 - Added user pack storage under `packs/`, validated loading, and `dmctl presets

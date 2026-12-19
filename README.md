@@ -15,10 +15,9 @@ framework are in place. The UI flow from scan → select → build plan → revi
 confirm → execute is wired with Kustos quarantine and Windows Recycle Bin
 strategies; History lists persisted scans, plans and executions, filters and
 audits execution journals, and supports restoring Kustos quarantine items. The
-Community navigation window remains a local-only placeholder; validated local
-user packs can be previewed/imported through `dmctl presets`. Permanent
-deletion of normal plan items, audit retention, packaging and full settings
-remain incomplete. Plans needing elevation can request a job-scoped helper
+Community is local-only: validated user packs can be previewed/imported from the
+Community page or `dmctl presets`. Permanent deletion of normal plan items,
+audit retention, packaging and full settings remain incomplete. Plans needing elevation can request a job-scoped helper
 through a UAC prompt from Review or the CLI. Confirmation can be risk-based or strict,
 and Settings exposes both plus execution strategy and explicit cleanup of
 expired Kustos quarantine items. The CLI can list valid plans and execute one

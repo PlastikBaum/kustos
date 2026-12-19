@@ -14,6 +14,8 @@ import type {
   ScanPageRequest,
   ScanStartRequest,
   ScanStartResult,
+  UserPackPreview,
+  UserPackRuleSummary,
 } from "../../bindings/kustos/internal/app/models";
 import { ScanStatus } from "../../bindings/kustos/internal/app/models";
 import type { Candidate, Plan } from "../../bindings/kustos/internal/domain/models";
@@ -45,6 +47,8 @@ export type {
   ScanPageRequest,
   ScanStartRequest,
   ScanStartResult,
+  UserPackPreview,
+  UserPackRuleSummary,
 };
 
 /**
@@ -69,6 +73,8 @@ export const bridge = {
   prepareElevationJob: (planID: string, token: string) =>
     KustosService.PrepareElevationJob(planID, token),
   launchElevationJob: (jobID: string) => KustosService.LaunchElevationJob(jobID),
+  previewUserPreset: (path: string) => KustosService.PreviewUserPreset(path),
+  importUserPreset: (path: string) => KustosService.ImportUserPreset(path),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>

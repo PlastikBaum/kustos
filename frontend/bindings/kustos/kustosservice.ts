@@ -79,6 +79,13 @@ export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise
 }
 
 /**
+ * ImportUserPreset imports a validated local preset file and reloads policy.
+ */
+export function ImportUserPreset(path: string): $CancellablePromise<app$0.UserPackPreview> {
+    return $Call.ByID(2783572805, path);
+}
+
+/**
  * Info returns the application build and rule-set summary.
  */
 export function Info(): $CancellablePromise<app$0.Info> {
@@ -141,6 +148,13 @@ export function PrepareElevationJob(planID: string, token: string): $Cancellable
  */
 export function PreviewQuarantineCleanup(): $CancellablePromise<app$0.QuarantineCleanupPreview> {
     return $Call.ByID(1506103340);
+}
+
+/**
+ * PreviewUserPreset validates a local preset file without importing it.
+ */
+export function PreviewUserPreset(path: string): $CancellablePromise<app$0.UserPackPreview> {
+    return $Call.ByID(1366840004, path);
 }
 
 /**

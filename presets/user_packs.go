@@ -75,6 +75,66 @@ func LoadUserPacks(st *store.Store) ([]domain.Preset, error) {
 	return result, nil
 }
 
+// UserPackInspection is a read-only import preview.
+type UserPackInspection struct {
+	Preset    domain.Preset
+	Warnings  []string
+	CanImport bool
+}
+
+// InspectUserPack validates one preset file and reports blocking/non-blocking
+// import warnings without writing anything.
+func InspectUserPack(st *store.Store, path string) (UserPackInspection, error) {
+	if st == nil {
+		return UserPackInspection{}, errors.New("user pack store is required")
+	}
+	loaded, err := LoadFile(path)
+	if err != nil {
+		return UserPackInspection{}, err
+	}
+	if len(loaded) != 1 {
+		return UserPackInspection{}, errors.New("import requires exactly one preset")
+	}
+	preset := loaded[0]
+	inspection := UserPackInspection{Preset: preset, CanImport: true}
+	block := func(message string) {
+		inspection.Warnings = append(inspection.Warnings, message)
+		inspection.CanImport = false
+	}
+	if strings.HasPrefix(preset.ID, "builtin.") {
+		block(fmt.Sprintf("preset id %q is reserved for built-in packs", preset.ID))
+	}
+	if strings.TrimSpace(preset.License) == "" {
+		block("license is required before import")
+	}
+	builtin, err := LoadBuiltin()
+	if err != nil {
+		return UserPackInspection{}, err
+	}
+	for _, item := range builtin {
+		if item.ID == preset.ID {
+			block(fmt.Sprintf("preset id %q already exists as a built-in pack", preset.ID))
+			break
+		}
+	}
+	existing, err := LoadUserPacks(st)
+	if err != nil {
+		return UserPackInspection{}, err
+	}
+	for _, item := range existing {
+		if item.ID == preset.ID {
+			block(fmt.Sprintf("preset id %q is already imported", preset.ID))
+			break
+		}
+	}
+	for _, rule := range preset.Rules {
+		if !rule.Source.Reviewed {
+			inspection.Warnings = append(inspection.Warnings, fmt.Sprintf("rule %s has not been marked reviewed", rule.ID))
+		}
+	}
+	return inspection, nil
+}
+
 // ImportUserPack validates one preset file and copies it into the local user
 // pack store. Imported rules are disabled by default; the user must explicitly
 // enable rules through local overrides. Signing is not yet enforced.
@@ -82,38 +142,14 @@ func ImportUserPack(st *store.Store, path string) (domain.Preset, error) {
 	if st == nil {
 		return domain.Preset{}, errors.New("user pack store is required")
 	}
-	loaded, err := LoadFile(path)
+	inspection, err := InspectUserPack(st, path)
 	if err != nil {
 		return domain.Preset{}, err
 	}
-	if len(loaded) != 1 {
-		return domain.Preset{}, errors.New("import requires exactly one preset")
+	if !inspection.CanImport {
+		return domain.Preset{}, fmt.Errorf("preset %q cannot be imported: %s", inspection.Preset.ID, strings.Join(inspection.Warnings, "; "))
 	}
-	preset := loaded[0]
-	if strings.HasPrefix(preset.ID, "builtin.") {
-		return domain.Preset{}, fmt.Errorf("preset id %q is reserved for built-in packs", preset.ID)
-	}
-	if strings.TrimSpace(preset.License) == "" {
-		return domain.Preset{}, fmt.Errorf("preset %q must declare a license before import", preset.ID)
-	}
-	builtin, err := LoadBuiltin()
-	if err != nil {
-		return domain.Preset{}, err
-	}
-	for _, item := range builtin {
-		if item.ID == preset.ID {
-			return domain.Preset{}, fmt.Errorf("preset id %q already exists as a built-in pack", preset.ID)
-		}
-	}
-	existing, err := LoadUserPacks(st)
-	if err != nil {
-		return domain.Preset{}, err
-	}
-	for _, item := range existing {
-		if item.ID == preset.ID {
-			return domain.Preset{}, fmt.Errorf("preset id %q is already imported", preset.ID)
-		}
-	}
+	preset := inspection.Preset
 	for index := range preset.Rules {
 		preset.Rules[index].EnabledByDefault = false
 	}

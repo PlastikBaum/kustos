@@ -364,6 +364,22 @@ export default function App() {
     }
   };
 
+  const refreshWorkspaceData = async () => {
+    const [nextInfo, nextPresets, nextPolicy] = await Promise.all([
+      bridge.info(),
+      bridge.listPresets(),
+      bridge.getPolicySettings(),
+    ]);
+    setInfo(nextInfo);
+    setPresets(nextPresets ?? []);
+    setPolicySettings(nextPolicy);
+  };
+
+  const handlePresetImported = async () => {
+    await refreshWorkspaceData();
+    setPlan(null);
+  };
+
   const handleResetRules = async () => {
     setPolicyError(null);
     setPolicyBusy(true);
@@ -523,7 +539,7 @@ export default function App() {
                   onResetRules={handleResetRules}
                 />
               )}
-              {section === "community" && <CommunityPage />}
+              {section === "community" && <CommunityPage onImported={handlePresetImported} />}
               {section === "settings" && (
                 <SettingsPage
                   info={info}

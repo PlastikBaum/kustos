@@ -268,3 +268,35 @@ export enum ScanStatus {
     ScanStatusCancelled = "cancelled",
     ScanStatusFailed = "failed",
 };
+
+/**
+ * UserPackPreview is a read-only import report for one local preset file.
+ */
+export interface UserPackPreview {
+    "id": string;
+    "name": string;
+    "version": string;
+    "license": string;
+    "description"?: string;
+    "ruleCount": number;
+    "rules": UserPackRuleSummary[] | null;
+    "warnings"?: string[] | null;
+    "canImport": boolean;
+    "signed": boolean;
+    "signatureStatus": string;
+}
+
+/**
+ * UserPackRuleSummary is the preview form of one imported pack rule.
+ */
+export interface UserPackRuleSummary {
+    "id": string;
+    "name": string;
+    "risk": domain$0.Risk;
+    "scope": domain$0.Scope;
+    "category"?: string;
+    "sourceKind"?: string;
+    "sourceReviewed": boolean;
+    "enabledByDefault": boolean;
+    "pathCount": number;
+}

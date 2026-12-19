@@ -93,6 +93,16 @@ func (k *KustosService) LaunchElevationJob(jobID string) error {
 	return k.service.LaunchElevationJob(jobID)
 }
 
+// PreviewUserPreset validates a local preset file without importing it.
+func (k *KustosService) PreviewUserPreset(path string) (app.UserPackPreview, error) {
+	return k.service.PreviewUserPreset(path)
+}
+
+// ImportUserPreset imports a validated local preset file and reloads policy.
+func (k *KustosService) ImportUserPreset(path string) (app.UserPackPreview, error) {
+	return k.service.ImportUserPreset(path)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

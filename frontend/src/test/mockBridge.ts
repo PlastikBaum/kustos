@@ -13,6 +13,7 @@ import type {
   QuarantineCleanupResult,
   ScanListEntry,
   ScanPage as ScanPageModel,
+  UserPackPreview,
 } from "../lib/bridge";
 import { bridge, Risk, ScanStatus } from "../lib/bridge";
 
@@ -273,6 +274,35 @@ export function sampleCleanupResult(overrides: Partial<QuarantineCleanupResult> 
   return { purged: 1, failed: 0, bytes: 1024, ...overrides };
 }
 
+export function sampleUserPackPreview(overrides: Partial<UserPackPreview> = {}): UserPackPreview {
+  return {
+    id: "community.demo",
+    name: "Community Demo",
+    version: "1.0.0",
+    license: "MIT",
+    description: "Local import test pack",
+    ruleCount: 1,
+    rules: [
+      {
+        id: "community.demo.temp",
+        name: "Community demo temp files",
+        risk: Risk.RiskSafe,
+        scope: Scope.ScopeFile,
+        category: "temp",
+        sourceKind: "community",
+        sourceReviewed: false,
+        enabledByDefault: false,
+        pathCount: 1,
+      },
+    ],
+    warnings: ["rule community.demo.temp has not been marked reviewed"],
+    canImport: true,
+    signed: false,
+    signatureStatus: "unsigned — signature verification is not implemented",
+    ...overrides,
+  };
+}
+
 export function samplePlanListEntry(): PlanListEntry {
   const plan = samplePlan();
   return {
@@ -319,6 +349,12 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const purgeCleanupSpy = vi
     .spyOn(bridge, "purgeExpiredQuarantine")
     .mockResolvedValue(sampleCleanupResult());
+  const previewUserPackSpy = vi
+    .spyOn(bridge, "previewUserPreset")
+    .mockResolvedValue(sampleUserPackPreview());
+  const importUserPackSpy = vi
+    .spyOn(bridge, "importUserPreset")
+    .mockResolvedValue(sampleUserPackPreview());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -339,6 +375,8 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     retentionSpy,
     previewCleanupSpy,
     purgeCleanupSpy,
+    previewUserPackSpy,
+    importUserPackSpy,
     scopeSpy,
     riskSpy,
   };

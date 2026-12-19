@@ -2088,3 +2088,50 @@ automatic enabling.
 
 Community pack UI import/preview and signing/publication boundary, followed by
 release packaging. Imported packs remain default-disabled and local-only.
+
+## 2026-12-19 — Round 21: Community pack preview/import UI
+
+Priority selected: expose the validated local user-pack flow in the Community
+page, then reload the live policy after import.
+
+### Implemented
+
+- Wails methods:
+  - `PreviewUserPreset(path)`;
+  - `ImportUserPreset(path)`.
+- Preview DTO:
+  - id/name/version/license/description;
+  - rule count and per-rule risk/scope/category/source/default state;
+  - warnings, importability and explicit unsigned signature status.
+- Service import:
+  - validates and stores through the existing user-pack loader;
+  - reloads built-in + user presets in the active service;
+  - recomputes policy signature and scanner;
+  - makes old plans stale and clears outstanding challenges/tokens;
+  - keeps imported rules disabled by default.
+- Community page:
+  - local preset path input;
+  - preview validation report with warnings and rules table;
+  - `Ready to import` / `Blocked` state;
+  - explicit `Import pack` action;
+  - success/error alerts;
+  - security boundary text updated to reflect local import;
+  - no network access, no scripts, no automatic enabling.
+- App refreshes Info, Presets and PolicySettings after import and clears the
+  active stale plan.
+- No signing, per-pack enable/pin/rollback or network update flow yet.
+
+### Verification
+
+- Preset tests import/disabling/duplicate/license coverage pass.
+- Service test verifies imported packs appear in `ListPresets`, rules are
+  disabled and old plans become stale.
+- Frontend tests: 8 files, 35 tests, including Community preview/import.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Pack signing/verified-publisher boundary and per-pack enable/pin/rollback,
+followed by release packaging. The Community page remains local-only.

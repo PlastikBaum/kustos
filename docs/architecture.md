@@ -96,10 +96,11 @@ release; these additions are under `[Unreleased]`):
   building, minimal plan review/challenge/confirm, a reserved local-only
   Community window and a Wails smoke-tested desktop build.
 - Local user packs can be previewed/imported from a validated preset JSON via
-  `dmctl presets preview/import`. Imported packs require a license, reserve the
-  `builtin.*` namespace and are stored under `packs/` with every rule disabled
-  by default; `NewWithStore` loads them alongside built-ins. Signing and
-  community UI import remain pending.
+  `dmctl presets preview/import` or the Community page. Imported packs require a
+  license, reserve the `builtin.*` namespace and are stored under `packs/` with
+  every rule disabled by default; `NewWithStore` loads them alongside built-ins
+  and an import reloads the active policy. Signing and per-pack enable/pin/
+  rollback remain pending.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.

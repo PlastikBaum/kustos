@@ -1192,6 +1192,12 @@ button {
 }
 
 .scan-page,
+.warning-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.55;
+}
+
 .review-page,
 .community-page {
   display: flex;

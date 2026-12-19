@@ -269,12 +269,12 @@ is wired yet.
 ## 6. Regelwerk community and pack management (P1)
 
 - [~] Reserve a Community navigation window as a local-only placeholder; local
-      pack import is available through `dmctl presets preview/import`, but no UI
-      import or network capability exists in this build.
+      pack import is available through the Community UI and
+      `dmctl presets preview/import`, but no network capability exists.
 - [~] Add import preview, validation report and explicit enable/pin/rollback:
-      preview/validation, licensed-file import, default-disabled rules and
-      startup loading are implemented; UI enable/pin/rollback and update flows
-      remain.
+      preview/validation, licensed-file import, default-disabled rules, startup
+      loading and Community preview/import UI are implemented; per-pack
+      enable/pin/rollback and update flows remain.
 - [~] Enforce licence and source metadata for community packs: imported packs
       require a non-empty license and the builtin namespace is reserved; the
       project licence decision and deeper source/signature validation remain.
