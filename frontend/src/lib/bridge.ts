@@ -1,5 +1,7 @@
 import { KustosService } from "../../bindings/kustos";
 import type {
+  ExecutionDetail,
+  ExecutionSummary,
   Info,
   PlanListEntry,
   PolicySettings,
@@ -18,6 +20,8 @@ import type { PlanRequest } from "../../bindings/kustos/internal/engine/models";
 export { Risk, ScanStatus };
 export type {
   Candidate,
+  ExecutionDetail,
+  ExecutionSummary,
   Info,
   Plan,
   PlanListEntry,
@@ -40,6 +44,9 @@ export const bridge = {
   listPresets: () => KustosService.ListPresets(),
   listScans: () => KustosService.ListScans(),
   listPlans: () => KustosService.ListPlans(),
+  listExecutions: () => KustosService.ListExecutions(),
+  getExecution: (executionID: string) => KustosService.GetExecution(executionID),
+  undoExecution: (executionID: string) => KustosService.UndoExecution(executionID),
   getPolicySettings: () => KustosService.GetPolicySettings(),
   setProfile: (profile: string) => KustosService.SetProfile(profile),
   setScanScope: (roots: string[], extensions: string[]) =>

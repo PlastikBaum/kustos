@@ -43,6 +43,13 @@ export function ConfirmPlan(planID: string, answer: string): $CancellablePromise
 }
 
 /**
+ * GetExecution returns the summary and candidate results of one execution.
+ */
+export function GetExecution(executionID: string): $CancellablePromise<app$0.ExecutionDetail> {
+    return $Call.ByID(142254198, executionID);
+}
+
+/**
  * GetPlan returns an immutable plan by ID.
  */
 export function GetPlan(planID: string): $CancellablePromise<domain$0.Plan> {
@@ -68,6 +75,13 @@ export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise
  */
 export function Info(): $CancellablePromise<app$0.Info> {
     return $Call.ByID(4113708536);
+}
+
+/**
+ * ListExecutions returns durable execution summaries, newest first.
+ */
+export function ListExecutions(): $CancellablePromise<app$0.ExecutionSummary[] | null> {
+    return $Call.ByID(3638073227);
 }
 
 /**
@@ -138,4 +152,11 @@ export function SetScanScope(roots: string[] | null, extensions: string[] | null
  */
 export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<app$0.ScanStartResult> {
     return $Call.ByID(3221379825, request);
+}
+
+/**
+ * UndoExecution restores applied quarantine items for one execution.
+ */
+export function UndoExecution(executionID: string): $CancellablePromise<app$0.ExecutionSummary> {
+    return $Call.ByID(4239584656, executionID);
 }

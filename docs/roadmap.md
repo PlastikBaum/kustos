@@ -193,8 +193,10 @@ is wired yet.
 - [x] Persist execution summaries from journals (start/completion, candidate
       results, current quarantine/restore state); service execution/list/get/
       undo APIs exist.
-- [ ] Wire execution history and undo to the desktop UI; execution buttons
-      remain gated on the confirmation/policy surface.
+- [x] Desktop History lists execution summaries, opens per-candidate details
+      and restores quarantined items through the service.
+- [ ] Wire the confirmed Review plan to execution; execution buttons remain
+      gated on the final confirmation/policy surface.
 - [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
       the strategy through user policy, never rule files.
 - [ ] Revalidate each item immediately before acting; skip locked/unavailable

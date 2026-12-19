@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Execution history UI
+
+- Added Wails/bridge APIs for listing executions, reading execution detail and
+  restoring quarantined items.
+- History now shows execution summaries, a per-candidate detail dialog and a
+  restore action for quarantined items.
+- No execution trigger was added to Review or the CLI.
+
 ### Execution history and service APIs
 
 - Added execution start/completion/failure journal records with plan risk and

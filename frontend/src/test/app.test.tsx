@@ -58,6 +58,25 @@ describe("Kustos shell", () => {
     expect(await screen.findByRole("heading", { name: "Local cleanup workspace" })).toBeTruthy();
   });
 
+  it("shows execution history and restores quarantined items", async () => {
+    const user = userEvent.setup();
+    const { undoExecutionSpy } = installMockBridge();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+
+    await user.click(screen.getByRole("button", { name: "History" }));
+    expect(await screen.findByRole("heading", { name: "Recent executions" })).toBeTruthy();
+    expect(screen.getByText("exec_ui")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Open execution" }));
+    expect(await screen.findByRole("heading", { name: "Execution exec_ui" })).toBeTruthy();
+    expect(screen.getByText("cand_test_1")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Restore 1 item" }));
+    expect(undoExecutionSpy).toHaveBeenCalledWith("exec_ui");
+    expect(await screen.findByText(/1 restored/)).toBeTruthy();
+  });
+
   it("lists persisted scans and plans and opens a persisted plan", async () => {
     const user = userEvent.setup();
     installMockBridge();

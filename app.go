@@ -100,3 +100,18 @@ func (k *KustosService) PlanChallenge(planID string) (string, error) {
 func (k *KustosService) ConfirmPlan(planID, answer string) (string, error) {
 	return k.service.ConfirmPlan(planID, answer)
 }
+
+// ListExecutions returns durable execution summaries, newest first.
+func (k *KustosService) ListExecutions() ([]app.ExecutionSummary, error) {
+	return k.service.ListExecutions()
+}
+
+// GetExecution returns the summary and candidate results of one execution.
+func (k *KustosService) GetExecution(executionID string) (app.ExecutionDetail, error) {
+	return k.service.GetExecution(executionID)
+}
+
+// UndoExecution restores applied quarantine items for one execution.
+func (k *KustosService) UndoExecution(executionID string) (app.ExecutionSummary, error) {
+	return k.service.UndoExecution(executionID)
+}

@@ -1476,3 +1476,57 @@ a desktop trigger yet.
 Execution history/detail/undo UI and the confirmation surface, followed by
 protected UI execution. The backend chain is complete and tested; the desktop
 still has no destructive trigger.
+
+## 2026-12-19 — Round 9: execution history and restore UI
+
+Priority selected: expose the already-tested journal through the desktop
+History page without adding a Review execution trigger.
+
+### Implemented
+
+- Wails bindings (3 new methods):
+  - `ListExecutions`;
+  - `GetExecution`;
+  - `UndoExecution`.
+- Bridge facade and generated models for execution summaries/details.
+- History page:
+  - new "Recent executions" section;
+  - rows show execution ID, start time, status, risk and quarantine/restored/
+    failed counts;
+  - "Open execution" opens a metadata and per-candidate detail dialog;
+  - execution detail shows plan identity, timestamps and applied/skipped/
+    failed/restored counts;
+  - "Restore N items" calls the undo service and updates the list/detail;
+  - undo errors surface in the dialog; a failed open surfaces above the list;
+  - no existing history rows changed.
+- App state:
+  - loads executions together with scans/plans;
+  - keeps detail dialog state and busy/error state;
+  - refreshes the execution summary and detail after a restore.
+- Still no Review execution trigger, no Execute Wails method, and no CLI
+  execution command.
+
+### Verification
+
+- Frontend tests: 29 tests, including:
+  - history lists execution summaries;
+  - opening an execution shows candidate detail;
+  - restore calls the bridge with the execution ID;
+  - summary updates to restored after undo.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+- End-to-end seeded WebView2 check:
+  - opened a seeded execution from History;
+  - the detail dialog showed the candidate;
+  - `Restore 1 item` called the real Wails undo API;
+  - the quarantined file was restored to its source path and the quarantine
+    copy disappeared;
+  - the row then reported one restored item.
+
+### Next priority
+
+Wire the confirmed Review plan to execution with the existing challenge/token
+flow, quarantine-only strategy, explicit pre-execution summary and progress,
+then expose the resulting history naturally. Permanent deletion remains
+disabled.

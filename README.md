@@ -13,12 +13,13 @@ The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
 engine, local rule-policy settings and a durable local plan/authorization
 framework are in place. The initial UI flow for scan → select → build plan →
 review → confirm is wired, History lists persisted scans/plans, and the
-Community navigation window is reserved as a local-only placeholder. Execution,
-audit history and full settings are deliberately not wired yet; the execution
-foundation consists of an append-only journal, a quarantine-style move port,
-a quarantine executor, back-end execution/history APIs and undo, but no
-UI/CLI execution trigger yet. There is no destructive operation available in
-this build's desktop surface.
+Community navigation window is reserved as a local-only placeholder. The full
+execution flow, audit history and full settings are not complete yet; the
+execution foundation consists of an append-only journal, a quarantine-style
+move port, a quarantine executor, execution/history APIs, and History-page
+execution detail/restore. The desktop Review page and CLI still have no
+execution trigger. There is no destructive operation available in this build's
+desktop surface.
 
 ## Stack
 

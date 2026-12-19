@@ -2,6 +2,8 @@ import { vi } from "vitest";
 import { Scope } from "../../bindings/kustos/internal/domain/models";
 import type {
   Candidate,
+  ExecutionDetail,
+  ExecutionSummary,
   Info,
   Plan,
   PlanListEntry,
@@ -174,6 +176,40 @@ export function sampleScanListEntry(): ScanListEntry {
   };
 }
 
+export function sampleExecutionSummary(overrides: Partial<ExecutionSummary> = {}): ExecutionSummary {
+  return {
+    id: "exec_ui",
+    planId: "plan_ui",
+    planHash: samplePlan().hash,
+    risk: Risk.RiskSafe,
+    requiresRoot: false,
+    status: "completed",
+    startedAt: "2026-12-19T04:02:00.000Z",
+    completedAt: "2026-12-19T04:02:01.000Z",
+    candidateCount: 1,
+    applied: 1,
+    skipped: 0,
+    failed: 0,
+    restored: 0,
+    rollbackFailed: 0,
+    ...overrides,
+  };
+}
+
+export function sampleExecutionDetail(overrides: Partial<ExecutionSummary> = {}): ExecutionDetail {
+  const summary = sampleExecutionSummary(overrides);
+  return {
+    summary,
+    items: [
+      {
+        candidateId: "cand_test_1",
+        path: "C:\\temp\\cache.bin",
+        status: summary.applied > 0 ? "applied" : "rolled-back",
+      },
+    ],
+  };
+}
+
 export function samplePlanListEntry(): PlanListEntry {
   const plan = samplePlan();
   return {
@@ -195,8 +231,26 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const scansSpy = vi.spyOn(bridge, "listScans").mockResolvedValue([sampleScanListEntry()]);
   const plansSpy = vi.spyOn(bridge, "listPlans").mockResolvedValue([samplePlanListEntry()]);
   const getPlanSpy = vi.spyOn(bridge, "getPlan").mockResolvedValue(samplePlan());
+  const listExecutionsSpy = vi.spyOn(bridge, "listExecutions").mockResolvedValue([sampleExecutionSummary()]);
+  const getExecutionSpy = vi.spyOn(bridge, "getExecution").mockResolvedValue(sampleExecutionDetail());
+  const undoExecutionSpy = vi
+    .spyOn(bridge, "undoExecution")
+    .mockResolvedValue(sampleExecutionSummary({ applied: 0, restored: 1 }));
   const profileSpy = vi.spyOn(bridge, "setProfile").mockResolvedValue(samplePolicySettings());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
-  return { infoSpy, presetsSpy, policySpy, scansSpy, plansSpy, getPlanSpy, profileSpy, scopeSpy, riskSpy };
+  return {
+    infoSpy,
+    presetsSpy,
+    policySpy,
+    scansSpy,
+    plansSpy,
+    getPlanSpy,
+    listExecutionsSpy,
+    getExecutionSpy,
+    undoExecutionSpy,
+    profileSpy,
+    scopeSpy,
+    riskSpy,
+  };
 }

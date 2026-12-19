@@ -3,6 +3,8 @@ import { Button, Dialog } from "../components/ui";
 import {
   bridge,
   Risk,
+  type ExecutionDetail,
+  type ExecutionSummary,
   type Info,
   type Plan,
   type PlanListEntry,
@@ -88,6 +90,10 @@ export default function App() {
   const [policyBusy, setPolicyBusy] = useState(false);
   const [historyScans, setHistoryScans] = useState<ScanListEntry[]>([]);
   const [historyPlans, setHistoryPlans] = useState<PlanListEntry[]>([]);
+  const [historyExecutions, setHistoryExecutions] = useState<ExecutionSummary[]>([]);
+  const [executionDetail, setExecutionDetail] = useState<ExecutionDetail | null>(null);
+  const [executionError, setExecutionError] = useState<string | null>(null);
+  const [executionBusy, setExecutionBusy] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
@@ -156,13 +162,15 @@ export default function App() {
     setHistoryError(null);
     async function loadHistory() {
       try {
-        const [nextScans, nextPlans] = await Promise.all([
+        const [nextScans, nextPlans, nextExecutions] = await Promise.all([
           bridge.listScans(),
           bridge.listPlans(),
+          bridge.listExecutions(),
         ]);
         if (!cancelled) {
           setHistoryScans(nextScans ?? []);
           setHistoryPlans(nextPlans ?? []);
+          setHistoryExecutions(nextExecutions ?? []);
         }
       } catch (cause) {
         if (!cancelled) {
@@ -191,6 +199,37 @@ export default function App() {
       navigate("review", true);
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const handleOpenExecution = async (executionID: string) => {
+    setExecutionError(null);
+    setExecutionDetail(null);
+    try {
+      setExecutionDetail(await bridge.getExecution(executionID));
+    } catch (cause) {
+      setExecutionError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const handleCloseExecution = () => {
+    setExecutionDetail(null);
+    setExecutionError(null);
+  };
+
+  const handleUndoExecution = async (executionID: string) => {
+    setExecutionError(null);
+    setExecutionBusy(true);
+    try {
+      const next = await bridge.undoExecution(executionID);
+      setHistoryExecutions((previous) =>
+        previous.map((entry) => (entry.id === executionID ? next : entry)),
+      );
+      setExecutionDetail(await bridge.getExecution(executionID));
+    } catch (cause) {
+      setExecutionError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setExecutionBusy(false);
     }
   };
 
@@ -376,9 +415,16 @@ export default function App() {
                 <HistoryPage
                   scans={historyScans}
                   plans={historyPlans}
+                  executions={historyExecutions}
+                  execution={executionDetail}
+                  executionBusy={executionBusy}
+                  executionError={executionError}
                   error={historyError}
                   onOpenScan={handleOpenHistoryScan}
                   onOpenPlan={handleOpenHistoryPlan}
+                  onOpenExecution={handleOpenExecution}
+                  onCloseExecution={handleCloseExecution}
+                  onUndoExecution={handleUndoExecution}
                 />
               )}
               {section === "rules" && (

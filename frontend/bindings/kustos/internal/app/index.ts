@@ -7,6 +7,9 @@ export {
 
 export type {
     CandidateSummary,
+    ExecutionDetail,
+    ExecutionItem,
+    ExecutionSummary,
     Info,
     PlanListEntry,
     PolicyRule,

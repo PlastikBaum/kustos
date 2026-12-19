@@ -23,6 +23,44 @@ export interface CandidateSummary {
 }
 
 /**
+ * ExecutionDetail combines the summary with the per-candidate results.
+ */
+export interface ExecutionDetail {
+    "summary": ExecutionSummary;
+    "items": ExecutionItem[] | null;
+}
+
+/**
+ * ExecutionItem is the current state of one candidate in an execution.
+ */
+export interface ExecutionItem {
+    "candidateId": string;
+    "path": string;
+    "status": string;
+    "error"?: string;
+}
+
+/**
+ * ExecutionSummary is the durable, list-friendly state of one execution.
+ */
+export interface ExecutionSummary {
+    "id": string;
+    "planId": string;
+    "planHash": string;
+    "risk": domain$0.Risk;
+    "requiresRoot": boolean;
+    "status": string;
+    "startedAt": string;
+    "completedAt"?: string;
+    "candidateCount": number;
+    "applied": number;
+    "skipped": number;
+    "failed": number;
+    "restored": number;
+    "rollbackFailed": number;
+}
+
+/**
  * Info is the application summary exposed to hosts.
  */
 export interface Info {
