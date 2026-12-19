@@ -276,9 +276,9 @@ is wired yet.
       loading, Community preview/import UI, whole-pack enable/disable, version
       history, pin/rollback and Community version UI are implemented; version
       diff/changelog views remain.
-- [~] Enforce licence and source metadata for community packs: imported packs
-      require a non-empty license and the builtin namespace is reserved; the
-      project licence decision and deeper source metadata review remain.
+- [~] Enforce licence and source metadata for community packs: the project is
+      MIT-licensed, imported packs require a non-empty license and the builtin
+      namespace is reserved; deeper source metadata review remains.
 - [~] Add signature/verified-publisher support: Ed25519 preset signatures,
       local trusted-key storage, CLI trust/untrust/sign commands, Community
       trusted-key management (including removal) and import blocking on

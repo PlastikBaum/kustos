@@ -44,8 +44,8 @@ of any preset.
 ## Naming and versioning
 
 - Built-in packs use the `builtin.*` namespace. Community packs should use a
-  distinct namespace and include licence/provenance metadata when the licensing
-  policy is settled.
+  distinct namespace and include their own licence/provenance metadata. Kustos
+  itself is MIT-licensed; that does not replace each pack's license.
 - Rule IDs must remain stable. Changing a rule's behaviour requires a revision
   bump; a breaking semantic change should create a new rule ID and deprecate the
   old one.

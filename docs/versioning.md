@@ -47,8 +47,8 @@ was built from; old plans are not silently re-run with new rules.
 
 1. Update the version in the five sources listed above.
 2. Add a dated `CHANGELOG.md` section (Added / Changed / Fixed / Security).
-3. Choose the project license and add `LICENSE`; the public release script
-   refuses to run without it.
+3. Keep the project license (`MIT`, see `LICENSE`) current; the public release
+   script refuses to run without `LICENSE`.
 4. Run `go test ./...` and `go vet ./...` after building the frontend.
 5. Run `./scripts/release.ps1` (or the platform-specific release task). It
    builds `kustos.exe`/`dmctl.exe` with version metadata, writes

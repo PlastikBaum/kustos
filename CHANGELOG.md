@@ -6,6 +6,15 @@ All notable changes to Kustos are documented here. The format follows
 
 ## [Unreleased]
 
+### MIT license and public release
+
+- Added the MIT `LICENSE` (Copyright 2026 Kustos).
+- README, roadmap, versioning and preset documentation now identify the project
+  as MIT-licensed; community packs still declare their own licenses.
+- Public release bundles can now pass the release license gate without
+  `-AllowUnlicensed`.
+- MSIX/NSIS installers and certificate signing remain pending.
+
 ### Added
 
 - Engine ports for filesystem, clock, volume and process checks, plus fake

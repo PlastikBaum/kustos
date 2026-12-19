@@ -2571,3 +2571,27 @@ bundle without claiming a signed MSIX/NSIS installer.
 
 Public release still requires the project license decision. Shortcut creation
 was not automated-tested. MSIX/NSIS installer and signing remain pending.
+
+## 2026-12-19 — Round 32: MIT license, public bundle and user handover
+
+The user selected the MIT license. This unblocked the release gate without
+changing the product behavior.
+
+### Implemented
+
+- Added `LICENSE` with the MIT License, Copyright 2026 Kustos.
+- README now states the project is MIT-licensed and links `LICENSE`.
+- Roadmap records the project license; community packs still need their own
+  license.
+- Versioning guide and preset README now reflect the MIT project license.
+- Changelog records the license and public release handover.
+- Release bundle includes `LICENSE`; the `-AllowUnlicensed` switch is no longer
+  needed for the normal bundle.
+
+### Verification
+
+- `scripts/release.ps1` ran without `-AllowUnlicensed` and produced a bundle.
+- The release script's verification, Wails build and checksum steps passed.
+- The generated bundle contains `LICENSE`.
+- The final delivery is being handed to the user for hands-on user testing;
+  MSIX/NSIS installers and certificate signing remain pending.

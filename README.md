@@ -167,7 +167,7 @@ headless CLI with version metadata, then writes a portable Windows bundle and
 SHA-256 checksums under `dist/`.
 
 ```powershell
-./scripts/release.ps1              # requires a LICENSE file
+./scripts/release.ps1              # uses the MIT LICENSE file
 ./scripts/release.ps1 -SkipVerify  # reuse the most recent verification
 ```
 
@@ -191,6 +191,7 @@ installer and is unsigned; installer signing is pending.
 
 ## Licence
 
-No licence has been selected yet. Add a `LICENSE` file before distributing the
-project or accepting community presets. `scripts/release.ps1` enforces this for
-public bundles.
+Kustos is released under the MIT License. See [LICENSE](LICENSE).
+Community presets must declare their own license; imported packs require a
+non-empty `license` field. `scripts/release.ps1` still enforces the presence of
+`LICENSE` for public bundles.
