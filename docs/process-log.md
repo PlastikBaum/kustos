@@ -1267,3 +1267,48 @@ Execution safety chain: journal-first executor, per-item revalidation, trash
 strategies, verification and undo. Confirmation levels, retention and cleanup
 policy can then be wired to actual execution semantics instead of being inert
 settings.
+
+## 2026-12-19 — Round 5: execution journal and move-action foundation
+
+Priority selected: the first layer of the execution safety chain, still
+intentionally unreachable from the UI/CLI until the full chain exists.
+
+### Implemented
+
+- New narrow `engine.FileActions` port with only `Move(ctx, source, destination)`.
+- Local `FileActions` implementation for quarantine-style moves:
+  - rejects identical paths, missing sources, existing destinations, reparse
+    points and destinations inside a directory source;
+  - creates the destination parent;
+  - uses rename only; cross-volume moves fail instead of copy/delete fallback;
+  - tests for file and directory moves plus unsafe cases.
+- Append-only journal storage:
+  - `Store.AppendJSONLine` writes one JSON line, syncs and closes;
+  - `Store.ReadJSONLines` scans line by line with missing files as empty;
+  - malformed lines surface as errors rather than being dropped.
+- `ExecutionJournal` and `FileJournal`:
+  - one JSONL file per execution under `executions/<executionId>.jsonl`;
+  - statuses for intent/applied/failed/skipped and rollback intent/results;
+  - entries record plan ID/hash, candidate ID, action, source/destination,
+    file ID/size/mtime, status, error and timestamp;
+  - read/list verify version, execution ID and JSON validity;
+  - append requires a valid execution ID and status.
+- No executor, no authorization-token consumption and no UI/CLI destructive
+  path were added in this round.
+
+### Verification
+
+- `FileActions` tests: move file, move tree, destination collision, destination
+  inside source and missing source.
+- Journal store tests: append/read two entries, missing file and malformed line.
+- `FileJournal` tests: persistence across store reopen, ordered read/list,
+  invalid execution ID and corrupt line error.
+- Go tests pass.
+- Full `scripts/verify.ps1` passes; frontend tests remain 28 passing.
+- Wails build and launch smoke test pass.
+
+### Next priority
+
+Quarantine executor: consume a confirmed token, verify plan hash/policy
+signature, revalidate each item, journal intent before move, verify the move,
+record results, and expose no UI until undo is also implemented.

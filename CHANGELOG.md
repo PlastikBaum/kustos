@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Execution journal foundation
+
+- Added append-only JSONL execution journals under `executions/` with
+  intent/applied/failed/rollback records.
+- Added the narrow `FileActions` move port and a quarantine-style local move
+  adapter that rejects unsafe destinations and cross-volume moves.
+- No executor or destructive UI is enabled yet.
+
 ### Scan roots and protected extensions
 
 - Settings schema v3 adds a scan-root allow-list and user-protected file

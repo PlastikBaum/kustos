@@ -187,7 +187,9 @@ is wired yet.
 
 ## 3. Execution, verification and recovery (P1, after the safety gate)
 
-- [ ] Implement the executor and journal-first rule.
+- [~] Implement the executor and journal-first rule: append-only journal and
+      quarantine-style move action primitives exist; executor/token integration
+      and undo are next.
 - [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
       the strategy through user policy, never rule files.
 - [ ] Revalidate each item immediately before acting; skip locked/unavailable
@@ -213,8 +215,9 @@ is wired yet.
 ## 5. Policy, settings and audit (P1)
 
 - [~] Define local data layout and atomic persistence under
-      `%LOCALAPPDATA%\Kustos`: versioned `settings.json`, terminal scans and
-      plans are implemented; audit/journal data still needs persistence.
+      `%LOCALAPPDATA%\Kustos`: versioned `settings.json`, terminal scans, plans
+      and append-only execution journals have storage support; audit UI and
+      retention are still pending.
 - [~] Settings/user policy: local rule enable/disable overrides, risk-raise
       editing, profile selection, scan-root allow-listing, protected extensions
       and reset UI are implemented; risk thresholds, confirmation levels, trash

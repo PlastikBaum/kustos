@@ -91,6 +91,13 @@ type Authorizer interface {
 	Consume(ctx context.Context, token string) (planID string, err error)
 }
 
+// FileActions is the narrow mutation port used by the future executor. It only
+// moves an already-validated item; permanent deletion is intentionally absent
+// until the full journal/verification/undo chain exists.
+type FileActions interface {
+	Move(ctx context.Context, source, destination string) error
+}
+
 // ExecutionProgress is an intentionally small, batchable progress event.
 type ExecutionProgress struct {
 	Processed int    `json:"processed"`

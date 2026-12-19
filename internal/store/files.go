@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,6 +104,75 @@ func (s *Store) ListFiles(relativeDir string) ([]string, error) {
 		names = append(names, entry.Name())
 	}
 	return names, nil
+}
+
+// AppendJSONLine appends one JSON document followed by a newline to a file
+// under the data directory and syncs it before returning. It is intended for
+// append-only journals where an intent must be durable before the action.
+func (s *Store) AppendJSONLine(relative string, value any) error {
+	path, err := s.resolve(relative)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create journal directory: %w", err)
+	}
+	data, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("encode journal entry: %w", err)
+	}
+	data = append(data, '\n')
+
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("open journal: %w", err)
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("append journal: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("sync journal: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close journal: %w", err)
+	}
+	return nil
+}
+
+// ReadJSONLines scans a data file line by line. Missing files are treated as
+// empty. A malformed line is passed to the callback so the caller can fail
+// loudly rather than silently dropping journal entries.
+func (s *Store) ReadJSONLines(relative string, visit func([]byte) error) error {
+	path, err := s.resolve(relative)
+	if err != nil {
+		return err
+	}
+	file, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("open stored lines: %w", err)
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	scanner.Buffer(make([]byte, 64*1024), 8*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(strings.TrimSpace(string(line))) == 0 {
+			continue
+		}
+		if err := visit(append([]byte(nil), line...)); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read stored lines: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) resolve(relative string) (string, error) {

@@ -14,8 +14,10 @@ engine, local rule-policy settings and a durable local plan/authorization
 framework are in place. The initial UI flow for scan → select → build plan →
 review → confirm is wired, History lists persisted scans/plans, and the
 Community navigation window is reserved as a local-only placeholder. Execution,
-audit history and full settings are deliberately not wired yet, and there is no
-destructive operation in this build.
+audit history and full settings are deliberately not wired yet; the execution
+foundation currently consists of an append-only journal and a quarantine-style
+move port with no UI/CLI trigger. There is no destructive operation in this
+build.
 
 ## Stack
 

@@ -74,6 +74,9 @@ release; these additions are under `[Unreleased]`):
   user-protected extensions and rule policy overrides. Protection extensions
   are applied to both scanning and plan precondition checks, and settings that
   affect scan/protection semantics participate in the plan policy signature.
+- Execution foundation: a narrow `FileActions` move port, a quarantine-style
+  local move adapter, and an append-only per-execution JSONL journal. The
+  executor is not wired to a UI or CLI yet.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.

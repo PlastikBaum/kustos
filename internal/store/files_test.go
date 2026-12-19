@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,6 +43,36 @@ func TestReadJSONMissingReturnsNotFound(t *testing.T) {
 	found, err := st.ReadJSON("plans/missing.json", &loaded)
 	if err != nil || found {
 		t.Fatalf("ReadJSON() found=%v error=%v", found, err)
+	}
+}
+
+func TestAppendAndReadJSONLines(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AppendJSONLine("executions/exec_one.jsonl", map[string]any{"seq": 1, "status": "intent"}); err != nil {
+		t.Fatalf("AppendJSONLine() error = %v", err)
+	}
+	if err := st.AppendJSONLine("executions/exec_one.jsonl", map[string]any{"seq": 2, "status": "applied"}); err != nil {
+		t.Fatalf("AppendJSONLine() second error = %v", err)
+	}
+	var lines []map[string]any
+	if err := st.ReadJSONLines("executions/exec_one.jsonl", func(line []byte) error {
+		var value map[string]any
+		if err := json.Unmarshal(line, &value); err != nil {
+			return err
+		}
+		lines = append(lines, value)
+		return nil
+	}); err != nil {
+		t.Fatalf("ReadJSONLines() error = %v", err)
+	}
+	if len(lines) != 2 || lines[0]["status"] != "intent" || lines[1]["status"] != "applied" {
+		t.Fatalf("lines = %+v", lines)
+	}
+	if err := st.ReadJSONLines("executions/missing.jsonl", func([]byte) error { return nil }); err != nil {
+		t.Fatalf("missing ReadJSONLines() error = %v", err)
 	}
 }
 
