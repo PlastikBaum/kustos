@@ -1984,3 +1984,51 @@ existing elevation detection and gating.
 Wire the desktop elevation launch flow and elevated-job UI, then community pack
 import/signing and release packaging. The helper job boundary remains
 plan-scoped and cannot execute arbitrary paths.
+
+## 2026-12-19 — Round 19: desktop elevation launch flow
+
+Priority selected: connect the existing job-scoped elevation helper to the
+desktop Review flow.
+
+### Implemented
+
+- Wails methods:
+  - `PrepareElevationJob(planID, token)`;
+  - `LaunchElevationJob(jobID)`.
+- Bridge methods and generated bindings.
+- Review:
+  - elevation-required plans are no longer blocked at confirmation;
+  - the normal challenge/confirm flow runs first;
+  - after token issue, footer shows `Run elevated`;
+  - `Run elevated` prepares a job-scoped request, launches the UAC helper and
+    clears the local token/challenge;
+  - dialog shows the elevation-helper warning and blocks closing while the
+    request is in flight;
+  - cancellation/launch errors display explicitly and require a new
+    confirmation;
+  - success shows the job ID, explains that the helper runs separately and
+    offers History navigation;
+  - no silent elevation is performed.
+- App passes elevated state and History navigation; Settings continues to report
+  current elevation.
+- No UAC prompt automation was added; the helper/job boundary is unit-tested.
+
+### Verification
+
+- Frontend tests: 34 tests, including:
+  - elevation-required Review flow;
+  - exact challenge confirmation;
+  - `PrepareElevationJob(planID, token)`;
+  - `LaunchElevationJob(jobID)`;
+  - elevation-requested result and History action.
+- Go tests continue to cover job preparation, elevation refusal, job consumption
+  and non-elevated plan rejection.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Community rule-pack import/preview/signing, followed by release packaging. The
+elevation helper is now reachable from both the desktop and CLI; the real UAC
+prompt remains a manual verification step.

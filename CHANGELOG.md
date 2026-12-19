@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Desktop elevation launch flow
+
+- Added Wails/bridge methods to prepare and launch job-scoped elevation requests.
+- Review now allows confirmation for elevation-required plans and exposes an
+  explicit `Run elevated` action through UAC, with job ID and error feedback.
+- No silent elevation; real UAC prompt remains a manual verification step.
+
 ### Job-scoped elevation helper
 
 - Added elevation job files bound to plan hash/policy signature, a job

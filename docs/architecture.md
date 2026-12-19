@@ -107,12 +107,12 @@ Not implemented yet:
   implemented with a retention window, Settings preview dialog and typed
   confirmation phrase; Kustos quarantine still has undo/restore, Windows
   Recycle Bin does not, and cleanup of expired quarantine items is irreversible.
-- Windows native volume adapter and the desktop elevation launch flow. Current
-  process elevation is detected; plans requiring elevation are rejected unless
-  the process is explicitly elevated. A job-scoped elevation helper exists:
-  job files are bound to plan hash/policy signature, job tokens are consumed by
-  the elevated helper, UAC launch is explicit and the CLI exposes `--elevate`.
-  The desktop UI does not yet launch the helper, and the UAC prompt is not part
+- Windows native volume adapter. Current process elevation is detected; plans
+  requiring elevation are rejected unless the process is explicitly elevated. A
+  job-scoped elevation helper exists: job files are bound to plan hash/policy
+  signature, job tokens are consumed by the elevated helper, UAC launch is
+  explicit, the CLI exposes `--elevate`, and Review can prepare and launch the
+  helper after its normal confirmation flow. The UAC prompt itself is not part
   of automated tests. Process detection is present on Windows.
 - Audit UI and retention policy. Execution journals are persisted; a dedicated
   audit surface and retention windows are not implemented.

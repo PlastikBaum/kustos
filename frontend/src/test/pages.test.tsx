@@ -136,12 +136,39 @@ describe("application pages", () => {
     expect(await screen.findByText("Quarantine completed")).toBeTruthy();
   });
 
-  it("disables confirmation when a plan requires elevation", async () => {
+  it("prepares an elevation job after confirming a privileged plan", async () => {
+    const user = userEvent.setup();
     const plan = samplePlan({ requiresRoot: true });
-    render(<ReviewPage plan={plan} onOpenScan={vi.fn()} elevated={false} />);
+    const challenge = "I CONFIRM DANGEROUS plan_ui abcdef012345";
+    vi.spyOn(bridge, "planChallenge").mockResolvedValue(challenge);
+    vi.spyOn(bridge, "confirmPlan").mockResolvedValue("tok_elev");
+    vi.spyOn(bridge, "onExecutionProgress").mockReturnValue(() => {});
+    const prepare = vi.spyOn(bridge, "prepareElevationJob").mockResolvedValue("job_ui");
+    const launch = vi.spyOn(bridge, "launchElevationJob").mockResolvedValue(undefined);
+    const onOpenHistory = vi.fn();
+
+    render(
+      <ReviewPage
+        plan={plan}
+        onOpenScan={vi.fn()}
+        elevated={false}
+        onOpenHistory={onOpenHistory}
+      />,
+    );
     expect(await screen.findByText("Elevation required")).toBeTruthy();
-    const confirm = screen.getByRole("button", { name: "Review confirmation…" }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Review confirmation…" }));
+    await user.click(screen.getByRole("button", { name: "Request confirmation phrase" }));
+    const input = await screen.findByLabelText("Confirmation phrase");
+    await user.type(input, challenge);
+    await user.click(screen.getByRole("button", { name: "Confirm plan" }));
+    expect(screen.getByText("Elevation helper")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Run elevated" }));
+
+    expect(prepare).toHaveBeenCalledWith("plan_ui", "tok_elev");
+    expect(launch).toHaveBeenCalledWith("job_ui");
+    expect(await screen.findByRole("heading", { name: "Elevation requested" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open execution history" }));
+    expect(onOpenHistory).toHaveBeenCalledTimes(1);
   });
 
   it("shows an empty review state without a plan", async () => {

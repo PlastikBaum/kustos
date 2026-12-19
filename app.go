@@ -82,6 +82,17 @@ func (k *KustosService) PurgeExpiredQuarantine(phrase string) (app.QuarantineCle
 	return k.service.PurgeExpiredQuarantine(phrase)
 }
 
+// PrepareElevationJob consumes a confirmed plan token and writes a job-scoped
+// elevation request. It does not launch UAC.
+func (k *KustosService) PrepareElevationJob(planID, token string) (string, error) {
+	return k.service.PrepareElevationJob(planID, token)
+}
+
+// LaunchElevationJob asks Windows to start the elevation helper for jobID.
+func (k *KustosService) LaunchElevationJob(jobID string) error {
+	return k.service.LaunchElevationJob(jobID)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

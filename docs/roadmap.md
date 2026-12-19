@@ -225,11 +225,10 @@ is wired yet.
       metadata collection; avoid WMI on hot paths.
 - [ ] Add volume discovery and per-volume filesystem/permission capabilities.
 - [ ] Add process/app detection for `requires.appClosed`.
-- [~] Add the separate elevation helper with a minimal, job-scoped command
+- [x] Add the separate elevation helper with a minimal, job-scoped command
       surface and validation of plan hashes: elevation detection, job files,
-      job authorizer, helper mode, UAC launch and CLI `--elevate` are
-      implemented; the desktop launch UI and automated UAC prompt verification
-      remain.
+      job authorizer, helper mode, UAC launch, CLI `--elevate` and the desktop
+      launch flow are implemented. The UAC prompt itself is not automated-tested.
 - [ ] Add platform adapter tests and Windows integration tests.
 - [ ] Optional later: NTFS USN/MFT fast-path behind an engine port.
 

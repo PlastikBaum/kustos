@@ -86,6 +86,13 @@ export function Info(): $CancellablePromise<app$0.Info> {
 }
 
 /**
+ * LaunchElevationJob asks Windows to start the elevation helper for jobID.
+ */
+export function LaunchElevationJob(jobID: string): $CancellablePromise<void> {
+    return $Call.ByID(3805546873, jobID);
+}
+
+/**
  * ListExecutions returns durable execution summaries, newest first.
  */
 export function ListExecutions(): $CancellablePromise<app$0.ExecutionSummary[] | null> {
@@ -118,6 +125,14 @@ export function ListScans(): $CancellablePromise<app$0.ScanListEntry[] | null> {
  */
 export function PlanChallenge(planID: string): $CancellablePromise<string> {
     return $Call.ByID(2329157176, planID);
+}
+
+/**
+ * PrepareElevationJob consumes a confirmed plan token and writes a job-scoped
+ * elevation request. It does not launch UAC.
+ */
+export function PrepareElevationJob(planID: string, token: string): $CancellablePromise<string> {
+    return $Call.ByID(576778393, planID, token);
 }
 
 /**

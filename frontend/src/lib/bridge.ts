@@ -66,6 +66,9 @@ export const bridge = {
   setQuarantineRetentionDays: (days: number) => KustosService.SetQuarantineRetentionDays(days),
   previewQuarantineCleanup: () => KustosService.PreviewQuarantineCleanup(),
   purgeExpiredQuarantine: (phrase: string) => KustosService.PurgeExpiredQuarantine(phrase),
+  prepareElevationJob: (planID: string, token: string) =>
+    KustosService.PrepareElevationJob(planID, token),
+  launchElevationJob: (jobID: string) => KustosService.LaunchElevationJob(jobID),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>

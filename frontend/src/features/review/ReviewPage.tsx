@@ -67,6 +67,9 @@ export default function ReviewPage({
   const [executionError, setExecutionError] = useState<string | null>(null);
   const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
   const [execution, setExecution] = useState<ExecutionSummary | null>(null);
+  const [elevationJob, setElevationJob] = useState<string | null>(null);
+  const [elevationBusy, setElevationBusy] = useState(false);
+  const [elevationError, setElevationError] = useState<string | null>(null);
 
   useEffect(() => {
     setChallenge(null);
@@ -78,6 +81,9 @@ export default function ReviewPage({
     setExecutionError(null);
     setExecutionProgress(null);
     setExecution(null);
+    setElevationJob(null);
+    setElevationBusy(false);
+    setElevationError(null);
   }, [plan?.id]);
 
   useEffect(() => {
@@ -143,6 +149,31 @@ export default function ReviewPage({
       setError(errorMessage(cause));
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const runElevated = async () => {
+    if (!token) {
+      return;
+    }
+    setError(null);
+    setElevationError(null);
+    setElevationBusy(true);
+    try {
+      const jobID = await bridge.prepareElevationJob(plan.id, token);
+      await bridge.launchElevationJob(jobID);
+      setElevationJob(jobID);
+      setToken(null);
+      setChallenge(null);
+      setAnswer("");
+      setConfirmOpen(false);
+    } catch (cause) {
+      setElevationError(errorMessage(cause));
+      setToken(null);
+      setChallenge(null);
+      setAnswer("");
+    } finally {
+      setElevationBusy(false);
     }
   };
 
@@ -236,9 +267,9 @@ export default function ReviewPage({
 
         {needsElevation ? (
           <Alert tone="warning" title="Elevation required">
-            This plan contains items that require administrator rights. Kustos is not running
-            elevated; confirmation and execution are disabled. Restart Kustos elevated, reload the
-            plan, and review it again.
+            This plan contains items that require administrator rights. Confirmation will create a
+            job-scoped elevation request; the separate helper will execute only this plan through a
+            UAC prompt. Kustos never silently elevates itself.
           </Alert>
         ) : null}
 
@@ -335,22 +366,45 @@ export default function ReviewPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">{execution ? "Execution result" : "Explicit consent"}</p>
-            <h3>{execution ? (recycleBin ? "Recycle completed" : "Quarantine completed") : "Confirm this plan"}</h3>
+            <p className="eyebrow">
+              {execution || elevationJob ? "Execution result" : "Explicit consent"}
+            </p>
+            <h3>
+              {execution
+                ? recycleBin
+                  ? "Recycle completed"
+                  : "Quarantine completed"
+                : elevationJob
+                  ? "Elevation requested"
+                  : "Confirm this plan"}
+            </h3>
           </div>
-          {!execution ? (
-            <Button
-              variant="primary"
-              disabled={needsElevation}
-              title={needsElevation ? "Restart Kustos elevated to execute this plan" : undefined}
-              onClick={() => setConfirmOpen(true)}
-            >
+          {!execution && !elevationJob ? (
+            <Button variant="primary" onClick={() => setConfirmOpen(true)}>
               Review confirmation…
             </Button>
           ) : null}
         </div>
 
-        {execution ? (
+        {elevationJob ? (
+          <>
+            <Alert tone="success" title="Elevation requested">
+              The job-scoped elevation request <span className="mono">{elevationJob}</span> was
+              launched through UAC. Accept the prompt to let the helper execute only this plan. The
+              helper runs separately; results and audit events will appear in History.
+            </Alert>
+            <p className="muted panel-intro">
+              Kustos did not change its own privileges. No silent elevation occurred.
+            </p>
+            {onOpenHistory ? (
+              <div className="execution-result-actions">
+                <Button variant="primary" onClick={onOpenHistory}>
+                  Open execution history
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : execution ? (
           <>
             <dl className="detail-grid">
               <div>
@@ -415,7 +469,7 @@ export default function ReviewPage({
       <Dialog
         open={confirmOpen}
         onOpenChange={(open) => {
-          if (!open && executing) {
+          if (!open && (executing || elevationBusy)) {
             return;
           }
           setConfirmOpen(open);
@@ -424,18 +478,29 @@ export default function ReviewPage({
         description={`${titleCase(plan.risk)} risk · Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
         footer={
           <>
-            <Button disabled={executing} onClick={() => setConfirmOpen(false)}>
+            <Button disabled={executing || elevationBusy} onClick={() => setConfirmOpen(false)}>
               Close
             </Button>
             {token ? (
-              <Button
-                variant="primary"
-                loading={executing}
-                disabled={executing}
-                onClick={() => void executePlan()}
-              >
-                {actionVerb} {candidates.length} item{candidates.length === 1 ? "" : "s"}
-              </Button>
+              needsElevation ? (
+                <Button
+                  variant="primary"
+                  loading={elevationBusy}
+                  disabled={elevationBusy}
+                  onClick={() => void runElevated()}
+                >
+                  Run elevated
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  loading={executing}
+                  disabled={executing}
+                  onClick={() => void executePlan()}
+                >
+                  {actionVerb} {candidates.length} item{candidates.length === 1 ? "" : "s"}
+                </Button>
+              )
             ) : challenge ? (
               <>
                 <Button disabled={requesting} onClick={() => void requestChallenge()}>
@@ -463,6 +528,12 @@ export default function ReviewPage({
             <Alert tone="success" title="Confirmation token issued">
               The challenge was accepted. No file action has run yet.
             </Alert>
+            {needsElevation ? (
+              <Alert tone="warning" title="Elevation helper">
+                This will write a job-scoped request and open a UAC prompt. The helper can only
+                execute this plan; no silent elevation or arbitrary command is possible.
+              </Alert>
+            ) : null}
             <Alert
               tone="warning"
               title={recycleBin ? "Recycle Bin strategy" : "Quarantine strategy"}
@@ -508,6 +579,11 @@ export default function ReviewPage({
           </div>
         ) : null}
 
+        {elevationError ? (
+          <Alert tone="danger" title="Elevation request failed">
+            {elevationError}
+          </Alert>
+        ) : null}
         {executionError ? (
           <Alert tone="danger" title="Execution failed">
             {executionError}
