@@ -18,7 +18,7 @@ describe("Kustos shell", () => {
 
   it("opens Settings from the topbar Options menu", async () => {
     const user = userEvent.setup();
-    const { profileSpy, scopeSpy } = installMockBridge();
+    const { profileSpy, confirmationSpy, scopeSpy } = installMockBridge();
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
@@ -30,6 +30,9 @@ describe("Kustos shell", () => {
 
     await user.selectOptions(screen.getByLabelText("Default scan profile"), "office");
     expect(profileSpy).toHaveBeenCalledWith("office");
+
+    await user.selectOptions(screen.getByLabelText("Confirmation level"), "strict");
+    expect(confirmationSpy).toHaveBeenCalledWith("strict");
 
     await user.type(screen.getByLabelText("Scan roots"), "%TEMP%");
     await user.type(screen.getByLabelText("Protected extensions"), ".docx");

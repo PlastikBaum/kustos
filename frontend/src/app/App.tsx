@@ -246,6 +246,19 @@ export default function App() {
     }
   };
 
+  const handleConfirmationLevelChange = async (level: string) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setConfirmationLevel(level);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
   const handleProfileChange = async (profile: string) => {
     setPolicyError(null);
     setPolicyBusy(true);
@@ -450,6 +463,7 @@ export default function App() {
                   busy={policyBusy}
                   error={policyError}
                   onProfileChange={handleProfileChange}
+                  onConfirmationLevelChange={handleConfirmationLevelChange}
                   onScopeChange={handleScopeChange}
                 />
               )}

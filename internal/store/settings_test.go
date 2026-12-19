@@ -22,7 +22,7 @@ func TestLoadSettingsMissingFileReturnsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSettings() error = %v", err)
 	}
-	if settings.Version != SettingsVersion || len(settings.RuleOverrides) != 0 {
+	if settings.Version != SettingsVersion || len(settings.RuleOverrides) != 0 || settings.ConfirmationLevel != ConfirmationStandard {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 }
@@ -197,6 +197,34 @@ func TestLoadVersion2SettingsMigratesAndNormalizesScope(t *testing.T) {
 	}
 	if len(loaded.ProtectedExtensions) != 2 || loaded.ProtectedExtensions[0] != ".docx" || loaded.ProtectedExtensions[1] != ".xlsx" {
 		t.Fatalf("protected extensions not normalized: %+v", loaded.ProtectedExtensions)
+	}
+}
+
+func TestLoadVersion3SettingsMigratesConfirmationLevel(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.SettingsPath(), []byte(`{"version":3,"profile":"office"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Version != SettingsVersion || loaded.ConfirmationLevel != ConfirmationStandard {
+		t.Fatalf("v3 settings migration failed: %+v", loaded)
+	}
+}
+
+func TestSettingsRejectUnknownConfirmationLevel(t *testing.T) {
+	settings := DefaultSettings()
+	settings.ConfirmationLevel = "relaxed"
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted an unknown confirmation level")
 	}
 }
 

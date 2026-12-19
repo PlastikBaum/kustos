@@ -156,6 +156,7 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 		PolicySignature:    service.currentPolicySignature,
 	})
 	service.authorizer = NewAuthorizer(service.plans, local.SystemClock{}, nil)
+	service.authorizer.SetConfirmationLevelProvider(service.currentConfirmationLevel)
 	if settingsStore != nil {
 		journal := NewFileJournal(settingsStore)
 		executor, err := NewQuarantineExecutor(QuarantineExecutorOptions{
@@ -183,6 +184,12 @@ func (s *Service) currentPolicySignature() string {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.policySignature
+}
+
+func (s *Service) currentConfirmationLevel() string {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return s.currentConfirmationLevelLocked()
 }
 
 func (s *Service) currentProtection() *protect.Policy {

@@ -128,6 +128,13 @@ export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> 
 }
 
 /**
+ * SetConfirmationLevel changes the phrase rules for future plan challenges.
+ */
+export function SetConfirmationLevel(level: string): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(2072334697, level);
+}
+
+/**
  * SetProfile changes the default scan profile.
  */
 export function SetProfile(profile: string): $CancellablePromise<app$0.PolicySettings> {

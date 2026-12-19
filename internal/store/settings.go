@@ -13,7 +13,7 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 3
+	SettingsVersion = 4
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
 
@@ -23,6 +23,11 @@ const (
 	ProfileDeveloper = "developer"
 	// ProfileBoth selects all installed packs by default.
 	ProfileBoth = "both"
+
+	// ConfirmationStandard uses the risk-based confirmation phrase rules.
+	ConfirmationStandard = "standard"
+	// ConfirmationStrict requires the dangerous phrase for every risk level.
+	ConfirmationStrict = "strict"
 )
 
 // ErrSettingsCorrupt marks a settings file that cannot be parsed or validated.
@@ -34,6 +39,7 @@ var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 type Settings struct {
 	Version             int                   `json:"version"`
 	Profile             string                `json:"profile,omitempty"`
+	ConfirmationLevel   string                `json:"confirmationLevel,omitempty"`
 	ScanRoots           []string              `json:"scanRoots,omitempty"`
 	ProtectedExtensions []string              `json:"protectedExtensions,omitempty"`
 	RuleOverrides       []domain.RuleOverride `json:"ruleOverrides,omitempty"`
@@ -41,12 +47,17 @@ type Settings struct {
 
 // DefaultSettings returns an empty user settings document.
 func DefaultSettings() Settings {
-	return Settings{Version: SettingsVersion, Profile: ProfileBoth}
+	return Settings{Version: SettingsVersion, Profile: ProfileBoth, ConfirmationLevel: ConfirmationStandard}
 }
 
 // ValidProfile reports whether profile is one of the supported scan profiles.
 func ValidProfile(profile string) bool {
 	return profile == ProfileOffice || profile == ProfileDeveloper || profile == ProfileBoth
+}
+
+// ValidConfirmationLevel reports whether level is a supported confirmation mode.
+func ValidConfirmationLevel(level string) bool {
+	return level == ConfirmationStandard || level == ConfirmationStrict
 }
 
 // Clone returns a deep copy so callers cannot mutate persisted state through
@@ -70,6 +81,9 @@ func (s Settings) Validate() error {
 	}
 	if !ValidProfile(s.Profile) {
 		return fmt.Errorf("invalid scan profile %q", s.Profile)
+	}
+	if !ValidConfirmationLevel(s.ConfirmationLevel) {
+		return fmt.Errorf("invalid confirmation level %q", s.ConfirmationLevel)
 	}
 	for _, root := range s.ScanRoots {
 		if strings.TrimSpace(root) == "" {
@@ -198,11 +212,14 @@ func (s *Store) SaveSettings(settings Settings) error {
 // NormalizeSettings fills defaults, migrates older versions and normalizes
 // user-entered roots/extensions without discarding meaningful data.
 func NormalizeSettings(settings Settings) Settings {
-	if settings.Version <= 2 {
+	if settings.Version <= 3 {
 		settings.Version = SettingsVersion
 	}
 	if settings.Profile == "" {
 		settings.Profile = ProfileBoth
+	}
+	if settings.ConfirmationLevel == "" {
+		settings.ConfirmationLevel = ConfirmationStandard
 	}
 	settings.ScanRoots = normalizeStrings(settings.ScanRoots, false)
 	settings.ProtectedExtensions = normalizeStrings(settings.ProtectedExtensions, true)

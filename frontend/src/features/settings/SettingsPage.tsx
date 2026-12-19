@@ -8,8 +8,14 @@ type Props = {
   busy?: boolean;
   error?: string | null;
   onProfileChange: (profile: string) => void | Promise<void>;
+  onConfirmationLevelChange: (level: string) => void | Promise<void>;
   onScopeChange: (roots: string[], extensions: string[]) => void | Promise<void>;
 };
+
+const confirmationOptions = [
+  { value: "standard", label: "Risk-based — current phrase rules" },
+  { value: "strict", label: "Strict — always type the dangerous phrase" },
+];
 
 const profileOptions = [
   { value: "both", label: "Both — core, office and developer" },
@@ -37,6 +43,7 @@ export default function SettingsPage({
   busy = false,
   error = null,
   onProfileChange,
+  onConfirmationLevelChange,
   onScopeChange,
 }: Props) {
   const [rootsText, setRootsText] = useState("");
@@ -132,6 +139,39 @@ export default function SettingsPage({
               {error}
             </Alert>
           ) : null}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Execution policy</p>
+            <h3>Confirmation</h3>
+          </div>
+          <span className="pill">Quarantine only</span>
+        </div>
+        <p className="muted panel-intro">
+          Execution currently moves items into the Kustos quarantine and can be restored from
+          History. Permanent deletion is not available. Changing the confirmation level clears
+          outstanding challenges and tokens; existing plans remain valid.
+        </p>
+        <div className="settings-profile">
+          <Field
+            label="Confirmation level"
+            htmlFor="settings-confirmation-level"
+            hint="Strict requires the dangerous phrase for every risk level."
+          >
+            <Select
+              id="settings-confirmation-level"
+              value={policy?.confirmationLevel ?? "standard"}
+              disabled={!policy || busy}
+              options={confirmationOptions}
+              onChange={(event) => void onConfirmationLevelChange(event.target.value)}
+            />
+          </Field>
+          <p className="muted settings-profile__defaults">
+            Current execution strategy: <span className="mono">quarantine</span>
+          </p>
         </div>
       </section>
 

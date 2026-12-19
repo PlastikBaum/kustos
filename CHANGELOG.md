@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Confirmation levels
+
+- Settings schema v4 adds risk-based (`standard`) and strict confirmation levels.
+- Strict always requires the dangerous phrase; changing the level clears
+  outstanding challenges and tokens without invalidating plans.
+- Settings exposes the level and the current quarantine-only strategy.
+
 ### Confirmed Review execution
 
 - Added `ExecutePlan` through Wails and the bridge, including

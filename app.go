@@ -55,6 +55,11 @@ func (k *KustosService) SetScanScope(roots, extensions []string) (app.PolicySett
 	return k.service.SetScanScope(roots, extensions)
 }
 
+// SetConfirmationLevel changes the phrase rules for future plan challenges.
+func (k *KustosService) SetConfirmationLevel(level string) (app.PolicySettings, error) {
+	return k.service.SetConfirmationLevel(level)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

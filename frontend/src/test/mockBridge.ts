@@ -125,11 +125,12 @@ export function samplePlan(overrides: Partial<Plan> = {}): Plan {
   };
 }
 
-export function samplePolicySettings(): PolicySettings {
+export function samplePolicySettings(overrides: Partial<PolicySettings> = {}): PolicySettings {
   return {
     dataDir: "C:\\Users\\test\\AppData\\Local\\Kustos",
-    version: 3,
+    version: 4,
     profile: "both",
+    confirmationLevel: "standard",
     defaultPresetIds: ["builtin.core"],
     scanRoots: [],
     protectedExtensions: [],
@@ -152,6 +153,7 @@ export function samplePolicySettings(): PolicySettings {
       },
     ],
     versions: [{ id: "builtin.core", version: "0.1.0", rules: 4, enabledRules: 4 }],
+    ...overrides,
   };
 }
 
@@ -241,6 +243,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     .spyOn(bridge, "onExecutionProgress")
     .mockReturnValue(() => {});
   const profileSpy = vi.spyOn(bridge, "setProfile").mockResolvedValue(samplePolicySettings());
+  const confirmationSpy = vi
+    .spyOn(bridge, "setConfirmationLevel")
+    .mockResolvedValue(samplePolicySettings({ confirmationLevel: "strict" }));
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -256,6 +261,7 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     executePlanSpy,
     onExecutionProgressSpy,
     profileSpy,
+    confirmationSpy,
     scopeSpy,
     riskSpy,
   };

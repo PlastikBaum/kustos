@@ -33,6 +33,7 @@ type PolicySettings struct {
 	DataDir             string                 `json:"dataDir,omitempty"`
 	Version             int                    `json:"version"`
 	Profile             string                 `json:"profile"`
+	ConfirmationLevel   string                 `json:"confirmationLevel"`
 	DefaultPresetIDs    []string               `json:"defaultPresetIds,omitempty"`
 	ScanRoots           []string               `json:"scanRoots,omitempty"`
 	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
@@ -80,6 +81,7 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 		DataDir:             dataDir,
 		Version:             s.settings.Version,
 		Profile:             s.settings.Profile,
+		ConfirmationLevel:   s.currentConfirmationLevelLocked(),
 		DefaultPresetIDs:    defaultPresetIDsForProfile(s.settings.Profile, s.presets),
 		ScanRoots:           append([]string(nil), s.settings.ScanRoots...),
 		ProtectedExtensions: append([]string(nil), s.settings.ProtectedExtensions...),
@@ -87,6 +89,41 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 		Rules:               rules,
 		Versions:            versions,
 	}, nil
+}
+
+func (s *Service) currentConfirmationLevelLocked() string {
+	if s.settings.ConfirmationLevel == "" {
+		return store.ConfirmationStandard
+	}
+	return s.settings.ConfirmationLevel
+}
+
+// SetConfirmationLevel changes the phrase rules for future challenges and
+// clears outstanding challenges/tokens. Existing plans remain valid.
+func (s *Service) SetConfirmationLevel(level string) (PolicySettings, error) {
+	if !store.ValidConfirmationLevel(level) {
+		return PolicySettings{}, fmt.Errorf("invalid confirmation level %q", level)
+	}
+
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	if s.settings.ConfirmationLevel == level {
+		return s.policySettingsLocked()
+	}
+	next := s.settings.Clone()
+	next.ConfirmationLevel = level
+	next.Version = store.SettingsVersion
+	if s.settingsStore != nil {
+		if err := s.settingsStore.SaveSettings(next); err != nil {
+			return PolicySettings{}, fmt.Errorf("persist settings: %w", err)
+		}
+	}
+	s.settings = next
+	if s.authorizer != nil {
+		s.authorizer.Reset()
+	}
+	return s.policySettingsLocked()
 }
 
 // SetScanScope changes the allow-list of scan roots and user-added protected

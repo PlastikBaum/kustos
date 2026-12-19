@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"kustos/internal/engine"
 	"kustos/internal/platform/fake"
+	"kustos/internal/store"
 )
 
 func testPlan(t *testing.T, id string) (PlanStore, *Authorizer, string) {
@@ -55,6 +57,22 @@ func TestAuthorizerRequiresExactChallengeAndSingleUseToken(t *testing.T) {
 	}
 	if _, err := authorizer.Consume(context.Background(), token); !errors.Is(err, ErrTokenNotFound) {
 		t.Fatalf("second Consume() error = %v, want ErrTokenNotFound", err)
+	}
+}
+
+func TestAuthorizerStrictConfirmationUsesDangerousPrefix(t *testing.T) {
+	_, authorizer, planID := testPlan(t, "plan_strict")
+	authorizer.SetConfirmationLevelProvider(func() string { return store.ConfirmationStrict })
+	challenge, err := authorizer.Challenge(context.Background(), planID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(challenge, "I CONFIRM DANGEROUS ") {
+		t.Fatalf("strict challenge = %q", challenge)
+	}
+	authorizer.Reset()
+	if _, err := authorizer.Confirm(context.Background(), planID, challenge); !errors.Is(err, ErrInvalidChallenge) {
+		t.Fatalf("Confirm() after Reset = %v, want ErrInvalidChallenge", err)
 	}
 }
 

@@ -118,6 +118,7 @@ export interface PolicySettings {
     "dataDir"?: string;
     "version": number;
     "profile": string;
+    "confirmationLevel": string;
     "defaultPresetIds"?: string[] | null;
     "scanRoots"?: string[] | null;
     "protectedExtensions"?: string[] | null;

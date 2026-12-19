@@ -12,6 +12,7 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/store"
 )
 
 const defaultTokenTTL = 10 * time.Minute
@@ -48,9 +49,10 @@ type Authorizer struct {
 	idGenerator func() (string, error)
 	ttl         time.Duration
 
-	mu         sync.Mutex
-	challenges map[string]challengeEntry
-	tokens     map[string]tokenEntry
+	mu                sync.Mutex
+	challenges        map[string]challengeEntry
+	tokens            map[string]tokenEntry
+	confirmationLevel func() string
 }
 
 // NewAuthorizer creates an in-memory authorizer. A nil clock uses wall time and
@@ -74,6 +76,23 @@ func NewAuthorizer(plans PlanStore, clock engine.Clock, idGenerator func() (stri
 
 var _ engine.Authorizer = (*Authorizer)(nil)
 
+// SetConfirmationLevelProvider controls which confirmation phrase rules future
+// challenges use. It does not retroactively change issued challenges/tokens.
+func (a *Authorizer) SetConfirmationLevelProvider(provider func() string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.confirmationLevel = provider
+}
+
+// Reset clears outstanding challenges and tokens. Callers use it when a policy
+// setting changes and older authorization material must no longer be valid.
+func (a *Authorizer) Reset() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.challenges = make(map[string]challengeEntry)
+	a.tokens = make(map[string]tokenEntry)
+}
+
 // Challenge issues a one-time confirmation phrase for an immutable plan. The
 // phrase is displayed to the user and must be typed back to Confirm.
 func (a *Authorizer) Challenge(ctx context.Context, planID string) (string, error) {
@@ -85,11 +104,21 @@ func (a *Authorizer) Challenge(ctx context.Context, planID string) (string, erro
 		return "", err
 	}
 	prefix := "CONFIRM"
-	switch {
-	case plan.RequiresRoot || plan.Risk == domain.RiskDangerous:
+	level := store.ConfirmationStandard
+	if a.confirmationLevel != nil {
+		if configured := a.confirmationLevel(); configured != "" {
+			level = configured
+		}
+	}
+	if level == store.ConfirmationStrict {
 		prefix = "I CONFIRM DANGEROUS"
-	case plan.Risk == domain.RiskCaution:
-		prefix = "CONFIRM PLAN"
+	} else {
+		switch {
+		case plan.RequiresRoot || plan.Risk == domain.RiskDangerous:
+			prefix = "I CONFIRM DANGEROUS"
+		case plan.Risk == domain.RiskCaution:
+			prefix = "CONFIRM PLAN"
+		}
 	}
 	phrase := fmt.Sprintf("%s %s %s", prefix, plan.ID, plan.Hash[:12])
 	a.mu.Lock()

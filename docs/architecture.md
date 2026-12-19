@@ -70,10 +70,11 @@ release; these additions are under `[Unreleased]`):
   and Wails/bridge methods for plan building and confirmation.
 - Durable terminal scan sessions with atomic JSON snapshots and startup restore;
   History lists persisted scans and valid plans.
-- Local settings now cover scan-profile defaults, scan-root allow-listing,
-  user-protected extensions and rule policy overrides. Protection extensions
-  are applied to both scanning and plan precondition checks, and settings that
-  affect scan/protection semantics participate in the plan policy signature.
+- Local settings now cover scan-profile defaults, confirmation level, scan-root
+  allow-listing, user-protected extensions and rule policy overrides.
+  Protection extensions are applied to both scanning and plan precondition
+  checks, and settings that affect scan/protection semantics participate in the
+  plan policy signature.
 - Execution foundation: a narrow `FileActions` move port, a quarantine-style
   local move adapter, an append-only per-execution JSONL journal, and a
   quarantine executor that consumes a confirmation token, revalidates each

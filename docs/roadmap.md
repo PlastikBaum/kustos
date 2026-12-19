@@ -230,9 +230,11 @@ is wired yet.
       and append-only execution journals have storage support; audit UI and
       retention are still pending.
 - [~] Settings/user policy: local rule enable/disable overrides, risk-raise
-      editing, profile selection, scan-root allow-listing, protected extensions
-      and reset UI are implemented; risk thresholds, confirmation levels, trash
+      editing, profile selection, scan-root allow-listing, protected extensions,
+      confirmation levels and reset UI are implemented; risk thresholds, trash
       strategy and retention remain.
+- [x] Add confirmation levels (risk-based standard / strict dangerous phrase)
+      and clear outstanding challenges/tokens when the level changes.
 - [x] Restrict rules to configured scan roots without weakening protected-root
       checks; invalid roots reject the save/scan.
 - [x] Add user-protected file extensions on top of the built-in hard protection

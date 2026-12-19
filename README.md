@@ -16,8 +16,9 @@ confirm → quarantine is wired; History lists persisted scans, plans and
 executions and supports restoring quarantined items. The Community navigation
 window is reserved as a local-only placeholder. Recycle-bin/permanent-delete
 strategies, the elevation helper, audit retention, packaging and full settings
-remain incomplete. The CLI has no execution command, and permanent deletion is
-not available in this build.
+remain incomplete. Confirmation can be risk-based or strict and Settings exposes
+both. The CLI has no execution command, and permanent deletion is not available
+in this build.
 
 ## Stack
 

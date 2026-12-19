@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"kustos/internal/domain"
@@ -251,6 +253,60 @@ func TestSetRuleRiskRejectsLoweringAndPreservesEnableOverride(t *testing.T) {
 	defer service.settingsMu.RUnlock()
 	if len(service.settings.RuleOverrides) != 1 || service.settings.RuleOverrides[0].Enabled == nil || *service.settings.RuleOverrides[0].Enabled || service.settings.RuleOverrides[0].Risk == nil {
 		t.Fatalf("merged override = %+v", service.settings.RuleOverrides)
+	}
+}
+
+func TestSetConfirmationLevelPersistsAndClearsAuthorization(t *testing.T) {
+	service, st := newSettingsService(t)
+	plan := persistencePlan("plan_confirmation", service.currentPolicySignature())
+	if err := service.plans.Save(plan); err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := service.PlanChallenge(plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(challenge, "CONFIRM ") {
+		t.Fatalf("standard safe challenge = %q", challenge)
+	}
+	token, err := service.ConfirmPlan(plan.ID, challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings, err := service.SetConfirmationLevel(store.ConfirmationStrict)
+	if err != nil {
+		t.Fatalf("SetConfirmationLevel() error = %v", err)
+	}
+	if settings.ConfirmationLevel != store.ConfirmationStrict {
+		t.Fatalf("confirmation level = %q", settings.ConfirmationLevel)
+	}
+	if _, err := service.authorizer.Consume(context.Background(), token); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("old token Consume() = %v, want ErrTokenNotFound", err)
+	}
+	if _, err := service.GetPlan(plan.ID); err != nil {
+		t.Fatalf("confirmation level invalidated the plan: %v", err)
+	}
+	challenge, err = service.PlanChallenge(plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(challenge, "I CONFIRM DANGEROUS ") {
+		t.Fatalf("strict challenge = %q", challenge)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ConfirmationLevel != store.ConfirmationStrict {
+		t.Fatalf("persisted confirmation level = %q", loaded.ConfirmationLevel)
+	}
+}
+
+func TestSetConfirmationLevelRejectsUnknown(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetConfirmationLevel("relaxed"); err == nil {
+		t.Fatal("SetConfirmationLevel() accepted an unknown level")
 	}
 }
 

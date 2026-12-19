@@ -1595,3 +1595,49 @@ Confirmation/cleanup policy settings now that execution exists: configurable
 confirmation levels, recycle-bin versus quarantine strategy, retention and
 cleanup of quarantine, plus audit history surfaces. Permanent deletion should
 remain explicit and disabled by default.
+
+## 2026-12-19 — Round 11: confirmation levels
+
+Priority selected: make confirmation friction user-configurable without adding
+another trash strategy yet.
+
+### Implemented
+
+- Settings schema v4:
+  - `confirmationLevel` with `standard` and `strict`;
+  - default is `standard`;
+  - v1/v2/v3 documents migrate to v4 and default to standard.
+- Authorizer:
+  - challenge prefix uses the live confirmation-level provider;
+  - standard keeps the risk-based prefixes;
+  - strict always uses `I CONFIRM DANGEROUS`;
+  - `SetConfirmationLevelProvider` and `Reset` added.
+- Service:
+  - `SetConfirmationLevel` validates, persists, updates state and clears
+    outstanding challenges/tokens;
+  - changing the level does not invalidate plans or their policy signature;
+  - confirmation level is included in `PolicySettings`.
+- Wails/bridge:
+  - `SetConfirmationLevel` binding;
+  - Settings page has a confirmation-level selector and shows the current
+    quarantine-only strategy.
+- Still no recycle-bin/permanent-delete strategy; quarantine remains the only
+  execution action.
+
+### Verification
+
+- Store tests: v3 migration, default level, invalid level rejection.
+- Authorizer tests: strict prefix for a safe plan; reset invalidates a challenge.
+- Service tests: level persistence, token clearing, plan remains valid, strict
+  challenge prefix after change.
+- Frontend tests: 30 tests; Settings selection calls the bridge.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Execution strategy settings: implement Windows Recycle Bin as an explicit
+alternative to Kustos quarantine, journal it separately, show the strategy in
+Review/History, and make clear that Kustos cannot restore a recycle-bin item.
+Permanent deletion remains disabled.
