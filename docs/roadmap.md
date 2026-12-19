@@ -279,9 +279,10 @@ is wired yet.
       require a non-empty license and the builtin namespace is reserved; the
       project licence decision and deeper source metadata review remain.
 - [~] Add signature/verified-publisher support: Ed25519 preset signatures,
-      local trusted-key storage, CLI trust/sign commands and import blocking on
-      unknown/invalid signatures exist; trust-key UI and publisher update flows
-      remain. Unsigned packs stay allowed with a warning.
+      local trusted-key storage, CLI trust/sign commands, Community trusted-key
+      management and import blocking on unknown/invalid signatures exist;
+      publisher update/rotation flows remain. Unsigned packs stay allowed with a
+      warning.
 - [ ] Add diff/changelog views so pack updates never silently change rule
       behaviour.
 - [ ] Add import adapters for declarative community formats where licensing

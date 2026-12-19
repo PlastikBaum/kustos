@@ -103,6 +103,16 @@ func (k *KustosService) ImportUserPreset(path string) (app.UserPackPreview, erro
 	return k.service.ImportUserPreset(path)
 }
 
+// ListTrustedKeys lists locally trusted preset signing keys.
+func (k *KustosService) ListTrustedKeys() ([]app.TrustedKeySummary, error) {
+	return k.service.ListTrustedKeys()
+}
+
+// TrustPresetKey registers a local base64 Ed25519 public key.
+func (k *KustosService) TrustPresetKey(keyID, publisher, publicKeyPath string) (app.TrustedKeySummary, error) {
+	return k.service.TrustPresetKey(keyID, publisher, publicKeyPath)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

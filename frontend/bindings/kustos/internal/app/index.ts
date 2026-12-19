@@ -24,6 +24,7 @@ export type {
     ScanPageRequest,
     ScanStartRequest,
     ScanStartResult,
+    TrustedKeySummary,
     UserPackPreview,
     UserPackRuleSummary
 } from "./models.js";

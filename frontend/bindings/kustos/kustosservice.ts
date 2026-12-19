@@ -128,6 +128,13 @@ export function ListScans(): $CancellablePromise<app$0.ScanListEntry[] | null> {
 }
 
 /**
+ * ListTrustedKeys lists locally trusted preset signing keys.
+ */
+export function ListTrustedKeys(): $CancellablePromise<app$0.TrustedKeySummary[] | null> {
+    return $Call.ByID(1288772631);
+}
+
+/**
  * PlanChallenge issues a confirmation phrase for a plan.
  */
 export function PlanChallenge(planID: string): $CancellablePromise<string> {
@@ -226,6 +233,13 @@ export function SetScanScope(roots: string[] | null, extensions: string[] | null
  */
 export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<app$0.ScanStartResult> {
     return $Call.ByID(3221379825, request);
+}
+
+/**
+ * TrustPresetKey registers a local base64 Ed25519 public key.
+ */
+export function TrustPresetKey(keyID: string, publisher: string, publicKeyPath: string): $CancellablePromise<app$0.TrustedKeySummary> {
+    return $Call.ByID(840062612, keyID, publisher, publicKeyPath);
 }
 
 /**

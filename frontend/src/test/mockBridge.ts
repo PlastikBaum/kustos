@@ -13,6 +13,7 @@ import type {
   QuarantineCleanupResult,
   ScanListEntry,
   ScanPage as ScanPageModel,
+  TrustedKeySummary,
   UserPackPreview,
 } from "../lib/bridge";
 import { bridge, Risk, ScanStatus } from "../lib/bridge";
@@ -274,6 +275,16 @@ export function sampleCleanupResult(overrides: Partial<QuarantineCleanupResult> 
   return { purged: 1, failed: 0, bytes: 1024, ...overrides };
 }
 
+export function sampleTrustedKey(overrides: Partial<TrustedKeySummary> = {}): TrustedKeySummary {
+  return {
+    keyId: "publisher.test",
+    publisher: "Example Publisher",
+    fingerprint: "a".repeat(64),
+    addedAt: "2026-12-19T08:00:00Z",
+    ...overrides,
+  };
+}
+
 export function sampleUserPackPreview(overrides: Partial<UserPackPreview> = {}): UserPackPreview {
   return {
     id: "community.demo",
@@ -356,6 +367,10 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const importUserPackSpy = vi
     .spyOn(bridge, "importUserPreset")
     .mockResolvedValue(sampleUserPackPreview());
+  const listTrustedKeysSpy = vi.spyOn(bridge, "listTrustedKeys").mockResolvedValue([]);
+  const trustPresetKeySpy = vi
+    .spyOn(bridge, "trustPresetKey")
+    .mockResolvedValue(sampleTrustedKey());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -378,6 +393,8 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     purgeCleanupSpy,
     previewUserPackSpy,
     importUserPackSpy,
+    listTrustedKeysSpy,
+    trustPresetKeySpy,
     scopeSpy,
     riskSpy,
   };

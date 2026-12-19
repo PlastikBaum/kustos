@@ -2240,3 +2240,46 @@ Choose the project license, then ship a signed/public release and add
 MSIX/NSIS installer work. The portable bundle remains the release artifact for
 now. After the license decision, continue pack enable/pin/rollback and trust-key
 UI.
+
+## 2026-12-19 — Round 24: trusted publisher key management UI
+
+Priority selected: make the signature trust boundary usable from the desktop
+without the CLI, while keeping key trust local and explicit.
+
+### Implemented
+
+- Wails methods:
+  - `ListTrustedKeys()`;
+  - `TrustPresetKey(keyID, publisher, publicKeyPath)`.
+- Service:
+  - returns sorted key summaries with SHA-256 public-key fingerprints and
+    added time;
+  - reads only a small local regular file;
+  - delegates key validation/storage to the existing trusted-key store;
+  - no network discovery or automatic trust.
+- Bridge and generated bindings.
+- Community page:
+  - trusted publishers table with key id, publisher, fingerprint and added
+    time;
+  - local key registration fields;
+  - success/error feedback;
+  - re-runs an existing preset preview after trust so signature status updates;
+  - no key removal/rotation yet.
+- Signature verification and import blocking now have both CLI and desktop
+  trust entry points.
+
+### Verification
+
+- Service test covers key registration, fingerprint length, listing and invalid
+  key id rejection.
+- Frontend tests: 8 files, 36 tests, including trusted-key listing and
+  registration.
+- Typecheck passes.
+- Existing signed/unsigned import tests still pass.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Project license and public/signed release decision (still a human decision),
+MSIX/NSIS installer work, then pack enable/pin/rollback and key rotation.

@@ -270,6 +270,16 @@ export enum ScanStatus {
 };
 
 /**
+ * TrustedKeySummary is the UI-facing view of a locally trusted publisher key.
+ */
+export interface TrustedKeySummary {
+    "keyId": string;
+    "publisher": string;
+    "fingerprint": string;
+    "addedAt": string;
+}
+
+/**
  * UserPackPreview is a read-only import report for one local preset file.
  */
 export interface UserPackPreview {

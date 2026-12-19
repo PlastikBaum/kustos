@@ -76,6 +76,12 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Trusted publisher key UI
+
+- Community now lists locally trusted Ed25519 publisher keys with SHA-256
+  fingerprints and registers keys from local files.
+- No network key discovery; key removal/rotation remains pending.
+
 ### Portable release bundle
 
 - Added `scripts/release.ps1` with verification, license gate, version-injected

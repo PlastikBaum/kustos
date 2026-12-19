@@ -14,6 +14,7 @@ import type {
   ScanPageRequest,
   ScanStartRequest,
   ScanStartResult,
+  TrustedKeySummary,
   UserPackPreview,
   UserPackRuleSummary,
 } from "../../bindings/kustos/internal/app/models";
@@ -47,6 +48,7 @@ export type {
   ScanPageRequest,
   ScanStartRequest,
   ScanStartResult,
+  TrustedKeySummary,
   UserPackPreview,
   UserPackRuleSummary,
 };
@@ -75,6 +77,9 @@ export const bridge = {
   launchElevationJob: (jobID: string) => KustosService.LaunchElevationJob(jobID),
   previewUserPreset: (path: string) => KustosService.PreviewUserPreset(path),
   importUserPreset: (path: string) => KustosService.ImportUserPreset(path),
+  listTrustedKeys: () => KustosService.ListTrustedKeys(),
+  trustPresetKey: (keyID: string, publisher: string, publicKeyPath: string) =>
+    KustosService.TrustPresetKey(keyID, publisher, publicKeyPath),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>
