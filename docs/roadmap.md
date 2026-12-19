@@ -237,7 +237,10 @@ is wired yet.
 - [~] Settings/user policy: local rule enable/disable overrides, risk-raise
       editing, profile selection, scan-root allow-listing, protected extensions,
       confirmation levels, execution strategy and reset UI are implemented;
-      risk thresholds, permanent-delete policy and retention remain.
+      risk thresholds, permanent-delete policy and retention UI remain.
+- [~] Quarantine retention and explicit cleanup: retention days, expired-item
+      preview, typed cleanup phrase, permanent-delete port and purge journal
+      records exist in the backend; Settings/History UI and Wails bindings remain.
 - [x] Add confirmation levels (risk-based standard / strict dangerous phrase)
       and clear outstanding challenges/tokens when the level changes.
 - [x] Add execution strategy selection (Kustos quarantine / Windows Recycle

@@ -358,6 +358,30 @@ func TestSetExecutionStrategyRejectsUnknown(t *testing.T) {
 	}
 }
 
+func TestSetQuarantineRetentionDaysPersists(t *testing.T) {
+	service, st := newSettingsService(t)
+	if settings, err := service.GetPolicySettings(); err != nil || settings.QuarantineRetentionDays != 0 {
+		t.Fatalf("default retention = %d, error = %v", settings.QuarantineRetentionDays, err)
+	}
+	settings, err := service.SetQuarantineRetentionDays(30)
+	if err != nil {
+		t.Fatalf("SetQuarantineRetentionDays() error = %v", err)
+	}
+	if settings.QuarantineRetentionDays != 30 {
+		t.Fatalf("retention = %d", settings.QuarantineRetentionDays)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.QuarantineRetentionDays != 30 {
+		t.Fatalf("persisted retention = %d", loaded.QuarantineRetentionDays)
+	}
+	if _, err := service.SetQuarantineRetentionDays(366); err == nil {
+		t.Fatal("SetQuarantineRetentionDays() accepted an out-of-range value")
+	}
+}
+
 func TestSetScanScopePersistsAndInvalidatesPlans(t *testing.T) {
 	service, st := newSettingsService(t)
 	oldSignature := service.currentPolicySignature()

@@ -23,7 +23,8 @@ func TestLoadSettingsMissingFileReturnsDefaults(t *testing.T) {
 		t.Fatalf("LoadSettings() error = %v", err)
 	}
 	if settings.Version != SettingsVersion || len(settings.RuleOverrides) != 0 ||
-		settings.ConfirmationLevel != ConfirmationStandard || settings.ExecutionStrategy != ExecutionStrategyQuarantine {
+		settings.ConfirmationLevel != ConfirmationStandard || settings.ExecutionStrategy != ExecutionStrategyQuarantine ||
+		settings.QuarantineRetentionDays != 0 {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 }
@@ -238,6 +239,38 @@ func TestLoadVersion4SettingsMigratesExecutionStrategy(t *testing.T) {
 	}
 	if loaded.Version != SettingsVersion || loaded.ExecutionStrategy != ExecutionStrategyQuarantine || loaded.ConfirmationLevel != ConfirmationStrict {
 		t.Fatalf("v4 settings migration failed: %+v", loaded)
+	}
+}
+
+func TestLoadVersion5SettingsMigratesRetentionDefault(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.SettingsPath(), []byte(`{"version":5,"profile":"developer","executionStrategy":"recycle-bin"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Version != SettingsVersion || loaded.QuarantineRetentionDays != 0 || loaded.ExecutionStrategy != ExecutionStrategyRecycleBin {
+		t.Fatalf("v5 settings migration failed: %+v", loaded)
+	}
+}
+
+func TestSettingsRejectInvalidQuarantineRetention(t *testing.T) {
+	settings := DefaultSettings()
+	settings.QuarantineRetentionDays = -1
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted negative retention")
+	}
+	settings.QuarantineRetentionDays = 366
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted out-of-range retention")
 	}
 }
 

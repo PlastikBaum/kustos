@@ -30,17 +30,18 @@ type PolicyRule struct {
 
 // PolicySettings is the complete current local policy view.
 type PolicySettings struct {
-	DataDir             string                 `json:"dataDir,omitempty"`
-	Version             int                    `json:"version"`
-	Profile             string                 `json:"profile"`
-	ConfirmationLevel   string                 `json:"confirmationLevel"`
-	ExecutionStrategy   string                 `json:"executionStrategy"`
-	DefaultPresetIDs    []string               `json:"defaultPresetIds,omitempty"`
-	ScanRoots           []string               `json:"scanRoots,omitempty"`
-	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
-	RuleOverrideCount   int                    `json:"ruleOverrideCount"`
-	Rules               []PolicyRule           `json:"rules"`
-	Versions            []domain.PresetVersion `json:"versions,omitempty"`
+	DataDir                 string                 `json:"dataDir,omitempty"`
+	Version                 int                    `json:"version"`
+	Profile                 string                 `json:"profile"`
+	ConfirmationLevel       string                 `json:"confirmationLevel"`
+	ExecutionStrategy       string                 `json:"executionStrategy"`
+	QuarantineRetentionDays int                    `json:"quarantineRetentionDays"`
+	DefaultPresetIDs        []string               `json:"defaultPresetIds,omitempty"`
+	ScanRoots               []string               `json:"scanRoots,omitempty"`
+	ProtectedExtensions     []string               `json:"protectedExtensions,omitempty"`
+	RuleOverrideCount       int                    `json:"ruleOverrideCount"`
+	Rules                   []PolicyRule           `json:"rules"`
+	Versions                []domain.PresetVersion `json:"versions,omitempty"`
 }
 
 // GetPolicySettings returns all installed rules with the user's effective
@@ -79,17 +80,18 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 		dataDir = s.settingsStore.Dir()
 	}
 	return PolicySettings{
-		DataDir:             dataDir,
-		Version:             s.settings.Version,
-		Profile:             s.settings.Profile,
-		ConfirmationLevel:   s.currentConfirmationLevelLocked(),
-		ExecutionStrategy:   s.currentExecutionStrategyLocked(),
-		DefaultPresetIDs:    defaultPresetIDsForProfile(s.settings.Profile, s.presets),
-		ScanRoots:           append([]string(nil), s.settings.ScanRoots...),
-		ProtectedExtensions: append([]string(nil), s.settings.ProtectedExtensions...),
-		RuleOverrideCount:   len(s.settings.RuleOverrides),
-		Rules:               rules,
-		Versions:            versions,
+		DataDir:                 dataDir,
+		Version:                 s.settings.Version,
+		Profile:                 s.settings.Profile,
+		ConfirmationLevel:       s.currentConfirmationLevelLocked(),
+		ExecutionStrategy:       s.currentExecutionStrategyLocked(),
+		QuarantineRetentionDays: s.settings.QuarantineRetentionDays,
+		DefaultPresetIDs:        defaultPresetIDsForProfile(s.settings.Profile, s.presets),
+		ScanRoots:               append([]string(nil), s.settings.ScanRoots...),
+		ProtectedExtensions:     append([]string(nil), s.settings.ProtectedExtensions...),
+		RuleOverrideCount:       len(s.settings.RuleOverrides),
+		Rules:                   rules,
+		Versions:                versions,
 	}, nil
 }
 
@@ -192,6 +194,29 @@ func (s *Service) SetExecutionStrategy(strategy string) (PolicySettings, error) 
 	if s.authorizer != nil {
 		s.authorizer.Reset()
 	}
+	return s.policySettingsLocked()
+}
+
+// SetQuarantineRetentionDays configures the expiry threshold for explicit
+// quarantine cleanup. Zero means keep forever; no item is deleted automatically.
+func (s *Service) SetQuarantineRetentionDays(days int) (PolicySettings, error) {
+	if days < 0 || days > 365 {
+		return PolicySettings{}, fmt.Errorf("invalid quarantine retention days %d", days)
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	if s.settings.QuarantineRetentionDays == days {
+		return s.policySettingsLocked()
+	}
+	next := s.settings.Clone()
+	next.QuarantineRetentionDays = days
+	next.Version = store.SettingsVersion
+	if s.settingsStore != nil {
+		if err := s.settingsStore.SaveSettings(next); err != nil {
+			return PolicySettings{}, fmt.Errorf("persist settings: %w", err)
+		}
+	}
+	s.settings = next
 	return s.policySettingsLocked()
 }
 

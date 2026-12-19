@@ -202,6 +202,12 @@ func (s *Service) currentExecutionStrategy() string {
 	return s.settings.ExecutionStrategy
 }
 
+func (s *Service) currentQuarantineRetentionDays() int {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return s.settings.QuarantineRetentionDays
+}
+
 func (s *Service) currentProtection() *protect.Policy {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()

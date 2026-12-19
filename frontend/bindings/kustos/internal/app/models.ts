@@ -76,6 +76,7 @@ export interface ExecutionSummary {
     "failed": number;
     "restored": number;
     "rollbackFailed": number;
+    "purged": number;
 }
 
 /**
@@ -138,6 +139,7 @@ export interface PolicySettings {
     "profile": string;
     "confirmationLevel": string;
     "executionStrategy": string;
+    "quarantineRetentionDays": number;
     "defaultPresetIds"?: string[] | null;
     "scanRoots"?: string[] | null;
     "protectedExtensions"?: string[] | null;

@@ -13,7 +13,7 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 5
+	SettingsVersion = 6
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
 
@@ -42,13 +42,14 @@ var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 // complete policy overrides; unknown targets and risk lowers are validated by
 // the policy resolver before SaveSettings is called.
 type Settings struct {
-	Version             int                   `json:"version"`
-	Profile             string                `json:"profile,omitempty"`
-	ConfirmationLevel   string                `json:"confirmationLevel,omitempty"`
-	ExecutionStrategy   string                `json:"executionStrategy,omitempty"`
-	ScanRoots           []string              `json:"scanRoots,omitempty"`
-	ProtectedExtensions []string              `json:"protectedExtensions,omitempty"`
-	RuleOverrides       []domain.RuleOverride `json:"ruleOverrides,omitempty"`
+	Version                 int                   `json:"version"`
+	Profile                 string                `json:"profile,omitempty"`
+	ConfirmationLevel       string                `json:"confirmationLevel,omitempty"`
+	ExecutionStrategy       string                `json:"executionStrategy,omitempty"`
+	QuarantineRetentionDays int                   `json:"quarantineRetentionDays,omitempty"`
+	ScanRoots               []string              `json:"scanRoots,omitempty"`
+	ProtectedExtensions     []string              `json:"protectedExtensions,omitempty"`
+	RuleOverrides           []domain.RuleOverride `json:"ruleOverrides,omitempty"`
 }
 
 // DefaultSettings returns an empty user settings document.
@@ -103,6 +104,9 @@ func (s Settings) Validate() error {
 	}
 	if !ValidExecutionStrategy(s.ExecutionStrategy) {
 		return fmt.Errorf("invalid execution strategy %q", s.ExecutionStrategy)
+	}
+	if s.QuarantineRetentionDays < 0 || s.QuarantineRetentionDays > 365 {
+		return fmt.Errorf("invalid quarantine retention days %d", s.QuarantineRetentionDays)
 	}
 	for _, root := range s.ScanRoots {
 		if strings.TrimSpace(root) == "" {
@@ -231,7 +235,7 @@ func (s *Store) SaveSettings(settings Settings) error {
 // NormalizeSettings fills defaults, migrates older versions and normalizes
 // user-entered roots/extensions without discarding meaningful data.
 func NormalizeSettings(settings Settings) Settings {
-	if settings.Version <= 4 {
+	if settings.Version <= 5 {
 		settings.Version = SettingsVersion
 	}
 	if settings.Profile == "" {

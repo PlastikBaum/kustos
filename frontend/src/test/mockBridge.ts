@@ -132,6 +132,7 @@ export function samplePolicySettings(overrides: Partial<PolicySettings> = {}): P
     profile: "both",
     confirmationLevel: "standard",
     executionStrategy: "quarantine",
+    quarantineRetentionDays: 0,
     defaultPresetIds: ["builtin.core"],
     scanRoots: [],
     protectedExtensions: [],
@@ -198,6 +199,7 @@ export function sampleExecutionSummary(overrides: Partial<ExecutionSummary> = {}
     failed: 0,
     restored: 0,
     rollbackFailed: 0,
+    purged: 0,
     ...overrides,
   };
 }

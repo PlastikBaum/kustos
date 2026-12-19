@@ -1745,3 +1745,63 @@ filterable in the desktop UI before adding another destructive policy surface.
 Quarantine retention and explicit cleanup. This will require a separate
 strong-confirmation path and an audit trail for irreversible cleanup; permanent
 deletion remains disabled until that path is implemented and tested.
+
+## 2026-12-19 — Round 14: quarantine retention and explicit cleanup backend
+
+Priority selected: implement the irreversible cleanup path in the backend first,
+with a typed phrase tied to the exact expired item set. UI and Wails bindings
+remain pending.
+
+### Implemented
+
+- Settings schema v6:
+  - `quarantineRetentionDays`, 0–365, default 0 (keep forever);
+  - v5→v6 migration.
+- Service `SetQuarantineRetentionDays` persists the threshold without changing
+  plan policy or existing authorization.
+- `FileActions.PermanentDelete` port and local implementation:
+  - only used by explicit quarantine cleanup;
+  - rejects reparse points and volume roots;
+  - verifies the source disappears after permanent removal.
+- Executor cleanup methods:
+  - `PreviewQuarantineCleanup` lists applied Kustos-quarantine items older than
+    the retention window;
+  - preview includes original source, quarantine destination, size, applied
+    time and a phrase bound to the exact item set;
+  - `PurgeExpiredQuarantine` validates the phrase, journals `purge-intent`
+    before deletion, permanently deletes only paths inside the quarantine root,
+    verifies removal and journals `purged`/`purge-failed`;
+  - recycle-bin entries are never eligible;
+  - zero retention returns an empty preview.
+- Execution summary/detail:
+  - added `purged` count and purge journal statuses;
+  - Undo explicitly skips purged/purge-intent/purge-failed items;
+  - History audit events will show purge records.
+- Service wrappers:
+  - `PreviewQuarantineCleanup`;
+  - `PurgeExpiredQuarantine`.
+- No Wails binding or Settings/History cleanup UI was added yet; normal plan
+  execution still has no permanent-delete strategy.
+
+### Verification
+
+- Store tests: v5→v6 migration, default retention, invalid range rejection.
+- Service tests: retention persistence and empty-expired cleanup behavior.
+- Executor tests:
+  - retention-0 preview is empty;
+  - aged quarantine item appears in preview with a phrase;
+  - wrong phrase leaves item intact;
+  - correct phrase removes the quarantine file;
+  - summary reports purged=1, applied=0, restorable=0;
+  - Undo cannot restore a purged item;
+  - post-purge preview is empty.
+- Frontend typecheck passes; frontend tests remain 33 passing.
+- Go tests pass.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Wire retention preview/purge to Wails/bridge and add a Settings cleanup dialog:
+show expired items, require the exact phrase, and display purge results. Keep
+permanent deletion of normal plan items disabled.

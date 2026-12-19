@@ -122,6 +122,23 @@ func TestServiceExecutesListsAndUndoesPlan(t *testing.T) {
 	}
 }
 
+func TestServiceQuarantineCleanupWithNoExpiredItems(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetQuarantineRetentionDays(30); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := service.PreviewQuarantineCleanup()
+	if err != nil {
+		t.Fatalf("PreviewQuarantineCleanup() error = %v", err)
+	}
+	if preview.Total != 0 || preview.Phrase != "" {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if _, err := service.PurgeExpiredQuarantine(""); !errors.Is(err, ErrNoExpiredQuarantine) {
+		t.Fatalf("PurgeExpiredQuarantine() error = %v, want ErrNoExpiredQuarantine", err)
+	}
+}
+
 func TestServiceExecutionUnavailableWithoutStore(t *testing.T) {
 	service, err := New()
 	if err != nil {

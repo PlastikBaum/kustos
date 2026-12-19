@@ -45,6 +45,7 @@ type ExecutionSummary struct {
 	Failed         int         `json:"failed"`
 	Restored       int         `json:"restored"`
 	RollbackFailed int         `json:"rollbackFailed"`
+	Purged         int         `json:"purged"`
 }
 
 // ExecutionItem is the current state of one candidate in an execution.
@@ -100,6 +101,25 @@ func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(en
 		return ExecutionSummary{}, err
 	}
 	return s.executionSummary(executionID)
+}
+
+// PreviewQuarantineCleanup lists quarantine items older than the configured
+// retention window. It is read-only.
+func (s *Service) PreviewQuarantineCleanup() (QuarantineCleanupPreview, error) {
+	if s.executor == nil {
+		return QuarantineCleanupPreview{}, ErrExecutionUnavailable
+	}
+	return s.executor.PreviewQuarantineCleanup(s.currentQuarantineRetentionDays())
+}
+
+// PurgeExpiredQuarantine permanently removes expired Kustos quarantine items
+// after the caller types the exact preview phrase. Recycle Bin items are never
+// part of this operation.
+func (s *Service) PurgeExpiredQuarantine(phrase string) (QuarantineCleanupResult, error) {
+	if s.executor == nil {
+		return QuarantineCleanupResult{}, ErrExecutionUnavailable
+	}
+	return s.executor.PurgeExpiredQuarantine(context.Background(), phrase, s.currentQuarantineRetentionDays())
 }
 
 // UndoExecution restores applied quarantine items and returns the updated
@@ -267,6 +287,8 @@ func summarizeExecution(entries []JournalEntry) (ExecutionSummary, []ExecutionIt
 			summary.Restored++
 		case JournalRollbackFailed:
 			summary.RollbackFailed++
+		case JournalPurged:
+			summary.Purged++
 		}
 	}
 	return summary, items

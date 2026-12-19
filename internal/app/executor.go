@@ -146,7 +146,8 @@ func (e *QuarantineExecutor) Undo(ctx context.Context, executionID string, progr
 		if !ok {
 			continue
 		}
-		if lastByCandidate[candidateID].Status == JournalRolledBack {
+		lastStatus := lastByCandidate[candidateID].Status
+		if lastStatus == JournalRolledBack || lastStatus == JournalPurgeIntent || lastStatus == JournalPurged || lastStatus == JournalPurgeFailed {
 			continue
 		}
 		status, err := e.restoreCandidate(ctx, application)

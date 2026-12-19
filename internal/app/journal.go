@@ -28,6 +28,9 @@ const (
 	JournalRollbackIntent     = "rollback-intent"
 	JournalRolledBack         = "rolled-back"
 	JournalRollbackFailed     = "rollback-failed"
+	JournalPurgeIntent        = "purge-intent"
+	JournalPurged             = "purged"
+	JournalPurgeFailed        = "purge-failed"
 )
 
 // JournalEntry is one append-only journal record. An intent record must be

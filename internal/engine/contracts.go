@@ -97,6 +97,9 @@ type Authorizer interface {
 type FileActions interface {
 	Move(ctx context.Context, source, destination string) error
 	Recycle(ctx context.Context, source string) error
+	// PermanentDelete removes an item without a trash/undo path. It is reserved
+	// for explicitly confirmed quarantine cleanup, never normal plan execution.
+	PermanentDelete(ctx context.Context, source string) error
 }
 
 // ExecutionProgress is an intentionally small, batchable progress event.

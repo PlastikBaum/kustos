@@ -24,6 +24,7 @@ type executorFixture struct {
 	journal    *FileJournal
 	token      string
 	store      *store.Store
+	clock      *fake.Clock
 }
 
 type fakeExecutorActions struct {
@@ -36,6 +37,10 @@ func (f *fakeExecutorActions) Move(context.Context, string, string) error {
 
 func (f *fakeExecutorActions) Recycle(_ context.Context, source string) error {
 	f.recycled = append(f.recycled, source)
+	return os.RemoveAll(source)
+}
+
+func (f *fakeExecutorActions) PermanentDelete(_ context.Context, source string) error {
 	return os.RemoveAll(source)
 }
 
@@ -62,7 +67,8 @@ func newExecutorFixtureWith(t *testing.T, candidate domain.Candidate, preconditi
 		t.Fatalf("save plan: %v", err)
 	}
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	authorizer := NewAuthorizer(plans, fake.Clock{NowTime: now}, nil)
+	clock := &fake.Clock{NowTime: now}
+	authorizer := NewAuthorizer(plans, clock, nil)
 	challenge, err := authorizer.Challenge(context.Background(), plan.ID)
 	if err != nil {
 		t.Fatalf("Challenge() error = %v", err)
@@ -83,7 +89,7 @@ func newExecutorFixtureWith(t *testing.T, candidate domain.Candidate, preconditi
 		Process:         process,
 		Actions:         actions,
 		Journal:         journal,
-		Clock:           fake.Clock{NowTime: now},
+		Clock:           clock,
 		Protection:      func() *protect.Policy { return protect.New(nil, nil, nil) },
 		PolicySignature: func() string { return executorPolicySignature },
 		Strategy:        func() string { return strategy },
@@ -93,7 +99,7 @@ func newExecutorFixtureWith(t *testing.T, candidate domain.Candidate, preconditi
 	if err != nil {
 		t.Fatalf("NewQuarantineExecutor() error = %v", err)
 	}
-	return executorFixture{executor: executor, authorizer: authorizer, journal: journal, token: token, store: st}
+	return executorFixture{executor: executor, authorizer: authorizer, journal: journal, token: token, store: st, clock: clock}
 }
 
 func fileExecutorFixture(t *testing.T, process fake.Processes, requires domain.Requires) (domain.Candidate, domain.CandidatePrecondition, executorFixture) {
@@ -158,6 +164,65 @@ func TestQuarantineExecutorMovesFileAndConsumesToken(t *testing.T) {
 	}
 	if _, err := fixture.authorizer.Consume(context.Background(), fixture.token); !errors.Is(err, ErrTokenNotFound) {
 		t.Fatalf("token reuse error = %v, want ErrTokenNotFound", err)
+	}
+}
+
+func TestQuarantineCleanupPreviewAndPurge(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	fixture.clock.NowTime = fixture.clock.NowTime.Add(48 * time.Hour)
+
+	empty, err := fixture.executor.PreviewQuarantineCleanup(0)
+	if err != nil || empty.Total != 0 {
+		t.Fatalf("retention-0 preview = %+v, error = %v", empty, err)
+	}
+	preview, err := fixture.executor.PreviewQuarantineCleanup(1)
+	if err != nil {
+		t.Fatalf("PreviewQuarantineCleanup() error = %v", err)
+	}
+	if preview.Total != 1 || preview.Items[0].CandidateID != candidate.ID || preview.Phrase == "" {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if _, err := fixture.executor.PurgeExpiredQuarantine(context.Background(), "wrong", 1); !errors.Is(err, ErrCleanupPhrase) {
+		t.Fatalf("Purge(wrong phrase) error = %v, want ErrCleanupPhrase", err)
+	}
+	destination := preview.Items[0].Destination
+	if _, err := os.Stat(destination); err != nil {
+		t.Fatalf("wrong phrase removed quarantined item: %v", err)
+	}
+	result, err := fixture.executor.PurgeExpiredQuarantine(context.Background(), preview.Phrase, 1)
+	if err != nil {
+		t.Fatalf("Purge() error = %v", err)
+	}
+	if result.Purged != 1 || result.Failed != 0 {
+		t.Fatalf("purge result = %+v", result)
+	}
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("quarantine item still exists after purge: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, _ := summarizeExecution(entries)
+	if summary.Purged != 1 || summary.Restorable != 0 || summary.Applied != 0 {
+		t.Fatalf("summary after purge = %+v", summary)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("Undo() after purge error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); !os.IsNotExist(err) {
+		t.Fatalf("Undo() restored a purged item: %v", err)
+	}
+	after, err := fixture.executor.PreviewQuarantineCleanup(1)
+	if err != nil || after.Total != 0 {
+		t.Fatalf("preview after purge = %+v, error = %v", after, err)
 	}
 }
 

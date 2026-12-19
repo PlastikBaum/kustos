@@ -15,6 +15,38 @@ import (
 // copy/delete sequence.
 type FileActions struct{}
 
+// PermanentDelete removes a source tree without a trash/undo path. The
+// quarantine cleaner validates the path and confirmation phrase before calling
+// this method.
+func (FileActions) PermanentDelete(ctx context.Context, source string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	source = filepath.Clean(strings.TrimSpace(source))
+	if source == "" {
+		return errors.New("permanent delete requires a source path")
+	}
+	info, err := os.Lstat(source)
+	if err != nil {
+		return fmt.Errorf("stat permanent-delete source: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || isReparsePath(source, info.Mode()) {
+		return fmt.Errorf("permanent-delete source is a reparse point: %s", source)
+	}
+	if info.IsDir() && filepath.Dir(source) == source {
+		return errors.New("permanent delete refuses a volume root")
+	}
+	if err := os.RemoveAll(source); err != nil {
+		return fmt.Errorf("permanent delete %s: %w", source, err)
+	}
+	if _, err := os.Lstat(source); err == nil {
+		return fmt.Errorf("permanent-delete source still exists: %s", source)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("verify permanent delete: %w", err)
+	}
+	return nil
+}
+
 // Move renames source to destination, creating the destination parent. The
 // caller must have completed policy, token and precondition validation.
 func (FileActions) Move(ctx context.Context, source, destination string) error {

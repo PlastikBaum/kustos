@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Quarantine retention and cleanup backend
+
+- Settings schema v6 adds a quarantine retention window (0–365 days).
+- Added backend preview/purge of expired Kustos quarantine items with a phrase
+  bound to the exact item set, journal records and permanent-delete port.
+- Recycle Bin items and normal plan execution remain unaffected.
+- UI/Wails bindings for cleanup are not wired yet.
+
 ### Execution audit and history filters
 
 - Execution detail now returns append-only journal events for audit display.

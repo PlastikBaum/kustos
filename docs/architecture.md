@@ -102,8 +102,10 @@ Not implemented yet:
 
 - Running-scan resume and streaming candidate output. Terminal sessions are now
   persisted and restored; a scan interrupted by process exit is not resumed.
-- Permanent-delete strategy. Kustos quarantine and Windows Recycle Bin are
-  implemented; only Kustos quarantine has Kustos undo/restore.
+- Permanent-delete strategy for normal plans. Explicit quarantine cleanup is
+  implemented at the backend with a retention window and typed confirmation
+  phrase; Kustos quarantine still has undo/restore, Windows Recycle Bin does
+  not, and cleanup of expired quarantine items is irreversible.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
 - Audit UI and retention policy. Execution journals are persisted; a dedicated
@@ -111,5 +113,7 @@ Not implemented yet:
 - User-defined preset import UI and signing.
 
 Quarantine moves/restores and Windows Recycle Bin moves are implemented for
-confirmed plans. Permanent deletion, elevated execution and arbitrary-path CLI
-execution are not available.
+confirmed plans. Explicit expiry-based quarantine cleanup is implemented in the
+backend with a typed phrase and journal records. Permanent deletion for normal
+plan items, elevated execution and arbitrary-path CLI execution are not
+available.
