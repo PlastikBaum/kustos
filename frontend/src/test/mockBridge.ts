@@ -204,13 +204,40 @@ export function sampleExecutionSummary(overrides: Partial<ExecutionSummary> = {}
 
 export function sampleExecutionDetail(overrides: Partial<ExecutionSummary> = {}): ExecutionDetail {
   const summary = sampleExecutionSummary(overrides);
+  const itemStatus = summary.applied > 0 ? "applied" : "rolled-back";
   return {
     summary,
     items: [
       {
         candidateId: "cand_test_1",
         path: "C:\\temp\\cache.bin",
-        status: summary.applied > 0 ? "applied" : "rolled-back",
+        status: itemStatus,
+      },
+    ],
+    events: [
+      {
+        timestamp: summary.startedAt,
+        status: "execution-started",
+        action: "execution",
+      },
+      {
+        timestamp: summary.startedAt,
+        status: "intent",
+        action: summary.strategy,
+        candidateId: "cand_test_1",
+        path: "C:\\temp\\cache.bin",
+      },
+      {
+        timestamp: summary.completedAt ?? summary.startedAt,
+        status: itemStatus,
+        action: summary.strategy,
+        candidateId: "cand_test_1",
+        path: "C:\\temp\\cache.bin",
+      },
+      {
+        timestamp: summary.completedAt ?? summary.startedAt,
+        status: "execution-completed",
+        action: "execution",
       },
     ],
   };

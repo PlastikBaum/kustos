@@ -956,6 +956,22 @@ button {
   padding: 4px 8px;
 }
 
+.history-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 170px 190px;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.history-filters .k-input,
+.history-filters .k-select {
+  min-height: 34px;
+}
+
+.execution-audit {
+  margin-top: 18px;
+}
+
 .empty-card {
   padding: 42px;
 }
@@ -1530,6 +1546,10 @@ button {
     max-width: none;
     justify-content: flex-start;
     text-align: left;
+  }
+
+  .history-filters {
+    grid-template-columns: 1fr;
   }
 
   .window-shell .app-shell {

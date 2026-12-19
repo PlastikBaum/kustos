@@ -1707,3 +1707,41 @@ Windows Recycle Bin explicit and usable.
 Quarantine retention and explicit cleanup, followed by permanent-delete policy
 and audit history surfaces. Permanent-delete should remain explicit, disabled
 by default and require the strongest confirmation.
+
+## 2026-12-19 — Round 13: execution audit events and history filters
+
+Priority selected: make the existing append-only execution journal visible and
+filterable in the desktop UI before adding another destructive policy surface.
+
+### Implemented
+
+- Backend execution detail:
+  - added `ExecutionEvent` DTO;
+  - `GetExecution` includes every journal record as an event with timestamp,
+    status, action, candidate, path, destination and error.
+- History:
+  - execution filters for status, strategy and free-text execution/plan ID;
+  - filtered count in the section header;
+  - explicit empty-filter state;
+  - execution detail now shows an `Append-only audit` table with journal
+    events.
+- Frontend types/mocks and tests updated.
+- No new file mutation, cleanup or permanent deletion was introduced.
+
+### Verification
+
+- Service test verifies execution detail events start with
+  `execution-started` and end with `execution-completed`.
+- Frontend tests: 33 tests, including:
+  - filtering executions by strategy;
+  - search filters returning an explicit no-match state;
+  - audit events visible in the execution detail.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Quarantine retention and explicit cleanup. This will require a separate
+strong-confirmation path and an audit trail for irreversible cleanup; permanent
+deletion remains disabled until that path is implemented and tested.

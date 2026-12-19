@@ -81,8 +81,10 @@ release; these additions are under `[Unreleased]`):
   item, journals intent before moving, verifies the moved item and restores
   from quarantine with source-collision refusal. Local services expose
   execution/list/detail/undo results derived from the journal; the desktop
-  History page lists executions and restores quarantined items. The desktop
-  Review page executes confirmed plans through a single-use token and receives
+  History page lists executions, filters them by status/strategy/search and
+  restores quarantined items. Execution detail exposes per-candidate results
+  and the append-only journal events for audit inspection. The desktop Review
+  page executes confirmed plans through a single-use token and receives
   per-candidate progress events. Execution is quarantine-only or Windows
   Recycle Bin; Kustos restores only quarantine items, while Windows manages
   Recycle Bin restore. The CLI still has no execution command.

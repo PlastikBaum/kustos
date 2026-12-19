@@ -76,11 +76,33 @@ describe("Kustos shell", () => {
 
     await user.click(screen.getByRole("button", { name: "Open execution" }));
     expect(await screen.findByRole("heading", { name: "Execution exec_ui" })).toBeTruthy();
-    expect(screen.getByText("cand_test_1")).toBeTruthy();
+    expect(screen.getAllByText("cand_test_1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Append-only audit")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Restore 1 item" }));
     expect(undoExecutionSpy).toHaveBeenCalledWith("exec_ui");
     expect(await screen.findByText(/1 restored/)).toBeTruthy();
+  });
+
+  it("filters executions by strategy and search text", async () => {
+    const user = userEvent.setup();
+    const { listExecutionsSpy } = installMockBridge();
+    const quarantine = sampleExecutionSummary({ id: "exec_keep" });
+    const recycled = sampleExecutionSummary({ id: "exec_recycle", strategy: "recycle-bin", recycled: 1, restorable: 0 });
+    listExecutionsSpy.mockResolvedValue([quarantine, recycled]);
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await screen.findByText("exec_keep");
+    expect(screen.getByText("exec_recycle")).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText("Execution strategy filter"), "recycle-bin");
+    expect(screen.queryByText("exec_keep")).toBeNull();
+    expect(screen.getByText("exec_recycle")).toBeTruthy();
+
+    await user.type(screen.getByLabelText("Search executions"), "missing");
+    expect(await screen.findByText("No executions match these filters.")).toBeTruthy();
   });
 
   it("shows Recycle Bin executions without a Kustos restore action", async () => {

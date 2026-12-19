@@ -214,7 +214,8 @@ is wired yet.
 - [x] Implement undo/restore for quarantine and record irreversible actions
       clearly.
 - [~] Add execution progress UI with batching, history and audit records:
-      progress, history and detail exist; batching/audit retention remain.
+      progress, history, detail, execution filters and append-only journal
+      events exist; batching/audit export/retention remain.
 
 ## 4. Windows platform integration (P1)
 
@@ -252,7 +253,8 @@ is wired yet.
 - [x] Add profile selection (Office / Developer / Both) and apply default
       preset selection to new scans.
 - [~] Implement append-only audit records and execution journals: execution
-      journals exist; a user-facing audit surface and retention remain.
+      journals are visible in execution detail and history filters; audit export
+      and retention remain.
 - [ ] Add export/import for policy and audit data; no telemetry and no default
       network access.
 

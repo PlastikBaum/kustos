@@ -99,6 +99,9 @@ func TestServiceExecutesListsAndUndoesPlan(t *testing.T) {
 	if len(detail.Items) != 1 || detail.Items[0].CandidateID != "cand_service" || detail.Items[0].Status != JournalApplied {
 		t.Fatalf("detail = %+v", detail)
 	}
+	if len(detail.Events) != 4 || detail.Events[0].Status != JournalExecutionStarted || detail.Events[3].Status != JournalExecutionCompleted {
+		t.Fatalf("detail events = %+v", detail.Events)
+	}
 
 	undone, err := service.UndoExecution(summary.ID)
 	if err != nil {

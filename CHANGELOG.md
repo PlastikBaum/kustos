@@ -76,6 +76,12 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Execution audit and history filters
+
+- Execution detail now returns append-only journal events for audit display.
+- History supports status, strategy and execution/plan ID filters and shows an
+  audit event table in execution detail.
+
 ### Windows Recycle Bin strategy
 
 - Settings schema v5 adds `quarantine` and `recycle-bin` execution strategies.

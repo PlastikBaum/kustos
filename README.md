@@ -13,8 +13,8 @@ The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
 engine, local rule-policy settings and a durable local plan/authorization
 framework are in place. The UI flow from scan → select → build plan → review →
 confirm → execute is wired with Kustos quarantine and Windows Recycle Bin
-strategies; History lists persisted scans, plans and executions and supports
-restoring Kustos quarantine items. The Community navigation window is reserved
+strategies; History lists persisted scans, plans and executions, filters and
+audits execution journals, and supports restoring Kustos quarantine items. The Community navigation window is reserved
 as a local-only placeholder. Permanent deletion, the elevation helper, audit
 retention, packaging and full settings remain incomplete. Confirmation can be
 risk-based or strict and Settings exposes both plus the execution strategy. The

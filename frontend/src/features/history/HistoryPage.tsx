@@ -1,4 +1,15 @@
-import { Alert, Badge, Button, Dialog, PathDisplay, ScrollBox, type BadgeTone } from "../../components/ui";
+import { useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Dialog,
+  Input,
+  PathDisplay,
+  ScrollBox,
+  Select,
+  type BadgeTone,
+} from "../../components/ui";
 import {
   Risk,
   ScanStatus,
@@ -79,6 +90,28 @@ export default function HistoryPage({
   onCloseExecution,
   onUndoExecution,
 }: Props) {
+  const [executionQuery, setExecutionQuery] = useState("");
+  const [executionStatus, setExecutionStatus] = useState("all");
+  const [executionStrategy, setExecutionStrategy] = useState("all");
+  const normalizedQuery = executionQuery.trim().toLowerCase();
+  const visibleExecutions = executions.filter((entry) => {
+    const strategy = entry.strategy || "quarantine";
+    if (executionStatus !== "all" && entry.status !== executionStatus) {
+      return false;
+    }
+    if (executionStrategy !== "all" && strategy !== executionStrategy) {
+      return false;
+    }
+    if (
+      normalizedQuery &&
+      !entry.id.toLowerCase().includes(normalizedQuery) &&
+      !entry.planId.toLowerCase().includes(normalizedQuery)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <>
       {error ? (
@@ -165,13 +198,46 @@ export default function HistoryPage({
             <p className="eyebrow">Quarantine journal</p>
             <h3>Recent executions</h3>
           </div>
-          <span className="pill">{executions.length} executions</span>
+          <span className="pill">
+            {visibleExecutions.length} of {executions.length} executions
+          </span>
+        </div>
+        <div className="history-filters">
+          <Input
+            aria-label="Search executions"
+            placeholder="Search execution or plan ID"
+            value={executionQuery}
+            onChange={(event) => setExecutionQuery(event.target.value)}
+          />
+          <Select
+            aria-label="Execution status filter"
+            value={executionStatus}
+            options={[
+              { value: "all", label: "All statuses" },
+              { value: "completed", label: "Completed" },
+              { value: "failed", label: "Failed" },
+              { value: "incomplete", label: "Incomplete" },
+            ]}
+            onChange={(event) => setExecutionStatus(event.target.value)}
+          />
+          <Select
+            aria-label="Execution strategy filter"
+            value={executionStrategy}
+            options={[
+              { value: "all", label: "All strategies" },
+              { value: "quarantine", label: "Kustos quarantine" },
+              { value: "recycle-bin", label: "Windows Recycle Bin" },
+            ]}
+            onChange={(event) => setExecutionStrategy(event.target.value)}
+          />
         </div>
         {executions.length === 0 ? (
           <p className="muted">No execution journals are stored yet.</p>
+        ) : visibleExecutions.length === 0 ? (
+          <p className="muted">No executions match these filters.</p>
         ) : (
           <div className="history-list">
-            {executions.map((entry) => (
+            {visibleExecutions.map((entry) => (
               <div className="history-row" key={entry.id}>
                 <div className="history-row__identity">
                   <span className="mono">{entry.id}</span>
@@ -310,6 +376,44 @@ export default function HistoryPage({
                 </tbody>
               </table>
             </ScrollBox>
+
+            {(execution.events ?? []).length > 0 ? (
+              <div className="execution-audit">
+                <p className="eyebrow">Append-only audit</p>
+                <ScrollBox maxHeight={240} className="data-table-wrap" ariaLabel="Execution audit events">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                        <th>Candidate</th>
+                        <th>Path</th>
+                        <th>Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(execution.events ?? []).map((event, index) => (
+                        <tr key={`${event.timestamp}-${event.status}-${event.candidateId ?? ""}-${index}`}>
+                          <td>{formatDateTime(event.timestamp)}</td>
+                          <td>
+                            <Badge tone={executionTone(event.status)}>{titleCase(event.status)}</Badge>
+                          </td>
+                          <td>{event.action || "—"}</td>
+                          <td className="mono">{event.candidateId || "—"}</td>
+                          <td>
+                            {event.path ? <PathDisplay path={event.path} /> : "—"}
+                          </td>
+                          <td className="precondition-warnings" title={event.error}>
+                            {event.error || "—"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollBox>
+              </div>
+            ) : null}
           </>
         ) : null}
       </Dialog>

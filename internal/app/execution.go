@@ -55,10 +55,23 @@ type ExecutionItem struct {
 	Error       string `json:"error,omitempty"`
 }
 
-// ExecutionDetail combines the summary with the per-candidate results.
+// ExecutionEvent is one append-only journal record for audit display.
+type ExecutionEvent struct {
+	Timestamp   time.Time `json:"timestamp"`
+	Status      string    `json:"status"`
+	Action      string    `json:"action,omitempty"`
+	CandidateID string    `json:"candidateId,omitempty"`
+	Path        string    `json:"path,omitempty"`
+	Destination string    `json:"destination,omitempty"`
+	Error       string    `json:"error,omitempty"`
+}
+
+// ExecutionDetail combines the summary with the per-candidate results and
+// the append-only journal events.
 type ExecutionDetail struct {
 	Summary ExecutionSummary `json:"summary"`
 	Items   []ExecutionItem  `json:"items"`
+	Events  []ExecutionEvent `json:"events,omitempty"`
 }
 
 // ExecutePlan runs a confirmed plan through the quarantine executor. It is
@@ -147,7 +160,19 @@ func (s *Service) GetExecution(executionID string) (ExecutionDetail, error) {
 		return ExecutionDetail{}, fmt.Errorf("%w: %s", ErrExecutionNotFound, executionID)
 	}
 	summary, items := summarizeExecution(entries)
-	return ExecutionDetail{Summary: summary, Items: items}, nil
+	events := make([]ExecutionEvent, 0, len(entries))
+	for _, entry := range entries {
+		events = append(events, ExecutionEvent{
+			Timestamp:   entry.Timestamp,
+			Status:      entry.Status,
+			Action:      entry.Action,
+			CandidateID: entry.CandidateID,
+			Path:        entry.Source,
+			Destination: entry.Destination,
+			Error:       entry.Error,
+		})
+	}
+	return ExecutionDetail{Summary: summary, Items: items, Events: events}, nil
 }
 
 func (s *Service) executionSummary(executionID string) (ExecutionSummary, error) {

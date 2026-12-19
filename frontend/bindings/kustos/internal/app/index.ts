@@ -8,6 +8,7 @@ export {
 export type {
     CandidateSummary,
     ExecutionDetail,
+    ExecutionEvent,
     ExecutionItem,
     ExecutionSummary,
     Info,

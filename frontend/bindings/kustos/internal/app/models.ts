@@ -23,11 +23,26 @@ export interface CandidateSummary {
 }
 
 /**
- * ExecutionDetail combines the summary with the per-candidate results.
+ * ExecutionDetail combines the summary with the per-candidate results and
+ * the append-only journal events.
  */
 export interface ExecutionDetail {
     "summary": ExecutionSummary;
     "items": ExecutionItem[] | null;
+    "events"?: ExecutionEvent[] | null;
+}
+
+/**
+ * ExecutionEvent is one append-only journal record for audit display.
+ */
+export interface ExecutionEvent {
+    "timestamp": string;
+    "status": string;
+    "action"?: string;
+    "candidateId"?: string;
+    "path"?: string;
+    "destination"?: string;
+    "error"?: string;
 }
 
 /**
