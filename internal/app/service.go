@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"sync"
@@ -64,6 +65,9 @@ type Service struct {
 	settings        store.Settings
 	settingsMu      sync.RWMutex
 	policySignature string
+
+	journal  ExecutionJournal
+	executor *QuarantineExecutor
 }
 
 // New loads the embedded Regelwerk presets and resolves the default policy.
@@ -152,6 +156,26 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 		PolicySignature:    service.currentPolicySignature,
 	})
 	service.authorizer = NewAuthorizer(service.plans, local.SystemClock{}, nil)
+	if settingsStore != nil {
+		journal := NewFileJournal(settingsStore)
+		executor, err := NewQuarantineExecutor(QuarantineExecutorOptions{
+			Plans:           service.plans,
+			Authorizer:      service.authorizer,
+			FS:              local.FileSystem{},
+			Process:         local.Process{},
+			Actions:         local.FileActions{},
+			Journal:         journal,
+			Clock:           local.SystemClock{},
+			Protection:      service.currentProtection,
+			PolicySignature: service.currentPolicySignature,
+			QuarantineRoot:  filepath.Join(settingsStore.Dir(), "quarantine"),
+		})
+		if err != nil {
+			return nil, err
+		}
+		service.journal = journal
+		service.executor = executor
+	}
 	return service, nil
 }
 

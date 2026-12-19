@@ -190,8 +190,11 @@ is wired yet.
 - [x] Implement the quarantine executor and journal-first rule: confirmed
       token, revalidation, intent journal, move verification and undo/restore
       exist as backend layers.
-- [ ] Wire execution/undo to the service, history and UI/CLI only after the
-      full confirmation/policy surface is in place.
+- [x] Persist execution summaries from journals (start/completion, candidate
+      results, current quarantine/restore state); service execution/list/get/
+      undo APIs exist.
+- [ ] Wire execution history and undo to the desktop UI; execution buttons
+      remain gated on the confirmation/policy surface.
 - [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
       the strategy through user policy, never rule files.
 - [ ] Revalidate each item immediately before acting; skip locked/unavailable

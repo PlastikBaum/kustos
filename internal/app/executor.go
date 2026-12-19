@@ -149,36 +149,47 @@ func (e *QuarantineExecutor) Undo(ctx context.Context, executionID string, progr
 // errors returned from Execute are fatal setup, token, integrity or journal
 // failures.
 func (e *QuarantineExecutor) Execute(ctx context.Context, plan domain.Plan, token string, progress func(engine.ExecutionProgress)) error {
+	_, err := e.ExecuteWithID(ctx, plan, token, progress)
+	return err
+}
+
+// ExecuteWithID is Execute plus the generated execution ID. A non-empty ID is
+// returned when an execution journal was started, including runs that later
+// fail; callers can then inspect the journal and show an explicit failure.
+func (e *QuarantineExecutor) ExecuteWithID(ctx context.Context, plan domain.Plan, token string, progress func(engine.ExecutionProgress)) (string, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return "", err
 	}
 	if err := verifyStoredPlan(plan); err != nil {
-		return err
+		return "", err
 	}
 	if current := e.policySignature(); current == "" || current != plan.PolicySignature {
-		return fmt.Errorf("%w: %s", ErrPlanStale, plan.ID)
+		return "", fmt.Errorf("%w: %s", ErrPlanStale, plan.ID)
 	}
 	stored, err := e.plans.Get(plan.ID)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if stored.Hash != plan.Hash {
-		return fmt.Errorf("%w: %s", ErrTokenPlanMismatch, plan.ID)
+		return "", fmt.Errorf("%w: %s", ErrTokenPlanMismatch, plan.ID)
 	}
 
 	executionID, err := e.idGenerator()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !validStoredID(executionID) {
-		return fmt.Errorf("invalid generated execution id %q", executionID)
+		return "", fmt.Errorf("invalid generated execution id %q", executionID)
 	}
 	planID, err := e.authorizer.Consume(ctx, token)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if planID != stored.ID {
-		return fmt.Errorf("%w: token is for %s, not %s", ErrTokenPlanMismatch, planID, stored.ID)
+		return "", fmt.Errorf("%w: token is for %s, not %s", ErrTokenPlanMismatch, planID, stored.ID)
+	}
+	if err := e.append(e.executionEntry(executionID, stored, JournalExecutionStarted, "")); err != nil {
+		return "", err
 	}
 
 	preconditions := make(map[string]domain.CandidatePrecondition, len(stored.Preconditions))
@@ -188,27 +199,35 @@ func (e *QuarantineExecutor) Execute(ctx context.Context, plan domain.Plan, toke
 	total := len(stored.Candidates)
 	for index, candidate := range stored.Candidates {
 		if err := ctx.Err(); err != nil {
-			return err
+			_ = e.append(e.executionEntry(executionID, stored, JournalExecutionFailed, err.Error()))
+			return executionID, err
 		}
 		if current := e.policySignature(); current == "" || current != stored.PolicySignature {
-			return fmt.Errorf("%w: policy changed during execution", ErrPlanStale)
+			err := fmt.Errorf("%w: policy changed during execution", ErrPlanStale)
+			_ = e.append(e.executionEntry(executionID, stored, JournalExecutionFailed, err.Error()))
+			return executionID, err
 		}
 		precondition, ok := preconditions[candidate.ID]
 		if !ok {
 			if err := e.record(executionID, stored, candidate, domain.CandidatePrecondition{CandidateID: candidate.ID, Path: candidate.Path},
 				"", JournalSkipped, "plan has no precondition for candidate"); err != nil {
-				return err
+				_ = e.append(e.executionEntry(executionID, stored, JournalExecutionFailed, err.Error()))
+				return executionID, err
 			}
 			notifyProgress(progress, index+1, total, candidate.Path, "skipped")
 			continue
 		}
 		status, err := e.processCandidate(ctx, executionID, stored, candidate, precondition)
 		if err != nil {
-			return err
+			_ = e.append(e.executionEntry(executionID, stored, JournalExecutionFailed, err.Error()))
+			return executionID, err
 		}
 		notifyProgress(progress, index+1, total, candidate.Path, status)
 	}
-	return nil
+	if err := e.append(e.executionEntry(executionID, stored, JournalExecutionCompleted, "")); err != nil {
+		return executionID, err
+	}
+	return executionID, nil
 }
 
 func (e *QuarantineExecutor) processCandidate(ctx context.Context, executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition) (string, error) {
@@ -460,20 +479,37 @@ func (e *QuarantineExecutor) record(executionID string, plan domain.Plan, candid
 
 func (e *QuarantineExecutor) entry(executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition, destination, status, errText string) JournalEntry {
 	return JournalEntry{
-		Version:     journalVersion,
-		ExecutionID: executionID,
-		PlanID:      plan.ID,
-		PlanHash:    plan.Hash,
-		CandidateID: candidate.ID,
-		Action:      "quarantine",
-		Source:      candidate.Path,
-		Destination: destination,
-		FileID:      precondition.FileID,
-		Size:        precondition.Size,
-		Modified:    precondition.Modified,
-		Status:      status,
-		Error:       errText,
-		Timestamp:   e.clock.Now(),
+		Version:      journalVersion,
+		ExecutionID:  executionID,
+		PlanID:       plan.ID,
+		PlanHash:     plan.Hash,
+		PlanRisk:     plan.Risk,
+		RequiresRoot: plan.RequiresRoot,
+		CandidateID:  candidate.ID,
+		Action:       "quarantine",
+		Source:       candidate.Path,
+		Destination:  destination,
+		FileID:       precondition.FileID,
+		Size:         precondition.Size,
+		Modified:     precondition.Modified,
+		Status:       status,
+		Error:        errText,
+		Timestamp:    e.clock.Now(),
+	}
+}
+
+func (e *QuarantineExecutor) executionEntry(executionID string, plan domain.Plan, status, errText string) JournalEntry {
+	return JournalEntry{
+		Version:      journalVersion,
+		ExecutionID:  executionID,
+		PlanID:       plan.ID,
+		PlanHash:     plan.Hash,
+		PlanRisk:     plan.Risk,
+		RequiresRoot: plan.RequiresRoot,
+		Action:       "execution",
+		Status:       status,
+		Error:        errText,
+		Timestamp:    e.clock.Now(),
 	}
 }
 

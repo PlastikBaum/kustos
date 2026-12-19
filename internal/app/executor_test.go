@@ -123,11 +123,11 @@ func TestQuarantineExecutorMovesFileAndConsumesToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 2 || entries[0].Status != JournalIntent || entries[1].Status != JournalApplied {
+	if len(entries) != 4 || entries[0].Status != JournalExecutionStarted || entries[1].Status != JournalIntent || entries[2].Status != JournalApplied || entries[3].Status != JournalExecutionCompleted {
 		t.Fatalf("journal entries = %+v", entries)
 	}
-	if entries[0].Source != candidate.Path || entries[0].Destination != destination || entries[0].Size != precondition.Size {
-		t.Fatalf("journal intent = %+v", entries[0])
+	if entries[1].Source != candidate.Path || entries[1].Destination != destination || entries[1].Size != precondition.Size {
+		t.Fatalf("journal intent = %+v", entries[1])
 	}
 	if len(progress) != 1 || progress[0].Processed != 1 || progress[0].Total != 1 || progress[0].Message != "quarantined" {
 		t.Fatalf("progress = %+v", progress)
@@ -160,11 +160,11 @@ func TestQuarantineExecutorUndoRestoresFileAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 4 || entries[2].Status != JournalRollbackIntent || entries[3].Status != JournalRolledBack {
+	if len(entries) != 6 || entries[4].Status != JournalRollbackIntent || entries[5].Status != JournalRolledBack {
 		t.Fatalf("journal entries = %+v", entries)
 	}
-	if entries[2].Source != destination || entries[2].Destination != candidate.Path {
-		t.Fatalf("rollback entry = %+v", entries[2])
+	if entries[4].Source != destination || entries[4].Destination != candidate.Path {
+		t.Fatalf("rollback entry = %+v", entries[4])
 	}
 	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
 		t.Fatalf("second Undo() error = %v", err)
@@ -208,7 +208,7 @@ func TestQuarantineExecutorUndoRefusesSourceCollision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 3 || entries[2].Status != JournalRollbackFailed {
+	if len(entries) != 5 || entries[4].Status != JournalRollbackFailed {
 		t.Fatalf("journal entries = %+v", entries)
 	}
 	if err := os.Remove(candidate.Path); err != nil {
@@ -241,7 +241,7 @@ func TestQuarantineExecutorSkipsChangedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Status != JournalSkipped || entries[0].Error == "" {
+	if len(entries) != 3 || entries[0].Status != JournalExecutionStarted || entries[1].Status != JournalSkipped || entries[1].Error == "" || entries[2].Status != JournalExecutionCompleted {
 		t.Fatalf("journal entries = %+v", entries)
 	}
 }
@@ -262,7 +262,7 @@ func TestQuarantineExecutorSkipsRunningApplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Status != JournalSkipped {
+	if len(entries) != 3 || entries[1].Status != JournalSkipped {
 		t.Fatalf("journal entries = %+v", entries)
 	}
 }
@@ -321,7 +321,7 @@ func TestQuarantineExecutorQuarantinesTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 2 || entries[1].Status != JournalApplied {
+	if len(entries) != 4 || entries[2].Status != JournalApplied {
 		t.Fatalf("journal entries = %+v", entries)
 	}
 	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
@@ -372,7 +372,7 @@ func TestQuarantineExecutorSkipsChangedTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Status != JournalSkipped {
+	if len(entries) != 3 || entries[1].Status != JournalSkipped {
 		t.Fatalf("journal entries = %+v", entries)
 	}
 }

@@ -1420,3 +1420,59 @@ execution trigger.
 Execution result/history persistence and service APIs. UI execution remains
 gated behind the confirmation/policy surface; service integration should expose
 status, progress and undo without adding destructive buttons yet.
+
+## 2026-12-19 — Round 8: execution history and service APIs
+
+Priority selected: make execution results durable and queryable without adding
+a desktop trigger yet.
+
+### Implemented
+
+- Journal execution lifecycle records:
+  - `execution-started`, `execution-completed`, `execution-failed`;
+  - plan ID/hash/risk/root requirement captured on journal records;
+  - candidate records remain append-only with intent/applied/failed/skipped
+    and rollback states.
+- `QuarantineExecutor.ExecuteWithID`:
+  - returns the generated execution ID after a journal was started;
+  - finalizes the execution with completed/failed records even when an item
+    failure or fatal policy change occurs;
+  - `Execute` remains the engine interface wrapper.
+- Service execution APIs (not Wails-bound):
+  - `ExecutePlan(planID, token)`;
+  - `UndoExecution(executionID)`;
+  - `ListExecutions()`;
+  - `GetExecution(executionID)`.
+- Execution DTOs:
+  - `ExecutionSummary`: plan identity, risk/root requirement, completion status,
+    timestamps and applied/skipped/failed/restored/rollback-failed counts;
+  - `ExecutionItem`: candidate path, current status and error;
+  - `ExecutionDetail`: summary plus items.
+- Summary/detail derivation from the journal:
+  - groups records by candidate;
+  - uses the latest candidate status after restore attempts;
+  - shows newest executions first;
+  - treats journals without completion records as incomplete.
+- Local services construct the executor and file journal; in-memory services
+  return `ErrExecutionUnavailable` instead of silently pretending to execute.
+
+### Verification
+
+- Service test:
+  - creates a real file and immutable plan;
+  - gets a challenge and single-use token through the service;
+  - executes, verifies the file moved to quarantine;
+  - lists the execution and reads its candidate detail;
+  - undoes, verifies the file restored and candidate status becomes rolled-back.
+- In-memory service test verifies execution/list/get are unavailable/empty
+  without a local store.
+- Executor tests updated for execution-level journal records.
+- Go tests pass.
+- Full `scripts/verify.ps1` passes; frontend tests remain 28 passing.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Execution history/detail/undo UI and the confirmation surface, followed by
+protected UI execution. The backend chain is complete and tested; the desktop
+still has no destructive trigger.

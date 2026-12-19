@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Execution history and service APIs
+
+- Added execution start/completion/failure journal records with plan risk and
+  root requirement.
+- Added service-level execute/list/detail/undo APIs backed by the journal.
+- Added execution summary and per-candidate detail DTOs, including restore and
+  rollback-failure counts.
+- Execution remains unavailable in the desktop UI and CLI.
+
 ### Quarantine undo
 
 - Added backend undo/restore from execution journals with rollback-intent,

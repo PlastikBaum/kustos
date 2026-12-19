@@ -16,8 +16,9 @@ review → confirm is wired, History lists persisted scans/plans, and the
 Community navigation window is reserved as a local-only placeholder. Execution,
 audit history and full settings are deliberately not wired yet; the execution
 foundation consists of an append-only journal, a quarantine-style move port,
-a quarantine executor and backend undo with no service/UI/CLI trigger yet.
-There is no destructive operation available in this build.
+a quarantine executor, back-end execution/history APIs and undo, but no
+UI/CLI execution trigger yet. There is no destructive operation available in
+this build's desktop surface.
 
 ## Stack
 

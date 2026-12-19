@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"kustos/internal/domain"
 	"kustos/internal/store"
 )
 
@@ -17,32 +18,37 @@ const journalVersion = 1
 // Journal statuses are strings so the on-disk log remains inspectable without
 // the application.
 const (
-	JournalIntent         = "intent"
-	JournalApplied        = "applied"
-	JournalFailed         = "failed"
-	JournalSkipped        = "skipped"
-	JournalRollbackIntent = "rollback-intent"
-	JournalRolledBack     = "rolled-back"
-	JournalRollbackFailed = "rollback-failed"
+	JournalExecutionStarted   = "execution-started"
+	JournalExecutionCompleted = "execution-completed"
+	JournalExecutionFailed    = "execution-failed"
+	JournalIntent             = "intent"
+	JournalApplied            = "applied"
+	JournalFailed             = "failed"
+	JournalSkipped            = "skipped"
+	JournalRollbackIntent     = "rollback-intent"
+	JournalRolledBack         = "rolled-back"
+	JournalRollbackFailed     = "rollback-failed"
 )
 
 // JournalEntry is one append-only journal record. An intent record must be
 // durable before the corresponding file action is attemptable.
 type JournalEntry struct {
-	Version     int       `json:"version"`
-	ExecutionID string    `json:"executionId"`
-	PlanID      string    `json:"planId,omitempty"`
-	PlanHash    string    `json:"planHash,omitempty"`
-	CandidateID string    `json:"candidateId,omitempty"`
-	Action      string    `json:"action,omitempty"`
-	Source      string    `json:"source,omitempty"`
-	Destination string    `json:"destination,omitempty"`
-	FileID      string    `json:"fileId,omitempty"`
-	Size        int64     `json:"size,omitempty"`
-	Modified    time.Time `json:"modified,omitempty"`
-	Status      string    `json:"status"`
-	Error       string    `json:"error,omitempty"`
-	Timestamp   time.Time `json:"timestamp"`
+	Version      int         `json:"version"`
+	ExecutionID  string      `json:"executionId"`
+	PlanID       string      `json:"planId,omitempty"`
+	PlanHash     string      `json:"planHash,omitempty"`
+	PlanRisk     domain.Risk `json:"planRisk,omitempty"`
+	RequiresRoot bool        `json:"requiresRoot,omitempty"`
+	CandidateID  string      `json:"candidateId,omitempty"`
+	Action       string      `json:"action,omitempty"`
+	Source       string      `json:"source,omitempty"`
+	Destination  string      `json:"destination,omitempty"`
+	FileID       string      `json:"fileId,omitempty"`
+	Size         int64       `json:"size,omitempty"`
+	Modified     time.Time   `json:"modified,omitempty"`
+	Status       string      `json:"status"`
+	Error        string      `json:"error,omitempty"`
+	Timestamp    time.Time   `json:"timestamp"`
 }
 
 // ExecutionJournal is the append-only execution log contract.

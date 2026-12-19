@@ -78,8 +78,9 @@ release; these additions are under `[Unreleased]`):
   local move adapter, an append-only per-execution JSONL journal, and a
   quarantine executor that consumes a confirmation token, revalidates each
   item, journals intent before moving, verifies the moved item and restores
-  from quarantine with source-collision refusal. The executor is not wired to
-  a service, UI or CLI yet.
+  from quarantine with source-collision refusal. Local services expose
+  execution/list/detail/undo results derived from the journal; the desktop UI
+  and CLI still have no execution trigger.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.

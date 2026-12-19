@@ -1,0 +1,230 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"kustos/internal/domain"
+)
+
+var (
+	// ErrExecutionUnavailable is returned when the service was created without
+	// a local data store, so there is nowhere to keep a quarantine or journal.
+	ErrExecutionUnavailable = errors.New("execution requires a local data store")
+	// ErrExecutionNotFound is returned when no journal exists for an execution.
+	ErrExecutionNotFound = errors.New("execution not found")
+)
+
+const (
+	ExecutionStatusIncomplete = "incomplete"
+	ExecutionStatusCompleted  = "completed"
+	ExecutionStatusFailed     = "failed"
+)
+
+// ExecutionSummary is the durable, list-friendly state of one execution.
+type ExecutionSummary struct {
+	ID             string      `json:"id"`
+	PlanID         string      `json:"planId"`
+	PlanHash       string      `json:"planHash"`
+	Risk           domain.Risk `json:"risk"`
+	RequiresRoot   bool        `json:"requiresRoot"`
+	Status         string      `json:"status"`
+	StartedAt      time.Time   `json:"startedAt"`
+	CompletedAt    time.Time   `json:"completedAt,omitempty"`
+	CandidateCount int         `json:"candidateCount"`
+	Applied        int         `json:"applied"`
+	Skipped        int         `json:"skipped"`
+	Failed         int         `json:"failed"`
+	Restored       int         `json:"restored"`
+	RollbackFailed int         `json:"rollbackFailed"`
+}
+
+// ExecutionItem is the current state of one candidate in an execution.
+type ExecutionItem struct {
+	CandidateID string `json:"candidateId"`
+	Path        string `json:"path"`
+	Status      string `json:"status"`
+	Error       string `json:"error,omitempty"`
+}
+
+// ExecutionDetail combines the summary with the per-candidate results.
+type ExecutionDetail struct {
+	Summary ExecutionSummary `json:"summary"`
+	Items   []ExecutionItem  `json:"items"`
+}
+
+// ExecutePlan runs a confirmed plan through the quarantine executor. It is
+// available only for services with a local data store and is not yet exposed
+// through the desktop bindings.
+func (s *Service) ExecutePlan(planID, token string) (ExecutionSummary, error) {
+	if s.executor == nil || s.journal == nil {
+		return ExecutionSummary{}, ErrExecutionUnavailable
+	}
+	plan, err := s.plans.Get(planID)
+	if err != nil {
+		return ExecutionSummary{}, err
+	}
+	executionID, err := s.executor.ExecuteWithID(context.Background(), plan, token, nil)
+	if err != nil {
+		if executionID != "" {
+			if summary, summaryErr := s.executionSummary(executionID); summaryErr == nil {
+				return summary, err
+			}
+		}
+		return ExecutionSummary{}, err
+	}
+	return s.executionSummary(executionID)
+}
+
+// UndoExecution restores applied quarantine items and returns the updated
+// summary. Source collisions are reported inside the summary as rollback
+// failures rather than being overwritten.
+func (s *Service) UndoExecution(executionID string) (ExecutionSummary, error) {
+	if s.executor == nil || s.journal == nil {
+		return ExecutionSummary{}, ErrExecutionUnavailable
+	}
+	if err := s.executor.Undo(context.Background(), executionID, nil); err != nil {
+		return ExecutionSummary{}, err
+	}
+	return s.executionSummary(executionID)
+}
+
+// ListExecutions returns durable execution summaries, newest first.
+func (s *Service) ListExecutions() ([]ExecutionSummary, error) {
+	if s.journal == nil {
+		return []ExecutionSummary{}, nil
+	}
+	entries, err := s.journal.List()
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	summaries := make([]ExecutionSummary, 0)
+	for _, entry := range entries {
+		if seen[entry.ExecutionID] {
+			continue
+		}
+		seen[entry.ExecutionID] = true
+		executionEntries, err := s.journal.Read(entry.ExecutionID)
+		if err != nil {
+			return nil, err
+		}
+		summary, _ := summarizeExecution(executionEntries)
+		summaries = append(summaries, summary)
+	}
+	sort.Slice(summaries, func(i, j int) bool {
+		if summaries[i].StartedAt.Equal(summaries[j].StartedAt) {
+			return summaries[i].ID > summaries[j].ID
+		}
+		return summaries[i].StartedAt.After(summaries[j].StartedAt)
+	})
+	return summaries, nil
+}
+
+// GetExecution returns the summary and current candidate results.
+func (s *Service) GetExecution(executionID string) (ExecutionDetail, error) {
+	if s.journal == nil {
+		return ExecutionDetail{}, ErrExecutionUnavailable
+	}
+	entries, err := s.journal.Read(executionID)
+	if err != nil {
+		return ExecutionDetail{}, err
+	}
+	if len(entries) == 0 {
+		return ExecutionDetail{}, fmt.Errorf("%w: %s", ErrExecutionNotFound, executionID)
+	}
+	summary, items := summarizeExecution(entries)
+	return ExecutionDetail{Summary: summary, Items: items}, nil
+}
+
+func (s *Service) executionSummary(executionID string) (ExecutionSummary, error) {
+	entries, err := s.journal.Read(executionID)
+	if err != nil {
+		return ExecutionSummary{}, err
+	}
+	if len(entries) == 0 {
+		return ExecutionSummary{}, fmt.Errorf("%w: %s", ErrExecutionNotFound, executionID)
+	}
+	summary, _ := summarizeExecution(entries)
+	return summary, nil
+}
+
+func summarizeExecution(entries []JournalEntry) (ExecutionSummary, []ExecutionItem) {
+	summary := ExecutionSummary{}
+	if len(entries) == 0 {
+		return summary, []ExecutionItem{}
+	}
+	summary.ID = entries[0].ExecutionID
+	summary.StartedAt = entries[0].Timestamp
+
+	lastByCandidate := make(map[string]JournalEntry)
+	applicationByCandidate := make(map[string]JournalEntry)
+	order := make([]string, 0)
+	for _, entry := range entries {
+		if summary.PlanID == "" {
+			summary.PlanID = entry.PlanID
+		}
+		if summary.PlanHash == "" {
+			summary.PlanHash = entry.PlanHash
+		}
+		if summary.Risk == "" {
+			summary.Risk = entry.PlanRisk
+		}
+		summary.RequiresRoot = summary.RequiresRoot || entry.RequiresRoot
+		switch entry.Status {
+		case JournalExecutionStarted:
+			summary.StartedAt = entry.Timestamp
+		case JournalExecutionCompleted:
+			summary.Status = ExecutionStatusCompleted
+			summary.CompletedAt = entry.Timestamp
+		case JournalExecutionFailed:
+			summary.Status = ExecutionStatusFailed
+			summary.CompletedAt = entry.Timestamp
+		}
+		if entry.CandidateID == "" {
+			continue
+		}
+		if _, seen := lastByCandidate[entry.CandidateID]; !seen {
+			order = append(order, entry.CandidateID)
+		}
+		lastByCandidate[entry.CandidateID] = entry
+		if entry.Status == JournalApplied || entry.Status == JournalFailed {
+			applicationByCandidate[entry.CandidateID] = entry
+		}
+	}
+	if summary.Status == "" {
+		summary.Status = ExecutionStatusIncomplete
+	}
+	summary.CandidateCount = len(order)
+	items := make([]ExecutionItem, 0, len(order))
+	for _, candidateID := range order {
+		last := lastByCandidate[candidateID]
+		application, ok := applicationByCandidate[candidateID]
+		path := last.Source
+		if ok {
+			path = application.Source
+		}
+		items = append(items, ExecutionItem{
+			CandidateID: candidateID,
+			Path:        path,
+			Status:      last.Status,
+			Error:       last.Error,
+		})
+		switch last.Status {
+		case JournalApplied:
+			summary.Applied++
+		case JournalSkipped:
+			summary.Skipped++
+		case JournalFailed:
+			summary.Failed++
+		case JournalRolledBack:
+			summary.Restored++
+		case JournalRollbackFailed:
+			summary.RollbackFailed++
+		}
+	}
+	return summary, items
+}
