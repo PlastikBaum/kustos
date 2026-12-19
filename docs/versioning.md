@@ -47,13 +47,18 @@ was built from; old plans are not silently re-run with new rules.
 
 1. Update the version in the five sources listed above.
 2. Add a dated `CHANGELOG.md` section (Added / Changed / Fixed / Security).
-3. Run `go test ./...` and `go vet ./...` after building the frontend.
-4. Run `wails3 build` (or the platform-specific release task).
-5. Sign the binary/installer where applicable and publish checksums.
-6. Tag the commit with the version. A `v*` tag triggers the release workflow,
+3. Choose the project license and add `LICENSE`; the public release script
+   refuses to run without it.
+4. Run `go test ./...` and `go vet ./...` after building the frontend.
+5. Run `./scripts/release.ps1` (or the platform-specific release task). It
+   builds `kustos.exe`/`dmctl.exe` with version metadata, writes
+   `dist/kustos-<version>-windows-amd64/` and a SHA-256 checksum.
+6. Sign the binary/installer where applicable and publish checksums.
+7. Tag the commit with the version. A `v*` tag triggers the release workflow,
    which rebuilds the Windows app, writes a SHA-256 checksum and publishes both
    as GitHub release assets.
 
 The release workflow intentionally publishes an unsigned build until signing
 credentials are configured. Add signing before treating a release as
-production-ready.
+production-ready. The local release script currently produces a portable
+bundle, not an MSIX/NSIS installer.

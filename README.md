@@ -150,7 +150,25 @@ in `internal/version/version.go`; keep it aligned with `VERSION`,
 `build/config.yml` and `CHANGELOG.md`. Presets have their own semver and a
 separate `schemaVersion`. See [docs/versioning.md](docs/versioning.md).
 
+## Release bundle
+
+`scripts/release.ps1` verifies the tree, builds the Wails desktop app and the
+headless CLI with version metadata, then writes a portable Windows bundle and
+SHA-256 checksums under `dist/`.
+
+```powershell
+./scripts/release.ps1              # requires a LICENSE file
+./scripts/release.ps1 -SkipVerify  # reuse the most recent verification
+```
+
+The script refuses to cut a public bundle without a `LICENSE` file. A
+`-AllowUnlicensed` switch exists only for an internal local test bundle.
+The generated bundle contains `kustos.exe`, `dmctl.exe`, README/CHANGELOG, docs,
+`PRESET_SCHEMA.md`, `BUILDINFO.txt` and `SHA256SUMS.txt`. It is a portable
+bundle, not an MSIX/NSIS installer; installer signing is still pending.
+
 ## Licence
 
 No licence has been selected yet. Add a `LICENSE` file before distributing the
-project or accepting community presets.
+project or accepting community presets. `scripts/release.ps1` enforces this for
+public bundles.

@@ -2189,3 +2189,54 @@ access or automatic key trust.
 
 Per-pack enable/pin/rollback and trust-key management UI, followed by release
 packaging. Unsigned packs remain explicit and never auto-enabled.
+
+## 2026-12-19 — Round 23: portable release bundle and release gates
+
+Priority selected: turn the existing Wails/CLI builds into a reproducible,
+verifiable Windows release bundle without claiming an installer or signing
+certificate that is not available.
+
+### Implemented
+
+- `scripts/release.ps1`:
+  - runs `scripts/verify.ps1` unless `-SkipVerify`;
+  - requests a license gate; public bundle requires `LICENSE`;
+  - builds the Wails GUI and `dmctl.exe`;
+  - injects version, commit and UTC build date into both binaries via Go
+    linker flags;
+  - regenerates the Windows syso before the release GUI build so the release
+    binary keeps the Wails resources;
+  - creates `dist/kustos-<version>-windows-amd64/` with:
+    - `kustos.exe`
+    - `dmctl.exe`
+    - README, CHANGELOG, VERSION, docs, preset schema
+    - `BUILDINFO.txt`
+    - `SHA256SUMS.txt`
+  - creates the portable zip and a separate `.zip.sha256`.
+- Build metadata:
+  - dirty worktree marker is recorded;
+  - `dmctl version` shows injected version, commit and build date.
+- `.gitignore` now ignores `dist/`.
+- No MSIX/NSIS installer, code signing certificate, or signed public release
+  was produced. The project has no `LICENSE` file yet, so the public gate is
+  expected to fail until the user chooses a license.
+
+### Verification
+
+- `scripts/release.ps1 -SkipVerify -AllowUnlicensed` completed and produced a
+  portable bundle.
+- Bundle contents and internal SHA-256 manifest checked.
+- Zip SHA-256 matched its `.zip.sha256` file.
+- Release `dmctl.exe version` reported injected commit/date.
+- Release `kustos.exe` started and stayed running in the smoke test.
+- Public license gate was tested and refused a run without `LICENSE`.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+- Frontend tests: 8 files, 35 tests.
+
+### Next priority
+
+Choose the project license, then ship a signed/public release and add
+MSIX/NSIS installer work. The portable bundle remains the release artifact for
+now. After the license decision, continue pack enable/pin/rollback and trust-key
+UI.

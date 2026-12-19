@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Portable release bundle
+
+- Added `scripts/release.ps1` with verification, license gate, version-injected
+  binaries, portable bundle assembly and SHA-256 checksums.
+- Added `dist/` to `.gitignore`; public bundles require a `LICENSE` file.
+- MSIX/NSIS installer and certificate signing remain pending.
+
 ### Preset signatures and trusted publishers
 
 - Added optional Ed25519 preset signatures over canonical preset content.

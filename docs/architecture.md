@@ -106,6 +106,9 @@ release; these additions are under `[Unreleased]`):
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.
+- `scripts/release.ps1` produces a version-injected portable Windows bundle with
+  an internal SHA-256 manifest; public runs require a `LICENSE` file. No
+  MSIX/NSIS installer or certificate signing is included.
 
 Not implemented yet:
 

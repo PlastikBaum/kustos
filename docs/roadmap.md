@@ -304,7 +304,9 @@ is wired yet.
 - [ ] Frontend component tests and end-to-end smoke coverage.
 - [ ] Benchmarks for million-entry trees; memory and event-batching budgets.
 - [ ] CI build of the Wails desktop app and platform integration tests.
-- [ ] Signing certificate setup, installer/MSIX build and signed release checks.
+- [~] Signing certificate setup, installer/MSIX build and signed release checks:
+      portable release bundle, version-injected binaries, checksums and a
+      license gate exist; MSIX/NSIS installer and certificate signing remain.
 - [ ] Auto-update and telemetry-free crash/diagnostic handling.
 - [ ] Runbooks for rollback and rule-pack incidents.
 
