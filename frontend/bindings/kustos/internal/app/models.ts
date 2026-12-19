@@ -280,6 +280,19 @@ export interface TrustedKeySummary {
 }
 
 /**
+ * UserPackDiff compares two retained versions of a local user pack.
+ */
+export interface UserPackDiff {
+    "presetId": string;
+    "fromVersion": string;
+    "toVersion": string;
+    "packChanges"?: string[] | null;
+    "added"?: UserPackRuleChange[] | null;
+    "removed"?: UserPackRuleChange[] | null;
+    "changed"?: UserPackRuleDiff[] | null;
+}
+
+/**
  * UserPackPreview is a read-only import report for one local preset file.
  */
 export interface UserPackPreview {
@@ -295,6 +308,24 @@ export interface UserPackPreview {
     "signed": boolean;
     "publisher"?: string;
     "signatureStatus": string;
+}
+
+/**
+ * UserPackRuleChange is an added or removed rule in a version diff.
+ */
+export interface UserPackRuleChange {
+    "ruleId": string;
+    "name": string;
+    "risk": string;
+}
+
+/**
+ * UserPackRuleDiff describes changes to one retained rule.
+ */
+export interface UserPackRuleDiff {
+    "ruleId": string;
+    "name": string;
+    "changes": string[] | null;
 }
 
 /**

@@ -1,6 +1,7 @@
 package presets
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,6 +115,77 @@ func TestUserPackUpdatePinAndRollback(t *testing.T) {
 	}
 	if len(loaded) != 1 || loaded[0].Version != "2.0.0" {
 		t.Fatalf("loaded packs after rollback = %+v", loaded)
+	}
+}
+
+func writeUserPackWithRules(t *testing.T, id, version, rules string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "preset.json")
+	body := `{
+  "schemaVersion": 1,
+  "id": "` + id + `",
+  "name": "Community Diff Test",
+  "version": "` + version + `",
+  "license": "MIT",
+  "rules": [` + rules + `]
+}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func userPackRule(ruleID, name, path, risk string, enabled bool) string {
+	return `{
+    "id": "` + ruleID + `",
+    "revision": 1,
+    "name": "` + name + `",
+    "scope": "file",
+    "paths": ["` + path + `"],
+    "conditions": {},
+    "risk": "` + risk + `",
+    "requires": {},
+    "suggestedAction": "recycle",
+    "enabledByDefault": ` + fmt.Sprintf("%t", enabled) + `,
+    "source": {"kind": "community", "reviewed": true}
+  }`
+}
+
+func TestDiffUserPackVersions(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1 := writeUserPackWithRules(t, "community.diff", "1.0.0",
+		userPackRule("community.diff.keep", "Keep", "%TEMP%", "safe", true)+","+
+			userPackRule("community.diff.remove", "Remove", "%TEMP%", "caution", true))
+	v2 := writeUserPackWithRules(t, "community.diff", "2.0.0",
+		userPackRule("community.diff.keep", "Keep renamed", "%TEMP%\\\\sub", "caution", false)+","+
+			userPackRule("community.diff.add", "Add", "%TEMP%", "safe", true))
+	if _, err := ImportUserPack(st, v1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportUserPack(st, v2); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := DiffUserPackVersions(st, "community.diff", "1.0.0", "2.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Added) != 1 || diff.Added[0].RuleID != "community.diff.add" {
+		t.Fatalf("added = %+v", diff.Added)
+	}
+	if len(diff.Removed) != 1 || diff.Removed[0].RuleID != "community.diff.remove" {
+		t.Fatalf("removed = %+v", diff.Removed)
+	}
+	if len(diff.Changed) != 1 || diff.Changed[0].RuleID != "community.diff.keep" {
+		t.Fatalf("changed = %+v", diff.Changed)
+	}
+	joined := strings.Join(diff.Changed[0].Changes, "; ")
+	for _, expected := range []string{"risk: safe -> caution", "paths changed"} {
+		if !strings.Contains(joined, expected) {
+			t.Fatalf("changed rule detail %q missing %q", joined, expected)
+		}
 	}
 }
 

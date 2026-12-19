@@ -79,6 +79,7 @@ func runPresets(args []string) error {
 		fmt.Println("       dmctl presets untrust-key <keyId>")
 		fmt.Println("       dmctl presets sign <file> <keyId> <privateKeyFile> <output>")
 		fmt.Println("       dmctl presets versions <presetId>")
+		fmt.Println("       dmctl presets diff <presetId> <fromVersion> <toVersion>")
 		fmt.Println("       dmctl presets rollback <presetId> <version>")
 		fmt.Println("       dmctl presets pin <presetId> <on|off>")
 		return nil
@@ -169,6 +170,20 @@ func runPresets(args []string) error {
 			fmt.Fprintf(writer, "%s\t%t\t%t\t%d\n", version.Version, version.Current, version.Pinned, version.RuleCount)
 		}
 		return writer.Flush()
+	case "diff":
+		if len(args) != 4 {
+			return errors.New("presets diff requires preset id, from version and to version")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		diff, err := presets.DiffUserPackVersions(settingsStore, args[1], args[2], args[3])
+		if err != nil {
+			return err
+		}
+		printPresetDiff(diff)
+		return nil
 	case "rollback":
 		if len(args) != 3 {
 			return errors.New("presets rollback requires preset id and version")
@@ -273,6 +288,29 @@ func parsePinState(value string) (bool, error) {
 		return false, nil
 	default:
 		return false, fmt.Errorf("pin state must be on or off, got %q", value)
+	}
+}
+
+func printPresetDiff(diff presets.UserPackDiff) {
+	fmt.Printf("Pack: %s\n", diff.PresetID)
+	fmt.Printf("From: %s\nTo: %s\n", diff.FromVersion, diff.ToVersion)
+	for _, change := range diff.PackChanges {
+		fmt.Printf("Pack change: %s\n", change)
+	}
+	for _, added := range diff.Added {
+		fmt.Printf("Added: %s (%s, %s)\n", added.RuleID, added.Name, added.Risk)
+	}
+	for _, removed := range diff.Removed {
+		fmt.Printf("Removed: %s (%s, %s)\n", removed.RuleID, removed.Name, removed.Risk)
+	}
+	for _, changed := range diff.Changed {
+		fmt.Printf("Changed: %s (%s)\n", changed.RuleID, changed.Name)
+		for _, change := range changed.Changes {
+			fmt.Printf("  - %s\n", change)
+		}
+	}
+	if len(diff.PackChanges) == 0 && len(diff.Added) == 0 && len(diff.Removed) == 0 && len(diff.Changed) == 0 {
+		fmt.Println("No rule or pack fields changed.")
 	}
 }
 

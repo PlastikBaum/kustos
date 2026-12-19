@@ -103,6 +103,7 @@ go run ./cmd/dmctl presets trust-key <keyId> <publisher> <publicKeyFile>
 go run ./cmd/dmctl presets untrust-key <keyId>
 go run ./cmd/dmctl presets sign <file> <keyId> <privateKeyFile> <output>
 go run ./cmd/dmctl presets versions <presetId>
+go run ./cmd/dmctl presets diff <presetId> <fromVersion> <toVersion>
 go run ./cmd/dmctl presets rollback <presetId> <version>
 go run ./cmd/dmctl presets pin <presetId> on|off
 go run ./cmd/dmctl scan --preset builtin.core --limit 20

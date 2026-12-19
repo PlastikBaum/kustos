@@ -14,6 +14,7 @@ import type {
   ScanListEntry,
   ScanPage as ScanPageModel,
   TrustedKeySummary,
+  UserPackDiff,
   UserPackPreview,
   UserPackVersion,
 } from "../lib/bridge";
@@ -55,6 +56,24 @@ export function sampleUserPackPreset(): PresetSummary {
     version: "2.0.0",
     description: "Imported community pack.",
     ruleCount: 1,
+  };
+}
+
+export function sampleUserPackDiff(overrides: Partial<UserPackDiff> = {}): UserPackDiff {
+  return {
+    presetId: "community.demo",
+    fromVersion: "2.0.0",
+    toVersion: "1.0.0",
+    added: [{ ruleId: "community.new", name: "New rule", risk: "safe" }],
+    removed: [{ ruleId: "community.old", name: "Old rule", risk: "caution" }],
+    changed: [
+      {
+        ruleId: "community.demo.temp",
+        name: "Community demo temp files",
+        changes: ["risk: safe -> caution", "paths changed: %TEMP% -> %LOCALAPPDATA%\\Temp"],
+      },
+    ],
+    ...overrides,
   };
 }
 
@@ -405,6 +424,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const rollbackUserPackSpy = vi
     .spyOn(bridge, "rollbackUserPack")
     .mockResolvedValue(samplePolicySettings());
+  const diffUserPackVersionsSpy = vi
+    .spyOn(bridge, "diffUserPackVersions")
+    .mockResolvedValue(sampleUserPackDiff());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -433,6 +455,7 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     listUserPackVersionsSpy,
     setUserPackPinnedSpy,
     rollbackUserPackSpy,
+    diffUserPackVersionsSpy,
     scopeSpy,
     riskSpy,
   };

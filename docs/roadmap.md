@@ -284,8 +284,10 @@ is wired yet.
       trusted-key management (including removal) and import blocking on
       unknown/invalid signatures exist. Rotation is currently remove and re-add;
       atomic key replacement remains. Unsigned packs stay allowed with a warning.
-- [ ] Add diff/changelog views so pack updates never silently change rule
-      behaviour.
+- [~] Add diff/changelog views so pack updates never silently change rule
+      behaviour: current/history rule diffs (added, removed, changed fields) are
+      shown in the rollback dialog and via `dmctl presets diff`; authored pack
+      changelogs and non-rollback update previews remain.
 - [ ] Add import adapters for declarative community formats where licensing
       permits, with unsupported actions rejected.
 - [ ] Publish a public preset schema and contribution/testing guide.

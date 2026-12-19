@@ -15,6 +15,7 @@ import {
   Risk,
   type PresetSummary,
   type TrustedKeySummary,
+  type UserPackDiff,
   type UserPackPreview,
   type UserPackVersion,
 } from "../../lib/bridge";
@@ -67,6 +68,9 @@ export default function CommunityPage({ onImported }: Props) {
   const [pinBusy, setPinBusy] = useState(false);
   const [rollbackTarget, setRollbackTarget] = useState<UserPackVersion | null>(null);
   const [rollingBack, setRollingBack] = useState(false);
+  const [rollbackDiff, setRollbackDiff] = useState<UserPackDiff | null>(null);
+  const [diffBusy, setDiffBusy] = useState(false);
+  const [diffError, setDiffError] = useState<string | null>(null);
 
   const loadTrustedKeys = async () => {
     try {
@@ -116,6 +120,40 @@ export default function CommunityPage({ onImported }: Props) {
   useEffect(() => {
     void loadVersions(selectedPack);
   }, [selectedPack]);
+
+  useEffect(() => {
+    const current = versions.find((version) => version.current);
+    if (!rollbackTarget || selectedPack === "" || !current) {
+      setRollbackDiff(null);
+      setDiffError(null);
+      setDiffBusy(false);
+      return;
+    }
+    let cancelled = false;
+    setDiffBusy(true);
+    setDiffError(null);
+    void bridge
+      .diffUserPackVersions(selectedPack, current.version, rollbackTarget.version)
+      .then((diff) => {
+        if (!cancelled) {
+          setRollbackDiff(diff);
+        }
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setRollbackDiff(null);
+          setDiffError(cause instanceof Error ? cause.message : String(cause));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setDiffBusy(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rollbackTarget, selectedPack, versions]);
 
   const previewPack = async () => {
     const value = path.trim();
@@ -653,7 +691,7 @@ export default function CommunityPage({ onImported }: Props) {
             <Button
               variant="primary"
               loading={rollingBack}
-              disabled={rollingBack}
+              disabled={rollingBack || diffBusy}
               onClick={() => void rollbackPack()}
             >
               Roll back
@@ -670,6 +708,71 @@ export default function CommunityPage({ onImported }: Props) {
           Imported rules that are enabled through local overrides remain subject to the new
           version's rule IDs.
         </p>
+        {diffBusy ? <p className="muted">Comparing versions…</p> : null}
+        {diffError ? (
+          <Alert tone="danger" title="Version diff failed">
+            {diffError}
+          </Alert>
+        ) : null}
+        {rollbackDiff ? (
+          <div className="pack-diff">
+            <h4>Changes from {rollbackDiff.fromVersion} to {rollbackDiff.toVersion}</h4>
+            {rollbackDiff.packChanges?.length ? (
+              <ul className="pack-diff__list">
+                {rollbackDiff.packChanges.map((change) => (
+                  <li key={change}>{change}</li>
+                ))}
+              </ul>
+            ) : null}
+            {rollbackDiff.added?.length ? (
+              <>
+                <h4>Added rules</h4>
+                <ul className="pack-diff__list">
+                  {rollbackDiff.added.map((rule) => (
+                    <li key={rule.ruleId}>
+                      <span className="mono">{rule.ruleId}</span> · {rule.name} ({rule.risk})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {rollbackDiff.removed?.length ? (
+              <>
+                <h4>Removed rules</h4>
+                <ul className="pack-diff__list">
+                  {rollbackDiff.removed.map((rule) => (
+                    <li key={rule.ruleId}>
+                      <span className="mono">{rule.ruleId}</span> · {rule.name} ({rule.risk})
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {rollbackDiff.changed?.length ? (
+              <>
+                <h4>Changed rules</h4>
+                <ul className="pack-diff__list">
+                  {rollbackDiff.changed.map((rule) => (
+                    <li key={rule.ruleId}>
+                      <span className="mono">{rule.ruleId}</span> · {rule.name}
+                      <ul className="pack-diff__changes">
+                        {(rule.changes ?? []).map((change) => (
+                          <li key={change}>{change}</li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+            {!rollbackDiff.packChanges?.length &&
+            !rollbackDiff.added?.length &&
+            !rollbackDiff.removed?.length &&
+            !rollbackDiff.changed?.length ? (
+              <p className="muted">No rule or pack fields changed.</p>
+            ) : null}
+          </div>
+        ) : null}
       </Dialog>
 
       <Dialog

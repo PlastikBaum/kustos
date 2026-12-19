@@ -76,6 +76,12 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Rule-pack version diff
+
+- Rollback dialogs now show added/removed/changed rules and exact changed
+  fields; `dmctl presets diff` exposes the same comparison.
+- Authored pack changelogs and atomic key replacement remain pending.
+
 ### Trusted publisher removal
 
 - Community can remove a trusted publisher key after confirmation; existing

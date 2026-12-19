@@ -138,6 +138,11 @@ func (k *KustosService) RollbackUserPack(presetID, version string) (app.PolicySe
 	return k.service.RollbackUserPack(presetID, version)
 }
 
+// DiffUserPackVersions compares two retained user-pack versions.
+func (k *KustosService) DiffUserPackVersions(presetID, fromVersion, toVersion string) (app.UserPackDiff, error) {
+	return k.service.DiffUserPackVersions(presetID, fromVersion, toVersion)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

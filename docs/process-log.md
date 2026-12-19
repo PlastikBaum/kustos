@@ -2452,3 +2452,46 @@ old trusted key, without silently deleting or modifying installed packs.
 
 Version diff/changelog view and atomic key replacement. Public release still
 requires the project license decision.
+
+## 2026-12-19 — Round 29: rule-pack version diff
+
+Priority selected: show exact rule changes before a rollback, rather than only
+version numbers.
+
+### Implemented
+
+- `presets.DiffUserPackVersions(st, id, fromVersion, toVersion)`:
+  - resolves `current` or retained versions;
+  - compares pack name/description/license;
+  - reports added, removed and changed rules;
+  - changed-rule detail includes revision, name, description, category, scope,
+    risk, paths, exclusions, conditions, requirements, suggested action,
+    default enablement and source.
+- Wails/bridge `DiffUserPackVersions`.
+- Community rollback dialog:
+  - compares current version to the selected history version;
+  - shows pack changes, added/removed rules and per-rule change details;
+  - disables rollback while comparison is loading;
+  - shows diff errors.
+- CLI:
+  - `dmctl presets diff <presetId> <fromVersion> <toVersion>`;
+  - supports `current` as a version alias.
+- No authored pack changelog and no atomic trusted-key replacement yet.
+
+### Verification
+
+- Preset test:
+  - added/removed/changed rules;
+  - risk and path changes present in the diff;
+  - current/history resolution.
+- Frontend test:
+  - rollback dialog loads diff;
+  - displays changed-rule detail;
+  - calls rollback after reviewing diff.
+- Frontend tests: 8 files, 38 tests.
+- Go tests, typecheck, `scripts/verify.ps1`, Wails build and smoke test pass.
+
+### Next priority
+
+Atomic trusted-key replacement and public release preparation. The project
+license decision still blocks a public bundle.

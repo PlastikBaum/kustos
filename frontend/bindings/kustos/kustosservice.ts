@@ -43,6 +43,13 @@ export function ConfirmPlan(planID: string, answer: string): $CancellablePromise
 }
 
 /**
+ * DiffUserPackVersions compares two retained user-pack versions.
+ */
+export function DiffUserPackVersions(presetID: string, fromVersion: string, toVersion: string): $CancellablePromise<app$0.UserPackDiff> {
+    return $Call.ByID(2732137400, presetID, fromVersion, toVersion);
+}
+
+/**
  * ExecutePlan runs a confirmed plan and emits per-candidate progress events.
  * The token is single-use and must come from ConfirmPlan.
  */

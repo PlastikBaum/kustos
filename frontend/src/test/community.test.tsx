@@ -7,6 +7,7 @@ import {
   samplePolicySettings,
   samplePresets,
   sampleTrustedKey,
+  sampleUserPackDiff,
   sampleUserPackPreset,
   sampleUserPackPreview,
   sampleUserPackVersion,
@@ -91,6 +92,7 @@ describe("community pack import", () => {
     ]);
     const pin = vi.spyOn(bridge, "setUserPackPinned").mockResolvedValue(undefined);
     const rollback = vi.spyOn(bridge, "rollbackUserPack").mockResolvedValue(samplePolicySettings());
+    const diff = vi.spyOn(bridge, "diffUserPackVersions").mockResolvedValue(sampleUserPackDiff());
     const onImported = vi.fn();
 
     render(<CommunityPage onImported={onImported} />);
@@ -99,6 +101,9 @@ describe("community pack import", () => {
 
     await user.click(screen.getByRole("button", { name: "Roll back" }));
     const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Changed rules")).toBeTruthy();
+    expect(within(dialog).getByText(/risk: safe -> caution/)).toBeTruthy();
+    expect(diff).toHaveBeenCalledWith("community.demo", "2.0.0", "1.0.0");
     await user.click(within(dialog).getByRole("button", { name: "Roll back" }));
     expect(rollback).toHaveBeenCalledWith("community.demo", "1.0.0");
     expect(onImported).toHaveBeenCalledTimes(1);

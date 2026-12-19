@@ -15,7 +15,10 @@ import type {
   ScanStartRequest,
   ScanStartResult,
   TrustedKeySummary,
+  UserPackDiff,
   UserPackPreview,
+  UserPackRuleChange,
+  UserPackRuleDiff,
   UserPackRuleSummary,
   UserPackVersion,
 } from "../../bindings/kustos/internal/app/models";
@@ -50,7 +53,10 @@ export type {
   ScanStartRequest,
   ScanStartResult,
   TrustedKeySummary,
+  UserPackDiff,
   UserPackPreview,
+  UserPackRuleChange,
+  UserPackRuleDiff,
   UserPackRuleSummary,
   UserPackVersion,
 };
@@ -88,6 +94,8 @@ export const bridge = {
     KustosService.SetUserPackPinned(presetID, pinned),
   rollbackUserPack: (presetID: string, version: string) =>
     KustosService.RollbackUserPack(presetID, version),
+  diffUserPackVersions: (presetID: string, fromVersion: string, toVersion: string) =>
+    KustosService.DiffUserPackVersions(presetID, fromVersion, toVersion),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>
