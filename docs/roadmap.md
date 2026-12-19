@@ -216,9 +216,13 @@ is wired yet.
       `%LOCALAPPDATA%\Kustos`: versioned `settings.json`, terminal scans and
       plans are implemented; audit/journal data still needs persistence.
 - [~] Settings/user policy: local rule enable/disable overrides, risk-raise
-      editing, profile selection and reset UI are implemented; scan roots,
-      protection extensions, risk thresholds, confirmation levels, trash
+      editing, profile selection, scan-root allow-listing, protected extensions
+      and reset UI are implemented; risk thresholds, confirmation levels, trash
       strategy and retention remain.
+- [x] Restrict rules to configured scan roots without weakening protected-root
+      checks; invalid roots reject the save/scan.
+- [x] Add user-protected file extensions on top of the built-in hard protection
+      policy; applied to scanning and plan precondition re-checks.
 - [x] Settings page shows data folder, settings version, rule override count,
       and application build information.
 - [x] History page lists persisted terminal scans and valid plans, with actions

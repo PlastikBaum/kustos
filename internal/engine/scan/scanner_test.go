@@ -116,6 +116,43 @@ func TestScanFindsFileAndTreeCandidates(t *testing.T) {
 	}
 }
 
+func TestScanWithRootsRestrictsRulePaths(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	tempRoot := "temp"
+	tempFile := filepath.Join(tempRoot, "old.tmp")
+	cacheRoot := "cache"
+	cacheFile := filepath.Join(cacheRoot, "a.bin")
+	fs := &fake.FileSystem{Entries: []domain.FileEntry{
+		entry(tempRoot, true, 0, now),
+		entry(tempFile, false, 100, now.Add(-48*time.Hour)),
+		entry(cacheRoot, true, 0, now),
+		entry(cacheFile, false, 200, now),
+	}}
+	preset := domain.Preset{ID: "test.roots", Rules: []domain.Rule{
+		{ID: "test.temp", Scope: domain.ScopeFile, Paths: []string{tempRoot}, Conditions: domain.Conditions{MinAge: "24h"}, Risk: domain.RiskSafe, EnabledByDefault: true},
+		{ID: "test.cache", Scope: domain.ScopeTree, Paths: []string{cacheRoot}, Risk: domain.RiskCaution, EnabledByDefault: true},
+	}}
+
+	scanner := NewWithRoots(fs, fake.Clock{NowTime: now}, []domain.Preset{preset}, protect.New(nil, nil, nil), []string{tempRoot})
+	var got []domain.Candidate
+	if _, err := scanner.Scan(context.Background(), engine.ScanRequest{}, func(candidate domain.Candidate) error {
+		got = append(got, candidate)
+		return nil
+	}); err != nil {
+		t.Fatalf("Scan() error = %v", err)
+	}
+	if len(got) != 1 || got[0].Path != tempFile {
+		t.Fatalf("root-filtered candidates = %+v, want only %s", got, tempFile)
+	}
+}
+
+func TestScanWithInvalidRootFails(t *testing.T) {
+	scanner := NewWithRoots(&fake.FileSystem{}, fake.Clock{}, nil, nil, []string{filepath.Join("..", "invalid-root")})
+	if _, err := scanner.Scan(context.Background(), engine.ScanRequest{}, func(domain.Candidate) error { return nil }); err == nil {
+		t.Fatal("Scan() accepted an invalid scan root")
+	}
+}
+
 func TestScanMergesRulesAndKeepsHighestRisk(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	root := "cache"

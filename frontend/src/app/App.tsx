@@ -194,6 +194,19 @@ export default function App() {
     }
   };
 
+  const handleScopeChange = async (roots: string[], extensions: string[]) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setScanScope(roots, extensions);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
   const handleProfileChange = async (profile: string) => {
     setPolicyError(null);
     setPolicyBusy(true);
@@ -387,6 +400,7 @@ export default function App() {
                   busy={policyBusy}
                   error={policyError}
                   onProfileChange={handleProfileChange}
+                  onScopeChange={handleScopeChange}
                 />
               )}
             </>

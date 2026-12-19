@@ -203,10 +203,11 @@ type ScanSnapshotSource interface {
 // PlanEnvironment contains the read-only adapters used to freeze and re-check
 // plan preconditions.
 type PlanEnvironment struct {
-	FS              engine.FileSystem
-	Process         engine.Process
-	Protection      *protect.Policy
-	PolicySignature func() string
+	FS                 engine.FileSystem
+	Process            engine.Process
+	Protection         *protect.Policy
+	ProtectionProvider func() *protect.Policy
+	PolicySignature    func() string
 }
 
 // PlanManager builds immutable plans from a scan snapshot and selected IDs.
@@ -336,7 +337,11 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 	if m.environment.Process == nil {
 		return nil, nil, errors.New("plan manager requires a process adapter")
 	}
-	if m.environment.Protection == nil {
+	protection := m.environment.Protection
+	if m.environment.ProtectionProvider != nil {
+		protection = m.environment.ProtectionProvider()
+	}
+	if protection == nil {
 		return nil, nil, errors.New("plan manager requires a protection policy")
 	}
 
@@ -347,7 +352,7 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
-		if m.environment.Protection.IsProtected(candidate.Path) {
+		if protection.IsProtected(candidate.Path) {
 			return nil, nil, fmt.Errorf("candidate %q is in a protected path", candidate.ID)
 		}
 		stat, err := m.environment.FS.Stat(ctx, candidate.Path)

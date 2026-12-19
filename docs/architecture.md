@@ -70,6 +70,10 @@ release; these additions are under `[Unreleased]`):
   and Wails/bridge methods for plan building and confirmation.
 - Durable terminal scan sessions with atomic JSON snapshots and startup restore;
   History lists persisted scans and valid plans.
+- Local settings now cover scan-profile defaults, scan-root allow-listing,
+  user-protected extensions and rule policy overrides. Protection extensions
+  are applied to both scanning and plan precondition checks, and settings that
+  affect scan/protection semantics participate in the plan policy signature.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.

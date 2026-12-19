@@ -81,6 +81,8 @@ export interface PolicySettings {
     "version": number;
     "profile": string;
     "defaultPresetIds"?: string[] | null;
+    "scanRoots"?: string[] | null;
+    "protectedExtensions"?: string[] | null;
     "ruleOverrideCount": number;
     "rules": PolicyRule[] | null;
     "versions"?: domain$0.PresetVersion[] | null;

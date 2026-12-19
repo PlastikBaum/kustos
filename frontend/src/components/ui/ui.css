@@ -298,6 +298,24 @@
   cursor: not-allowed;
 }
 
+.k-textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 9px 11px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  background: var(--ui-bg);
+  color: var(--text);
+  font: 13px/1.5 var(--font-sans);
+  resize: vertical;
+}
+
+.k-textarea:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 1px;
+  border-color: var(--ui-border-strong);
+}
+
 .k-progress {
   width: 100%;
   height: 8px;

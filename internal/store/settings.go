@@ -13,7 +13,7 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 2
+	SettingsVersion = 3
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
 
@@ -32,9 +32,11 @@ var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 // complete policy overrides; unknown targets and risk lowers are validated by
 // the policy resolver before SaveSettings is called.
 type Settings struct {
-	Version       int                   `json:"version"`
-	Profile       string                `json:"profile,omitempty"`
-	RuleOverrides []domain.RuleOverride `json:"ruleOverrides,omitempty"`
+	Version             int                   `json:"version"`
+	Profile             string                `json:"profile,omitempty"`
+	ScanRoots           []string              `json:"scanRoots,omitempty"`
+	ProtectedExtensions []string              `json:"protectedExtensions,omitempty"`
+	RuleOverrides       []domain.RuleOverride `json:"ruleOverrides,omitempty"`
 }
 
 // DefaultSettings returns an empty user settings document.
@@ -51,6 +53,8 @@ func ValidProfile(profile string) bool {
 // pointer fields.
 func (s Settings) Clone() Settings {
 	cloned := s
+	cloned.ScanRoots = append([]string(nil), s.ScanRoots...)
+	cloned.ProtectedExtensions = append([]string(nil), s.ProtectedExtensions...)
 	cloned.RuleOverrides = make([]domain.RuleOverride, len(s.RuleOverrides))
 	for index, override := range s.RuleOverrides {
 		cloned.RuleOverrides[index] = cloneOverride(override)
@@ -66,6 +70,24 @@ func (s Settings) Validate() error {
 	}
 	if !ValidProfile(s.Profile) {
 		return fmt.Errorf("invalid scan profile %q", s.Profile)
+	}
+	for _, root := range s.ScanRoots {
+		if strings.TrimSpace(root) == "" {
+			return errors.New("scan roots must not be empty")
+		}
+	}
+	seenExtension := make(map[string]bool, len(s.ProtectedExtensions))
+	for _, extension := range s.ProtectedExtensions {
+		if extension == "" || extension[0] != '.' || len(extension) < 2 {
+			return fmt.Errorf("invalid protected extension %q", extension)
+		}
+		if strings.ContainsAny(extension, `\/*?[]`) {
+			return fmt.Errorf("invalid protected extension %q", extension)
+		}
+		if seenExtension[extension] {
+			return fmt.Errorf("duplicate protected extension %q", extension)
+		}
+		seenExtension[extension] = true
 	}
 	seen := make(map[string]bool, len(s.RuleOverrides))
 	for _, override := range s.RuleOverrides {
@@ -173,14 +195,45 @@ func (s *Store) SaveSettings(settings Settings) error {
 	return nil
 }
 
-func normalizeSettings(settings Settings) Settings {
-	if settings.Version == 0 || settings.Version == 1 {
+// NormalizeSettings fills defaults, migrates older versions and normalizes
+// user-entered roots/extensions without discarding meaningful data.
+func NormalizeSettings(settings Settings) Settings {
+	if settings.Version <= 2 {
 		settings.Version = SettingsVersion
 	}
 	if settings.Profile == "" {
 		settings.Profile = ProfileBoth
 	}
+	settings.ScanRoots = normalizeStrings(settings.ScanRoots, false)
+	settings.ProtectedExtensions = normalizeStrings(settings.ProtectedExtensions, true)
 	return settings
+}
+
+func normalizeSettings(settings Settings) Settings {
+	return NormalizeSettings(settings)
+}
+
+func normalizeStrings(values []string, extensions bool) []string {
+	result := make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if extensions {
+			value = strings.ToLower(value)
+			if value[0] != '.' {
+				value = "." + value
+			}
+		}
+		if seen[value] {
+			continue
+		}
+		seen[value] = true
+		result = append(result, value)
+	}
+	return result
 }
 
 func cloneOverride(override domain.RuleOverride) domain.RuleOverride {

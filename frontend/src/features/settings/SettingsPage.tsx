@@ -1,4 +1,5 @@
-import { Alert, Field, Select } from "../../components/ui";
+import { useEffect, useState } from "react";
+import { Alert, Button, Field, Select, Textarea } from "../../components/ui";
 import type { Info, PolicySettings } from "../../lib/bridge";
 
 type Props = {
@@ -7,6 +8,7 @@ type Props = {
   busy?: boolean;
   error?: string | null;
   onProfileChange: (profile: string) => void | Promise<void>;
+  onScopeChange: (roots: string[], extensions: string[]) => void | Promise<void>;
 };
 
 const profileOptions = [
@@ -15,15 +17,89 @@ const profileOptions = [
   { value: "developer", label: "Developer — core and developer" },
 ];
 
+function parseRoots(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parseExtensions(value: string): string[] {
+  return value
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 export default function SettingsPage({
   info,
   policy,
   busy = false,
   error = null,
   onProfileChange,
+  onScopeChange,
 }: Props) {
+  const [rootsText, setRootsText] = useState("");
+  const [extensionsText, setExtensionsText] = useState("");
+
+  useEffect(() => {
+    setRootsText((policy?.scanRoots ?? []).join("\n"));
+    setExtensionsText((policy?.protectedExtensions ?? []).join(", "));
+  }, [policy?.scanRoots, policy?.protectedExtensions]);
+
   return (
     <>
+      <section className="section">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Scan scope</p>
+            <h3>Roots and protection</h3>
+          </div>
+        </div>
+        <p className="muted panel-intro">
+          Empty scan roots allow every Regelwerk path. Added extensions sit on top of the built-in
+          hard protection and apply to future scans; they never lower protection.
+        </p>
+        <div className="settings-scope">
+          <Field
+            label="Scan roots"
+            htmlFor="settings-scan-roots"
+            hint="One path or %VAR% pattern per line. Invalid roots reject the whole save."
+          >
+            <Textarea
+              id="settings-scan-roots"
+              value={rootsText}
+              disabled={!policy || busy}
+              placeholder={"%TEMP%\n%LOCALAPPDATA%"}
+              onChange={(event) => setRootsText(event.target.value)}
+            />
+          </Field>
+          <Field
+            label="Protected extensions"
+            htmlFor="settings-protected-extensions"
+            hint="Comma or whitespace separated, e.g. .docx, .xlsx, .pst."
+          >
+            <Textarea
+              id="settings-protected-extensions"
+              value={extensionsText}
+              disabled={!policy || busy}
+              placeholder=".docx, .xlsx"
+              onChange={(event) => setExtensionsText(event.target.value)}
+            />
+          </Field>
+          <div className="settings-scope__actions">
+            <Button
+              variant="primary"
+              loading={busy}
+              disabled={!policy}
+              onClick={() => void onScopeChange(parseRoots(rootsText), parseExtensions(extensionsText))}
+            >
+              Save scope
+            </Button>
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <div className="panel-head">
           <div>
@@ -132,12 +208,11 @@ export default function SettingsPage({
 
       <section className="card empty-card">
         <p className="eyebrow">Next milestone</p>
-        <h2>Scan roots and protection policy are next.</h2>
+        <h2>Confirmation and cleanup policy are next.</h2>
         <p className="muted">
-          Profiles, local rule overrides, effective risk raises and reset actions are stored now.
-          Scan roots, protection extensions, confirmation levels, retention and cleanup strategy
-          will be added as explicit user-owned settings. Nothing is enabled or uploaded behind the
-          scenes.
+          Profiles, rule overrides, risk raises, scan roots and protected extensions are stored now.
+          Confirmation levels, trash strategy, retention and audit export will be added as explicit
+          user-owned settings. Nothing is enabled or uploaded behind the scenes.
         </p>
       </section>
     </>

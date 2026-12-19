@@ -112,7 +112,7 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 	if err != nil {
 		return nil, err
 	}
-	signature, err := policySignature(resolved)
+	signature, err := policySignature(resolved, settings)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 	} else {
 		service.plans = NewMemoryPlanStore()
 	}
-	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
+	scanner := scannerForSettings(settings, resolved)
 	scans := NewScanManager(scanner, local.SystemClock{}, nil)
 	scans.SetScannerAndPolicy(scanner, resolved.Versions, signature)
 	if settingsStore != nil {
@@ -145,10 +145,11 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 	}
 	service.scans = scans
 	service.planner = NewPlanManager(scans, service.plans, local.SystemClock{}, nil, PlanEnvironment{
-		FS:              local.FileSystem{},
-		Process:         local.Process{},
-		Protection:      protect.Default(),
-		PolicySignature: service.currentPolicySignature,
+		FS:                 local.FileSystem{},
+		Process:            local.Process{},
+		Protection:         protect.Default(),
+		ProtectionProvider: service.currentProtection,
+		PolicySignature:    service.currentPolicySignature,
 	})
 	service.authorizer = NewAuthorizer(service.plans, local.SystemClock{}, nil)
 	return service, nil
@@ -158,6 +159,26 @@ func (s *Service) currentPolicySignature() string {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.policySignature
+}
+
+func (s *Service) currentProtection() *protect.Policy {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return protectionForSettings(s.settings)
+}
+
+func protectionForSettings(settings store.Settings) *protect.Policy {
+	return protect.Default().WithExtensions(settings.ProtectedExtensions)
+}
+
+func scannerForSettings(settings store.Settings, resolved policy.Snapshot) *scanengine.Scanner {
+	return scanengine.NewWithRoots(
+		local.FileSystem{},
+		local.SystemClock{},
+		resolved.Presets,
+		protectionForSettings(settings),
+		settings.ScanRoots,
+	)
 }
 
 // StartScan starts a read-only scan session.

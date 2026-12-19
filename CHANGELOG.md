@@ -76,6 +76,16 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Scan roots and protected extensions
+
+- Settings schema v3 adds a scan-root allow-list and user-protected file
+  extensions; older settings migrate automatically.
+- Added scan-root filtering to the scanner and extension protection to the
+  shared hard-protection policy.
+- Scan roots and protected extensions participate in the plan policy signature;
+  changing them marks old plans stale.
+- Settings now exposes owned Textarea controls for both values.
+
 ### Profiles and risk-raise editing
 
 - Settings schema v2 adds Office / Developer / Both profiles that select default

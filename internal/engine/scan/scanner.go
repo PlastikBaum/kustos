@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"kustos/internal/domain"
@@ -63,24 +65,44 @@ func (p *progressReporter) flush() {
 // Scanner is a read-only scanner. It buffers and merges candidates so a path
 // matched by two packs becomes one candidate with the highest risk.
 type Scanner struct {
-	fs         engine.FileSystem
-	clock      engine.Clock
-	presets    []domain.Preset
-	protection *protect.Policy
+	fs              engine.FileSystem
+	clock           engine.Clock
+	presets         []domain.Preset
+	protection      *protect.Policy
+	roots           []string
+	rootsConfigured bool
+	rootErr         error
 }
 
 // New creates a scanner. A nil protection policy falls back to the hard
 // built-in policy; callers cannot opt out of protection by passing nil.
 func New(fs engine.FileSystem, clock engine.Clock, presets []domain.Preset, protection *protect.Policy) *Scanner {
+	return NewWithRoots(fs, clock, presets, protection, nil)
+}
+
+// NewWithRoots creates a scanner restricted to the supplied scan roots. Empty
+// roots preserve the default behavior of scanning every enabled rule path.
+// Invalid roots fail the scan rather than silently broadening its scope.
+func NewWithRoots(fs engine.FileSystem, clock engine.Clock, presets []domain.Preset, protection *protect.Policy, roots []string) *Scanner {
 	if protection == nil {
 		protection = protect.Default()
 	}
-	return &Scanner{
-		fs:         fs,
-		clock:      clock,
-		presets:    presets,
-		protection: protection,
+	scanner := &Scanner{
+		fs:              fs,
+		clock:           clock,
+		presets:         presets,
+		protection:      protection,
+		rootsConfigured: len(roots) > 0,
 	}
+	for _, pattern := range roots {
+		matches, err := paths.Expand(pattern)
+		if err != nil {
+			scanner.rootErr = fmt.Errorf("scan root %q: %w", pattern, err)
+			break
+		}
+		scanner.roots = append(scanner.roots, matches...)
+	}
+	return scanner
 }
 
 var _ engine.Scanner = (*Scanner)(nil)
@@ -94,6 +116,9 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 	if err := ctx.Err(); err != nil {
 		return engine.ScanSummary{}, err
 	}
+	if s.rootErr != nil {
+		return engine.ScanSummary{}, s.rootErr
+	}
 
 	selected, err := s.selectPresets(request.PresetIDs)
 	if err != nil {
@@ -101,6 +126,9 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 	}
 
 	summary := engine.ScanSummary{}
+	if s.rootsConfigured && len(s.roots) == 0 {
+		summary.Warnings = append(summary.Warnings, "configured scan roots matched no paths; no rules were scanned")
+	}
 	candidates := make(map[string]*domain.Candidate)
 	progress := &progressReporter{callback: request.Progress}
 	now := s.clock.Now()
@@ -143,6 +171,21 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 		}
 	}
 	return summary, nil
+}
+
+func (s *Scanner) allows(path string) bool {
+	if !s.rootsConfigured {
+		return true
+	}
+	key := paths.Key(path)
+	separator := string(os.PathSeparator)
+	for _, root := range s.roots {
+		rootKey := strings.TrimSuffix(paths.Key(root), separator)
+		if key == rootKey || strings.HasPrefix(key, rootKey+separator) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Scanner) selectPresets(ids []string) ([]domain.Preset, error) {
@@ -206,6 +249,9 @@ func (s *Scanner) scanRule(
 		for _, root := range matches {
 			if err := ctx.Err(); err != nil {
 				return err
+			}
+			if !s.allows(root) {
+				continue
 			}
 			if s.protection.IsProtected(root) {
 				summary.Warnings = append(summary.Warnings, fmt.Sprintf("%s: protected path skipped: %s", rule.ID, root))

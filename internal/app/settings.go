@@ -6,10 +6,8 @@ import (
 	"sort"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine/paths"
 	"kustos/internal/engine/policy"
-	"kustos/internal/engine/protect"
-	scanengine "kustos/internal/engine/scan"
-	"kustos/internal/platform/local"
 	"kustos/internal/store"
 )
 
@@ -32,13 +30,15 @@ type PolicyRule struct {
 
 // PolicySettings is the complete current local policy view.
 type PolicySettings struct {
-	DataDir           string                 `json:"dataDir,omitempty"`
-	Version           int                    `json:"version"`
-	Profile           string                 `json:"profile"`
-	DefaultPresetIDs  []string               `json:"defaultPresetIds,omitempty"`
-	RuleOverrideCount int                    `json:"ruleOverrideCount"`
-	Rules             []PolicyRule           `json:"rules"`
-	Versions          []domain.PresetVersion `json:"versions,omitempty"`
+	DataDir             string                 `json:"dataDir,omitempty"`
+	Version             int                    `json:"version"`
+	Profile             string                 `json:"profile"`
+	DefaultPresetIDs    []string               `json:"defaultPresetIds,omitempty"`
+	ScanRoots           []string               `json:"scanRoots,omitempty"`
+	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
+	RuleOverrideCount   int                    `json:"ruleOverrideCount"`
+	Rules               []PolicyRule           `json:"rules"`
+	Versions            []domain.PresetVersion `json:"versions,omitempty"`
 }
 
 // GetPolicySettings returns all installed rules with the user's effective
@@ -77,14 +77,46 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 		dataDir = s.settingsStore.Dir()
 	}
 	return PolicySettings{
-		DataDir:           dataDir,
-		Version:           s.settings.Version,
-		Profile:           s.settings.Profile,
-		DefaultPresetIDs:  defaultPresetIDsForProfile(s.settings.Profile, s.presets),
-		RuleOverrideCount: len(s.settings.RuleOverrides),
-		Rules:             rules,
-		Versions:          versions,
+		DataDir:             dataDir,
+		Version:             s.settings.Version,
+		Profile:             s.settings.Profile,
+		DefaultPresetIDs:    defaultPresetIDsForProfile(s.settings.Profile, s.presets),
+		ScanRoots:           append([]string(nil), s.settings.ScanRoots...),
+		ProtectedExtensions: append([]string(nil), s.settings.ProtectedExtensions...),
+		RuleOverrideCount:   len(s.settings.RuleOverrides),
+		Rules:               rules,
+		Versions:            versions,
 	}, nil
+}
+
+// SetScanScope changes the allow-list of scan roots and user-added protected
+// file extensions. Invalid roots fail before persistence; extensions are
+// lowercased and dot-prefixed. Both affect future scans and invalidate plans
+// through the policy signature.
+func (s *Service) SetScanScope(roots, extensions []string) (PolicySettings, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	next := s.settings.Clone()
+	next.ScanRoots = roots
+	next.ProtectedExtensions = extensions
+	next = store.NormalizeSettings(next)
+	if err := next.Validate(); err != nil {
+		return PolicySettings{}, err
+	}
+	for _, root := range next.ScanRoots {
+		if _, err := paths.Expand(root); err != nil {
+			return PolicySettings{}, fmt.Errorf("scan root %q: %w", root, err)
+		}
+	}
+	resolved, err := s.policyResolver.Resolve(next.RuleOverrides)
+	if err != nil {
+		return PolicySettings{}, err
+	}
+	if err := s.commitSettingsLocked(next, resolved); err != nil {
+		return PolicySettings{}, err
+	}
+	return s.policySettingsLocked()
 }
 
 // SetProfile changes the default scan preset profile and persists it. It does
@@ -289,11 +321,11 @@ func (s *Service) commitSettingsLocked(settings store.Settings, resolved policy.
 			return fmt.Errorf("persist settings: %w", err)
 		}
 	}
-	signature, err := policySignature(resolved)
+	signature, err := policySignature(resolved, settings)
 	if err != nil {
 		return err
 	}
-	scanner := scanengine.New(local.FileSystem{}, local.SystemClock{}, resolved.Presets, protect.Default())
+	scanner := scannerForSettings(settings, resolved)
 	s.scans.SetScannerAndPolicy(scanner, resolved.Versions, signature)
 	s.settings = settings
 	s.policySnapshot = resolved

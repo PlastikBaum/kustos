@@ -1,6 +1,8 @@
 package app
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 
 	"kustos/internal/domain"
@@ -249,6 +251,47 @@ func TestSetRuleRiskRejectsLoweringAndPreservesEnableOverride(t *testing.T) {
 	defer service.settingsMu.RUnlock()
 	if len(service.settings.RuleOverrides) != 1 || service.settings.RuleOverrides[0].Enabled == nil || *service.settings.RuleOverrides[0].Enabled || service.settings.RuleOverrides[0].Risk == nil {
 		t.Fatalf("merged override = %+v", service.settings.RuleOverrides)
+	}
+}
+
+func TestSetScanScopePersistsAndInvalidatesPlans(t *testing.T) {
+	service, st := newSettingsService(t)
+	oldSignature := service.currentPolicySignature()
+	plan := persistencePlan("plan_scope", oldSignature)
+	if err := service.plans.Save(plan); err != nil {
+		t.Fatalf("save plan: %v", err)
+	}
+
+	root := t.TempDir()
+	settings, err := service.SetScanScope([]string{root}, []string{"DOCX"})
+	if err != nil {
+		t.Fatalf("SetScanScope() error = %v", err)
+	}
+	if len(settings.ScanRoots) != 1 || settings.ScanRoots[0] != root {
+		t.Fatalf("scan roots = %+v", settings.ScanRoots)
+	}
+	if len(settings.ProtectedExtensions) != 1 || settings.ProtectedExtensions[0] != ".docx" {
+		t.Fatalf("extensions = %+v", settings.ProtectedExtensions)
+	}
+	if service.currentPolicySignature() == oldSignature {
+		t.Fatal("scan scope change did not change the policy signature")
+	}
+	if _, err := service.GetPlan(plan.ID); !errors.Is(err, ErrPlanStale) {
+		t.Fatalf("GetPlan() after scope change = %v, want ErrPlanStale", err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.ScanRoots) != 1 || len(loaded.ProtectedExtensions) != 1 {
+		t.Fatalf("scope was not persisted: %+v", loaded)
+	}
+}
+
+func TestSetScanScopeRejectsInvalidRoot(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetScanScope([]string{filepath.Join("..", "outside")}, nil); err == nil {
+		t.Fatal("SetScanScope() accepted a parent-traversal root")
 	}
 }
 

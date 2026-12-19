@@ -126,9 +126,11 @@ export function samplePlan(overrides: Partial<Plan> = {}): Plan {
 export function samplePolicySettings(): PolicySettings {
   return {
     dataDir: "C:\\Users\\test\\AppData\\Local\\Kustos",
-    version: 2,
+    version: 3,
     profile: "both",
     defaultPresetIds: ["builtin.core"],
+    scanRoots: [],
+    protectedExtensions: [],
     ruleOverrideCount: 0,
     rules: [
       {
@@ -194,6 +196,7 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const plansSpy = vi.spyOn(bridge, "listPlans").mockResolvedValue([samplePlanListEntry()]);
   const getPlanSpy = vi.spyOn(bridge, "getPlan").mockResolvedValue(samplePlan());
   const profileSpy = vi.spyOn(bridge, "setProfile").mockResolvedValue(samplePolicySettings());
+  const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
-  return { infoSpy, presetsSpy, policySpy, scansSpy, plansSpy, getPlanSpy, profileSpy, riskSpy };
+  return { infoSpy, presetsSpy, policySpy, scansSpy, plansSpy, getPlanSpy, profileSpy, scopeSpy, riskSpy };
 }

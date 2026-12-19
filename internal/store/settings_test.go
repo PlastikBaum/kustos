@@ -173,6 +173,41 @@ func TestSettingsRejectUnknownProfile(t *testing.T) {
 	}
 }
 
+func TestLoadVersion2SettingsMigratesAndNormalizesScope(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"version":2,"profile":"office","scanRoots":[" %TEMP% ",""],"protectedExtensions":["DOCX"," .XLSX "]}`
+	if err := os.WriteFile(st.SettingsPath(), []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Version != SettingsVersion || loaded.Profile != ProfileOffice {
+		t.Fatalf("v2 settings migration failed: %+v", loaded)
+	}
+	if len(loaded.ScanRoots) != 1 || loaded.ScanRoots[0] != "%TEMP%" {
+		t.Fatalf("scan roots not normalized: %+v", loaded.ScanRoots)
+	}
+	if len(loaded.ProtectedExtensions) != 2 || loaded.ProtectedExtensions[0] != ".docx" || loaded.ProtectedExtensions[1] != ".xlsx" {
+		t.Fatalf("protected extensions not normalized: %+v", loaded.ProtectedExtensions)
+	}
+}
+
+func TestSettingsValidateRejectsInvalidProtectedExtension(t *testing.T) {
+	settings := DefaultSettings()
+	settings.ProtectedExtensions = []string{"*.docx"}
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted a wildcard extension")
+	}
+}
+
 func TestDefaultDataDirHonoursOverride(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "custom-data")
 	t.Setenv("KUSTOS_DATA_DIR", dir)

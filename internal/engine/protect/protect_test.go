@@ -47,6 +47,25 @@ func TestPolicyRejectsVolumeRoots(t *testing.T) {
 	}
 }
 
+func TestPolicyWithExtensionsProtectsFilesWithoutRemovingBuiltIns(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "System")
+	base := New([]string{root}, nil, nil)
+	policy := base.WithExtensions([]string{"DOCX", ".xlsx"})
+
+	if !policy.IsProtected(filepath.Join(t.TempDir(), "report.DOCX")) {
+		t.Fatal("extension protection should be case-insensitive")
+	}
+	if !policy.IsProtected(filepath.Join(t.TempDir(), "budget.xlsx")) {
+		t.Fatal("extension protection did not apply")
+	}
+	if !policy.IsProtected(root) {
+		t.Fatal("WithExtensions removed existing root protection")
+	}
+	if base.IsProtected(filepath.Join(t.TempDir(), "report.docx")) {
+		t.Fatal("WithExtensions mutated the original policy")
+	}
+}
+
 func TestPolicyRootNamesAreCaseNormalized(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "CaseRoot")
 	policy := New([]string{root}, nil, nil)

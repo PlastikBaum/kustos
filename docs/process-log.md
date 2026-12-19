@@ -1203,3 +1203,67 @@ enforced immediately without inventing execution semantics.
 
 Scan roots, protection extensions and confirmation/cleanup policy settings.
 These need explicit engine semantics before exposing destructive options.
+
+## 2026-12-19 — Round 4: scan roots and extension protection
+
+Priority selected: the two remaining settings that can be enforced read-only
+without inventing execution behavior: scan-root allow-listing and user-added
+protected file extensions.
+
+### Implemented
+
+- Settings schema updated to version 3:
+  - added `scanRoots` (one allow-list pattern per entry);
+  - added `protectedExtensions`;
+  - v1/v2 documents migrate to v3, default profile `Both`, empty scope and
+    empty extensions;
+  - roots are trimmed/deduplicated; extensions are lowercased and dot-prefixed.
+- Scan roots:
+  - scanner constructor `NewWithRoots` expands `%VAR%` roots and rejects parent
+    traversal or malformed patterns;
+  - empty roots preserve default all-rule-path behavior;
+  - rules whose resolved paths are outside the configured allow-list are
+    skipped;
+  - invalid roots fail the save/scan instead of silently scanning everywhere;
+  - configured roots matching nothing produce a scan warning.
+- Protected extensions:
+  - `protect.Policy.WithExtensions` adds extensions without removing built-in
+    root/name/segment protection;
+  - extension checks are case-insensitive and apply to files as they are
+    visited;
+  - plan precondition checks use the same effective protection through a
+    provider, so a tree containing a newly protected extension is rejected.
+- Policy signature:
+  - now includes scan roots and protected extensions;
+  - changing either invalidates persisted plans through the existing
+    signature/stale-plan mechanism.
+- API/UI:
+  - service `SetScanScope(roots, extensions)`;
+  - Settings page has owned multiline `Textarea` controls for roots and
+    extensions, plus `Save scope`;
+  - errors surface in Settings; Settings shows current persisted values.
+
+### Verification
+
+- Store tests: v2-to-v3 migration, normalization, invalid extension rejection
+  and version-3 round-trip.
+- Protect tests: extension normalization, case-insensitive protection and
+  non-mutation of the base policy.
+- Scanner tests: roots restrict rule paths; invalid roots fail the scan.
+- Plan tests: extension-protected candidate is rejected at plan time.
+- App tests: scan-scope persistence, policy signature change, stale plan
+  rejection and invalid root rejection.
+- Frontend tests: 7 files, 28 tests; typecheck passes.
+- End-to-end WebView2 check:
+  - entered `%TEMP%` as scan root and `.docx, .xlsx` as extensions;
+  - saved; `settings.json` contained version 3, `scanRoots` and
+    `protectedExtensions`;
+  - restarted and Settings showed the same scope values.
+- Full `scripts/verify.ps1`, Wails build and smoke test pass.
+
+### Next priority
+
+Execution safety chain: journal-first executor, per-item revalidation, trash
+strategies, verification and undo. Confirmation levels, retention and cleanup
+policy can then be wired to actual execution semantics instead of being inert
+settings.

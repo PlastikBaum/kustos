@@ -46,6 +46,11 @@ func (k *KustosService) SetProfile(profile string) (app.PolicySettings, error) {
 	return k.service.SetProfile(profile)
 }
 
+// SetScanScope changes scan roots and user-added protected extensions.
+func (k *KustosService) SetScanScope(roots, extensions []string) (app.PolicySettings, error) {
+	return k.service.SetScanScope(roots, extensions)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

@@ -16,6 +16,7 @@ import {
   Progress,
   ScrollBox,
   Select,
+  Textarea,
   VirtualList,
 } from "./index";
 
@@ -74,6 +75,14 @@ describe("owned UI primitives", () => {
     const select = screen.getByRole("combobox", { name: "Profile" });
     await user.selectOptions(select, "office");
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("Textarea accepts multiline input", async () => {
+    const user = userEvent.setup();
+    render(<Textarea aria-label="Notes" />);
+    const textarea = screen.getByLabelText("Notes") as HTMLTextAreaElement;
+    await user.type(textarea, "line one{enter}line two");
+    expect(textarea.value).toBe("line one\nline two");
   });
 
   it("Badge, Kbd and PathDisplay render semantic content", () => {

@@ -13,16 +13,22 @@ import (
 	"kustos/internal/engine/paths"
 )
 
-// Policy is an immutable set of protected roots, file names and path segments.
+// Policy is an immutable set of protected roots, file names, path segments and
+// file extensions.
 type Policy struct {
-	roots    []string
-	names    map[string]struct{}
-	segments map[string]struct{}
+	roots      []string
+	names      map[string]struct{}
+	segments   map[string]struct{}
+	extensions map[string]struct{}
 }
 
 // New builds a policy from explicit roots, protected file names and protected
 // path segments. Roots include their descendants.
 func New(roots, names, segments []string) *Policy {
+	return newPolicy(roots, names, segments, nil)
+}
+
+func newPolicy(roots, names, segments, extensions []string) *Policy {
 	normalizedRoots := make([]string, 0, len(roots))
 	for _, root := range roots {
 		root = strings.TrimSpace(root)
@@ -46,11 +52,42 @@ func New(roots, names, segments []string) *Policy {
 			normalizedSegments[segment] = struct{}{}
 		}
 	}
-	return &Policy{
-		roots:    normalizedRoots,
-		names:    normalizedNames,
-		segments: normalizedSegments,
+	normalizedExtensions := make(map[string]struct{}, len(extensions))
+	for _, extension := range extensions {
+		extension = strings.ToLower(strings.TrimSpace(extension))
+		if extension == "" {
+			continue
+		}
+		if extension[0] != '.' {
+			extension = "." + extension
+		}
+		normalizedExtensions[extension] = struct{}{}
 	}
+	return &Policy{
+		roots:      normalizedRoots,
+		names:      normalizedNames,
+		segments:   normalizedSegments,
+		extensions: normalizedExtensions,
+	}
+}
+
+// WithExtensions returns a new policy with the built-in protections plus the
+// requested file extensions. It never removes existing protection.
+func (p *Policy) WithExtensions(extensions []string) *Policy {
+	return newPolicy(
+		p.roots,
+		mapKeys(p.names),
+		mapKeys(p.segments),
+		append(mapKeys(p.extensions), extensions...),
+	)
+}
+
+func mapKeys(values map[string]struct{}) []string {
+	result := make([]string, 0, len(values))
+	for value := range values {
+		result = append(result, value)
+	}
+	return result
 }
 
 // Default returns the built-in hard protection policy.
@@ -114,6 +151,11 @@ func (p *Policy) IsProtected(path string) bool {
 	base := strings.ToLower(filepath.Base(cleaned))
 	if _, ok := p.names[base]; ok {
 		return true
+	}
+	if extension := strings.ToLower(filepath.Ext(cleaned)); extension != "" {
+		if _, ok := p.extensions[extension]; ok {
+			return true
+		}
 	}
 
 	for _, segment := range splitSegments(cleaned) {

@@ -235,6 +235,20 @@ func TestPlanManagerRejectsInvalidSelections(t *testing.T) {
 	}
 }
 
+func TestPlanManagerRejectsExtensionProtectedCandidate(t *testing.T) {
+	candidates := []domain.Candidate{{
+		ID: "doc", Path: filepath.Join("temp", "report.docx"), Scope: domain.ScopeFile,
+		Size: 10, Files: 1, Risk: domain.RiskSafe,
+	}}
+	scanManager, scanID := completedScan(t, candidates, nil, nil)
+	environment := testPlanEnvironment(candidates)
+	environment.Protection = protect.Default().WithExtensions([]string{".docx"})
+	manager := testPlanManager(scanManager, NewMemoryPlanStore(), "plan_extension", environment)
+	if _, err := manager.Build(context.Background(), engine.PlanRequest{ScanID: scanID, Selected: []string{"doc"}}); err == nil || !strings.Contains(err.Error(), "protected path") {
+		t.Fatalf("Build() error = %v, want protected-path error", err)
+	}
+}
+
 func TestPlanManagerRejectsProtectedCandidate(t *testing.T) {
 	candidates := planCandidates()
 	candidates[0].Protected = true

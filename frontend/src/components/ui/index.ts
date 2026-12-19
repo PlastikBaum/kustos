@@ -9,6 +9,8 @@ export { Input } from "./Input";
 export type { InputProps } from "./Input";
 export { Select } from "./Select";
 export type { SelectOption, SelectProps } from "./Select";
+export { Textarea } from "./Textarea";
+export type { TextareaProps } from "./Textarea";
 export { Progress } from "./Progress";
 export { EmptyState } from "./EmptyState";
 export { Alert } from "./Alert";

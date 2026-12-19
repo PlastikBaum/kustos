@@ -127,6 +127,13 @@ export function SetRuleRisk(presetID: string, ruleID: string, risk: domain$0.Ris
 }
 
 /**
+ * SetScanScope changes scan roots and user-added protected extensions.
+ */
+export function SetScanScope(roots: string[] | null, extensions: string[] | null): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(1079135891, roots, extensions);
+}
+
+/**
  * StartScan starts a read-only scan session.
  */
 export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<app$0.ScanStartResult> {

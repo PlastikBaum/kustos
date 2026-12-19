@@ -8,17 +8,22 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine/policy"
+	"kustos/internal/store"
 )
 
 // policySignature fingerprints the effective policy used by a scan. It covers
-// rule identity, revision, paths, conditions, risk and requirements, plus
-// enabled rule counts. A plan is only valid while this signature still
-// matches the current local policy.
-func policySignature(snapshot policy.Snapshot) (string, error) {
+// rule identity, revision, paths, conditions, risk and requirements, enabled
+// rule counts, scan roots and user-added protection extensions. A plan is only
+// valid while this signature still matches the current local policy.
+func policySignature(snapshot policy.Snapshot, settings store.Settings) (string, error) {
 	input := policySignatureInput{
-		Versions: append([]domain.PresetVersion(nil), snapshot.Versions...),
-		Rules:    make([]policySignatureRule, 0),
+		Versions:            append([]domain.PresetVersion(nil), snapshot.Versions...),
+		Rules:               make([]policySignatureRule, 0),
+		ScanRoots:           append([]string(nil), settings.ScanRoots...),
+		ProtectedExtensions: append([]string(nil), settings.ProtectedExtensions...),
 	}
+	sort.Strings(input.ScanRoots)
+	sort.Strings(input.ProtectedExtensions)
 	sort.Slice(input.Versions, func(i, j int) bool {
 		if input.Versions[i].ID != input.Versions[j].ID {
 			return input.Versions[i].ID < input.Versions[j].ID
@@ -58,8 +63,10 @@ func policySignature(snapshot policy.Snapshot) (string, error) {
 }
 
 type policySignatureInput struct {
-	Versions []domain.PresetVersion `json:"versions"`
-	Rules    []policySignatureRule  `json:"rules"`
+	Versions            []domain.PresetVersion `json:"versions"`
+	Rules               []policySignatureRule  `json:"rules"`
+	ScanRoots           []string               `json:"scanRoots,omitempty"`
+	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
 }
 
 type policySignatureRule struct {
