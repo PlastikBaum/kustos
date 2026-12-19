@@ -2135,3 +2135,57 @@ page, then reload the live policy after import.
 
 Pack signing/verified-publisher boundary and per-pack enable/pin/rollback,
 followed by release packaging. The Community page remains local-only.
+
+## 2026-12-19 — Round 22: Ed25519 preset signatures and trusted publishers
+
+Priority selected: add a local trust boundary for user packs without network
+access or automatic key trust.
+
+### Implemented
+
+- Preset signature field:
+  - optional `signature` with algorithm, key id and value;
+  - canonical payload is the preset JSON with the signature field removed.
+- Ed25519 signing/verification:
+  - `SignPreset` / `VerifyPresetSignature`;
+  - malformed or unsupported signatures block import;
+  - unsigned packs remain importable with a clear warning.
+- Local trusted key store:
+  - `trusted-keys/<keyId>.json`;
+  - publisher, public key and added time;
+  - duplicate key IDs with different material rejected.
+- Import preview:
+  - reports signed/unsigned state and publisher;
+  - unknown keys and invalid signatures block import;
+  - Community UI displays signature status and publisher.
+- CLI:
+  - `dmctl presets trust-key <keyId> <publisher> <publicKeyFile>`;
+  - `dmctl presets sign <file> <keyId> <privateKeyFile> <output>`;
+  - `preview` uses the inspection path and reports signature/warnings.
+- No trust-key management UI, key removal/rotation, or publisher update flow was
+  added.
+
+### Verification
+
+- Signing tests:
+  - trusted signed pack previews/imports;
+  - tampering the signed rule blocks import;
+  - unknown signing key blocks import;
+  - unsigned pack is allowed with a warning.
+- Service/import tests continue to pass.
+- Frontend tests: 8 files, 35 tests; Community preview now reports signature
+  status.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+- CLI end-to-end test:
+  - generated an Ed25519 key pair;
+  - `dmctl presets sign` produced a signed pack;
+  - `dmctl presets trust-key` stored the publisher key;
+  - `dmctl presets preview` reported `Signature: verified by Example Publisher`;
+  - `dmctl presets import` accepted the pack and listed it locally.
+
+### Next priority
+
+Per-pack enable/pin/rollback and trust-key management UI, followed by release
+packaging. Unsigned packs remain explicit and never auto-enabled.

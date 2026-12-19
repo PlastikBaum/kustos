@@ -72,14 +72,23 @@ func (a Action) Valid() bool {
 
 // Preset is a versioned, distributable collection of cleanup rules.
 type Preset struct {
-	SchemaVersion    int    `json:"schemaVersion"`
-	ID               string `json:"id"`
-	Name             string `json:"name"`
-	Version          string `json:"version"`
-	MinEngineVersion string `json:"minEngineVersion,omitempty"`
-	License          string `json:"license,omitempty"`
-	Description      string `json:"description,omitempty"`
-	Rules            []Rule `json:"rules"`
+	SchemaVersion    int              `json:"schemaVersion"`
+	ID               string           `json:"id"`
+	Name             string           `json:"name"`
+	Version          string           `json:"version"`
+	MinEngineVersion string           `json:"minEngineVersion,omitempty"`
+	License          string           `json:"license,omitempty"`
+	Description      string           `json:"description,omitempty"`
+	Rules            []Rule           `json:"rules"`
+	Signature        *PresetSignature `json:"signature,omitempty"`
+}
+
+// PresetSignature is an optional detached-content signature over the canonical
+// preset without the signature field itself.
+type PresetSignature struct {
+	Algorithm string `json:"algorithm"`
+	KeyID     string `json:"keyId"`
+	Value     string `json:"value"`
 }
 
 // Rule describes what Kustos may identify as cleanup candidates.

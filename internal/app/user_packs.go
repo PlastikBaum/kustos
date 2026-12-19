@@ -33,22 +33,28 @@ type UserPackPreview struct {
 	Warnings        []string              `json:"warnings,omitempty"`
 	CanImport       bool                  `json:"canImport"`
 	Signed          bool                  `json:"signed"`
+	Publisher       string                `json:"publisher,omitempty"`
 	SignatureStatus string                `json:"signatureStatus"`
 }
 
 func previewFromInspection(inspection presets.UserPackInspection) UserPackPreview {
 	preset := inspection.Preset
 	preview := UserPackPreview{
-		ID:              preset.ID,
-		Name:            preset.Name,
-		Version:         preset.Version,
-		License:         preset.License,
-		Description:     preset.Description,
-		RuleCount:       len(preset.Rules),
-		Warnings:        append([]string(nil), inspection.Warnings...),
-		CanImport:       inspection.CanImport,
-		Signed:          false,
-		SignatureStatus: "unsigned — signature verification is not implemented",
+		ID:          preset.ID,
+		Name:        preset.Name,
+		Version:     preset.Version,
+		License:     preset.License,
+		Description: preset.Description,
+		RuleCount:   len(preset.Rules),
+		Warnings:    append([]string(nil), inspection.Warnings...),
+		CanImport:   inspection.CanImport,
+		Signed:      inspection.Signed,
+		Publisher:   inspection.Publisher,
+	}
+	if inspection.Signed {
+		preview.SignatureStatus = "verified by " + inspection.Publisher
+	} else {
+		preview.SignatureStatus = "unsigned — no publisher signature"
 	}
 	for _, rule := range preset.Rules {
 		preview.Rules = append(preview.Rules, UserPackRuleSummary{

@@ -160,6 +160,17 @@ func Validate(preset domain.Preset) error {
 	if len(preset.Rules) == 0 {
 		add("at least one rule is required")
 	}
+	if preset.Signature != nil {
+		if preset.Signature.Algorithm == "" {
+			add("signature.algorithm is required")
+		}
+		if preset.Signature.KeyID == "" {
+			add("signature.keyId is required")
+		}
+		if preset.Signature.Value == "" {
+			add("signature.value is required")
+		}
+	}
 
 	seen := make(map[string]bool, len(preset.Rules))
 	for index, rule := range preset.Rules {

@@ -4,6 +4,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -73,6 +75,8 @@ func runPresets(args []string) error {
 		fmt.Println("       dmctl presets validate [path]")
 		fmt.Println("       dmctl presets preview <file>")
 		fmt.Println("       dmctl presets import <file>")
+		fmt.Println("       dmctl presets trust-key <keyId> <publisher> <publicKeyFile>")
+		fmt.Println("       dmctl presets sign <file> <keyId> <privateKeyFile> <output>")
 		return nil
 	}
 
@@ -112,11 +116,15 @@ func runPresets(args []string) error {
 		if len(args) != 2 {
 			return errors.New("presets preview requires one file path")
 		}
-		loaded, err := presets.LoadFile(args[1])
+		settingsStore, err := store.OpenDefault()
 		if err != nil {
 			return err
 		}
-		printPresetPreview(loaded[0])
+		inspection, err := presets.InspectUserPack(settingsStore, args[1])
+		if err != nil {
+			return err
+		}
+		printInspection(inspection)
 		return nil
 	case "import":
 		if len(args) != 2 {
@@ -126,15 +134,82 @@ func runPresets(args []string) error {
 		if err != nil {
 			return err
 		}
-		preset, err := presets.ImportUserPack(settingsStore, args[1])
+		inspection, err := presets.InspectUserPack(settingsStore, args[1])
 		if err != nil {
 			return err
 		}
-		printPresetPreview(preset)
+		if !inspection.CanImport {
+			return fmt.Errorf("preset %q cannot be imported: %s", inspection.Preset.ID, strings.Join(inspection.Warnings, "; "))
+		}
+		if _, err := presets.ImportUserPack(settingsStore, args[1]); err != nil {
+			return err
+		}
+		printInspection(inspection)
 		fmt.Println("Imported rules are disabled by default; restart Kustos to load the pack.")
+		return nil
+	case "trust-key":
+		if len(args) != 4 {
+			return errors.New("presets trust-key requires keyId, publisher and publicKeyFile")
+		}
+		settingsStore, err := store.OpenDefault()
+		if err != nil {
+			return err
+		}
+		publicKey, err := os.ReadFile(args[3])
+		if err != nil {
+			return err
+		}
+		if err := presets.TrustKey(settingsStore, args[1], args[2], strings.TrimSpace(string(publicKey))); err != nil {
+			return err
+		}
+		fmt.Printf("Trusted publisher %s as key %s.\n", args[2], args[1])
+		return nil
+	case "sign":
+		if len(args) != 5 {
+			return errors.New("presets sign requires file, keyId, privateKeyFile and output")
+		}
+		loaded, err := presets.LoadFile(args[1])
+		if err != nil {
+			return err
+		}
+		privateKeyText, err := os.ReadFile(args[3])
+		if err != nil {
+			return err
+		}
+		privateKey, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(privateKeyText)))
+		if err != nil || len(privateKey) != ed25519.PrivateKeySize {
+			return errors.New("private key must be a base64-encoded 64-byte Ed25519 key")
+		}
+		signed, err := presets.SignPreset(loaded[0], args[2], ed25519.PrivateKey(privateKey))
+		if err != nil {
+			return err
+		}
+		data, err := json.MarshalIndent(signed, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(args[4], append(data, '\n'), 0o600); err != nil {
+			return err
+		}
+		fmt.Printf("Signed %s with key %s -> %s\n", signed.ID, args[2], args[4])
 		return nil
 	default:
 		return fmt.Errorf("unknown presets command %q", args[0])
+	}
+}
+
+func printInspection(inspection presets.UserPackInspection) {
+	printPresetPreview(inspection.Preset)
+	if inspection.Signed {
+		fmt.Printf("Signature: verified by %s\n", inspection.Publisher)
+	} else {
+		fmt.Println("Signature: unsigned")
+	}
+	for _, warning := range inspection.Warnings {
+		fmt.Printf("Warning: %s\n", warning)
+	}
+	if !inspection.CanImport {
+		fmt.Println("Import: blocked")
 	}
 }
 
@@ -403,6 +478,8 @@ func printUsage() {
 	fmt.Println("  dmctl presets validate [path]         Validate built-in or external presets")
 	fmt.Println("  dmctl presets preview <file>          Preview one preset before import")
 	fmt.Println("  dmctl presets import <file>           Import a licensed user pack (rules disabled)")
+	fmt.Println("  dmctl presets trust-key <id> <pub> <pubKeyFile>  Trust a publisher key")
+	fmt.Println("  dmctl presets sign <file> <keyId> <privKeyFile> <out>  Sign a preset")
 	fmt.Println("  dmctl scan [--preset ID ...]          Read-only scan (flags: --json, --limit N)")
 	fmt.Println("  dmctl plans list                      List valid plans for the current policy")
 	fmt.Println("  dmctl execute [--elevate] <planId>    Confirm and execute one valid plan")

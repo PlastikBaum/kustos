@@ -19,7 +19,7 @@ describe("community pack import", () => {
     expect(preview).toHaveBeenCalledWith("D:\\packs\\community\\preset.json");
     expect(await screen.findByRole("heading", { name: "Community Demo" })).toBeTruthy();
     expect(screen.getByText("Ready to import")).toBeTruthy();
-    expect(screen.getByText("unsigned — signature verification is not implemented")).toBeTruthy();
+    expect(screen.getByText("unsigned — no publisher signature")).toBeTruthy();
     expect(screen.getByText(/has not been marked reviewed/)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Import pack" }));

@@ -95,6 +95,8 @@ go run ./cmd/dmctl presets list
 go run ./cmd/dmctl presets validate
 go run ./cmd/dmctl presets preview <file>
 go run ./cmd/dmctl presets import <file>       # licensed pack; rules start disabled
+go run ./cmd/dmctl presets trust-key <keyId> <publisher> <publicKeyFile>
+go run ./cmd/dmctl presets sign <file> <keyId> <privateKeyFile> <output>
 go run ./cmd/dmctl scan --preset builtin.core --limit 20
 go run ./cmd/dmctl scan --preset builtin.office --json
 go run ./cmd/dmctl plans list

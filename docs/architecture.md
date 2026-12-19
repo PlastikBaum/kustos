@@ -99,8 +99,10 @@ release; these additions are under `[Unreleased]`):
   `dmctl presets preview/import` or the Community page. Imported packs require a
   license, reserve the `builtin.*` namespace and are stored under `packs/` with
   every rule disabled by default; `NewWithStore` loads them alongside built-ins
-  and an import reloads the active policy. Signing and per-pack enable/pin/
-  rollback remain pending.
+  and an import reloads the active policy. Ed25519 signatures are verified
+  against local trusted keys; unknown/invalid signatures block import, while
+  unsigned packs are allowed with a warning. Per-pack enable/pin/rollback and
+  trust-key UI remain pending.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.

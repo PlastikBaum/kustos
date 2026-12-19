@@ -80,6 +80,8 @@ type UserPackInspection struct {
 	Preset    domain.Preset
 	Warnings  []string
 	CanImport bool
+	Signed    bool
+	Publisher string
 }
 
 // InspectUserPack validates one preset file and reports blocking/non-blocking
@@ -131,6 +133,19 @@ func InspectUserPack(st *store.Store, path string) (UserPackInspection, error) {
 		if !rule.Source.Reviewed {
 			inspection.Warnings = append(inspection.Warnings, fmt.Sprintf("rule %s has not been marked reviewed", rule.ID))
 		}
+	}
+	trusted, err := LoadTrustedKeys(st)
+	if err != nil {
+		return UserPackInspection{}, err
+	}
+	publisher, signed, signatureErr := VerifyPresetSignature(preset, trusted)
+	if signatureErr != nil {
+		block(signatureErr.Error())
+	} else if signed {
+		inspection.Signed = true
+		inspection.Publisher = publisher
+	} else {
+		inspection.Warnings = append(inspection.Warnings, "pack is unsigned; no publisher signature")
 	}
 	return inspection, nil
 }

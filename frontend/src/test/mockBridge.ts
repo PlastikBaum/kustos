@@ -298,7 +298,8 @@ export function sampleUserPackPreview(overrides: Partial<UserPackPreview> = {}):
     warnings: ["rule community.demo.temp has not been marked reviewed"],
     canImport: true,
     signed: false,
-    signatureStatus: "unsigned — signature verification is not implemented",
+    publisher: "",
+    signatureStatus: "unsigned — no publisher signature",
     ...overrides,
   };
 }

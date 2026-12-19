@@ -283,6 +283,7 @@ export interface UserPackPreview {
     "warnings"?: string[] | null;
     "canImport": boolean;
     "signed": boolean;
+    "publisher"?: string;
     "signatureStatus": string;
 }
 

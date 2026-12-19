@@ -164,6 +164,12 @@ export default function CommunityPage({ onImported }: Props) {
               <dt>Signature</dt>
               <dd>{preview.signatureStatus}</dd>
             </div>
+            {preview.publisher ? (
+              <div>
+                <dt>Publisher</dt>
+                <dd>{preview.publisher}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>Source</dt>
               <dd>Local file</dd>
@@ -230,8 +236,9 @@ export default function CommunityPage({ onImported }: Props) {
 
       <Alert tone="info" title="Security boundary">
         Community packs are data only. They cannot contain scripts, commands, or execution rights.
-        Validation, explicit enablement and plan confirmation remain mandatory, and signing is not
-        yet implemented.
+        Validation, explicit enablement and plan confirmation remain mandatory. Publisher
+        signatures are verified against locally trusted Ed25519 keys when present; unsigned packs
+        are allowed with a warning, and no automatic key trust or network download exists.
       </Alert>
     </div>
   );

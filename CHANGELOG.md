@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Preset signatures and trusted publishers
+
+- Added optional Ed25519 preset signatures over canonical preset content.
+- Added local trusted-key storage plus `dmctl presets trust-key/sign`.
+- Unknown or invalid signatures block import; unsigned packs remain importable
+  with warnings. Community preview displays signature/publisher state.
+
 ### Community pack preview/import UI
 
 - Community page now previews a local preset JSON, shows validation warnings
