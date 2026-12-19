@@ -1931,3 +1931,56 @@ headless CLI, using the same policies as the desktop.
 
 Implement the separate job-scoped elevation helper and explicit elevated
 restart/launch flow; then community pack import/signing and release packaging.
+
+## 2026-12-19 — Round 18: job-scoped elevation helper and CLI launch
+
+Priority selected: complete the job-scoped elevated execution path behind the
+existing elevation detection and gating.
+
+### Implemented
+
+- Elevation job files:
+  - stored under `elevation/jobs/<jobId>.json`;
+  - bound to plan ID/hash, policy signature, strategy and a random job token;
+  - created only after a valid plan token is consumed;
+  - only for plans that require elevation.
+- Job authorizer:
+  - elevation executor consumes the job token rather than a main-process token;
+  - job file is removed before the helper file action so a job cannot be
+    replayed.
+- Elevated helper mode:
+  - `kustos.exe --elevated-job <jobId>` and `dmctl --elevated-job <jobId>`
+    run the helper path instead of the UI/CLI command;
+  - helper checks actual elevation before consuming the job;
+  - refused elevation leaves the job file intact.
+- Explicit UAC launch:
+  - `LaunchSelfElevated` uses Windows `ShellExecute("runas")` with only the
+    fixed marker and job ID;
+  - launch failure removes the job file;
+  - no arbitrary command/arguments are accepted.
+- CLI:
+  - `dmctl execute --elevate <planId>` performs the normal challenge/confirm,
+    prepares a job, launches the helper via UAC and exits;
+  - without `--elevate`, an elevation-required plan remains refused.
+- Added store `Remove` helper and tests for job consumption/refusal.
+
+### Verification
+
+- Service tests:
+  - prepared job contains plan identity, hash and token;
+  - plan token is consumed by job preparation;
+  - lower-elevation helper refuses and leaves the job;
+  - simulated elevated helper executes the job and removes it;
+  - consumed job cannot run twice;
+  - non-elevated plans cannot create an elevation job.
+- CLI tests and existing Go tests pass.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+- The real UAC prompt and desktop launch UI were not automated; the launcher and
+  helper modes are compiled and unit-tested at the job boundary.
+
+### Next priority
+
+Wire the desktop elevation launch flow and elevated-job UI, then community pack
+import/signing and release packaging. The helper job boundary remains
+plan-scoped and cannot execute arbitrary paths.

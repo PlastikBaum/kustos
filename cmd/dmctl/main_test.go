@@ -19,6 +19,12 @@ func TestExecutionSummaryLine(t *testing.T) {
 	}
 }
 
+func TestRunRejectsElevatedHelperWithoutJob(t *testing.T) {
+	if err := run([]string{"--elevated-job", "../bad"}); err == nil {
+		t.Fatal("run() accepted an invalid elevated job id")
+	}
+}
+
 func TestStringListSet(t *testing.T) {
 	var list stringList
 	if err := list.Set(" builtin.core "); err != nil {

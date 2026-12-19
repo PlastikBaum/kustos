@@ -106,6 +106,19 @@ func (s *Store) ListFiles(relativeDir string) ([]string, error) {
 	return names, nil
 }
 
+// Remove deletes a stored file under the data directory. Missing files are
+// treated as already removed.
+func (s *Store) Remove(relative string) error {
+	path, err := s.resolve(relative)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove stored file: %w", err)
+	}
+	return nil
+}
+
 // AppendJSONLine appends one JSON document followed by a newline to a file
 // under the data directory and syncs it before returning. It is intended for
 // append-only journals where an intent must be durable before the action.

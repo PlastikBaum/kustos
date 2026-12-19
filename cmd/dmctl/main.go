@@ -30,6 +30,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) == 2 && args[0] == "--elevated-job" {
+		return app.RunElevationJob(args[1])
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		printUsage()
 		return nil
@@ -248,15 +251,24 @@ func runPlans(args []string) error {
 }
 
 func runExecute(args []string) error {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		fmt.Println("Usage: dmctl execute <planId>")
-		fmt.Println("Requires the exact confirmation phrase printed by the challenge.")
-		return nil
+	flags := flag.NewFlagSet("execute", flag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
+	var elevate bool
+	flags.BoolVar(&elevate, "elevate", false, "request the UAC helper for a plan that needs elevation")
+	flags.Usage = func() {
+		fmt.Fprintln(flags.Output(), "Usage: dmctl execute [--elevate] <planId>")
+		fmt.Fprintln(flags.Output(), "Requires the exact confirmation phrase printed by the challenge.")
+		fmt.Fprintln(flags.Output(), "--elevate writes a job-scoped elevation request and launches the helper via UAC.")
+		flags.PrintDefaults()
 	}
-	if len(args) != 1 {
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 {
+		flags.Usage()
 		return fmt.Errorf("execute requires exactly one plan ID")
 	}
-	planID := strings.TrimSpace(args[0])
+	planID := strings.TrimSpace(flags.Arg(0))
 	service, err := app.NewLocal()
 	if err != nil {
 		return err
@@ -266,8 +278,8 @@ func runExecute(args []string) error {
 		return err
 	}
 	info := service.Info()
-	if plan.RequiresRoot && !info.Elevated {
-		return fmt.Errorf("plan %s requires an elevated process; restart dmctl from an administrator terminal", planID)
+	if plan.RequiresRoot && !info.Elevated && !elevate {
+		return fmt.Errorf("plan %s requires an elevated process; use --elevate or restart dmctl from an administrator terminal", planID)
 	}
 	settings, err := service.GetPolicySettings()
 	if err != nil {
@@ -295,6 +307,18 @@ func runExecute(args []string) error {
 	token, err := service.ConfirmPlan(planID, strings.TrimSpace(answer))
 	if err != nil {
 		return err
+	}
+	if plan.RequiresRoot && !info.Elevated {
+		jobID, err := service.PrepareElevationJob(planID, token)
+		if err != nil {
+			return err
+		}
+		if err := service.LaunchElevationJob(jobID); err != nil {
+			return err
+		}
+		fmt.Printf("Elevation job %s requested. Accept the UAC prompt; the helper will execute it.\n", jobID)
+		fmt.Printf("Audit: execution results will appear in Kustos History.\n")
+		return nil
 	}
 	summary, executeErr := service.ExecutePlan(planID, token)
 	if summary.ID != "" {
@@ -331,7 +355,7 @@ func printUsage() {
 	fmt.Println("  dmctl presets validate [path]         Validate built-in or external presets")
 	fmt.Println("  dmctl scan [--preset ID ...]          Read-only scan (flags: --json, --limit N)")
 	fmt.Println("  dmctl plans list                      List valid plans for the current policy")
-	fmt.Println("  dmctl execute <planId>                Confirm and execute one valid plan")
+	fmt.Println("  dmctl execute [--elevate] <planId>    Confirm and execute one valid plan")
 	fmt.Println()
 	fmt.Println("Scanning is read-only. Execution requires the exact confirmation phrase.")
 }

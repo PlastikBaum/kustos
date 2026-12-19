@@ -20,6 +20,13 @@ func colorRef(r, g, b uint32) *uint32 {
 }
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--elevated-job" {
+		if err := appcore.RunElevationJob(os.Args[2]); err != nil {
+			log.Fatalf("run elevated job: %v", err)
+		}
+		return
+	}
+
 	service, err := appcore.NewLocal()
 	if err != nil {
 		log.Fatalf("load Kustos and local settings: %v", err)

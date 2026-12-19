@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Job-scoped elevation helper
+
+- Added elevation job files bound to plan hash/policy signature, a job
+  authorizer, helper modes for `kustos.exe` and `dmctl`, and explicit UAC
+  `runas` launch.
+- Added `dmctl execute --elevate <planId>`; the helper consumes a one-shot job
+  file and cannot execute arbitrary paths.
+- Desktop elevation launch UI remains pending.
+
 ### CLI plan execution
 
 - Added `dmctl plans list` and `dmctl execute <planId>`.
