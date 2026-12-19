@@ -10,6 +10,8 @@ import {
   type PlanListEntry,
   type PolicySettings,
   type PresetSummary,
+  type QuarantineCleanupPreview,
+  type QuarantineCleanupResult,
   type ScanListEntry,
 } from "../lib/bridge";
 import TitleBar from "./TitleBar";
@@ -88,6 +90,10 @@ export default function App() {
   const [policySettings, setPolicySettings] = useState<PolicySettings | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [policyBusy, setPolicyBusy] = useState(false);
+  const [cleanupPreview, setCleanupPreview] = useState<QuarantineCleanupPreview | null>(null);
+  const [cleanupResult, setCleanupResult] = useState<QuarantineCleanupResult | null>(null);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
   const [historyScans, setHistoryScans] = useState<ScanListEntry[]>([]);
   const [historyPlans, setHistoryPlans] = useState<PlanListEntry[]>([]);
   const [historyExecutions, setHistoryExecutions] = useState<ExecutionSummary[]>([]);
@@ -265,11 +271,58 @@ export default function App() {
     try {
       const next = await bridge.setExecutionStrategy(strategy);
       setPolicySettings(next);
+      setCleanupResult(null);
     } catch (cause) {
       setPolicyError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setPolicyBusy(false);
     }
+  };
+
+  const handleRetentionChange = async (days: number) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setQuarantineRetentionDays(days);
+      setPolicySettings(next);
+      setCleanupResult(null);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
+  const handlePreviewCleanup = async () => {
+    setCleanupError(null);
+    setCleanupResult(null);
+    setCleanupBusy(true);
+    try {
+      setCleanupPreview(await bridge.previewQuarantineCleanup());
+    } catch (cause) {
+      setCleanupError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
+  const handlePurgeCleanup = async (phrase: string) => {
+    setCleanupError(null);
+    setCleanupBusy(true);
+    try {
+      const result = await bridge.purgeExpiredQuarantine(phrase);
+      setCleanupResult(result);
+      setCleanupPreview(null);
+    } catch (cause) {
+      setCleanupError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
+  const handleCloseCleanup = () => {
+    setCleanupPreview(null);
+    setCleanupError(null);
   };
 
   const handleProfileChange = async (profile: string) => {
@@ -476,9 +529,17 @@ export default function App() {
                   policy={policySettings}
                   busy={policyBusy}
                   error={policyError}
+                  cleanupPreview={cleanupPreview}
+                  cleanupResult={cleanupResult}
+                  cleanupBusy={cleanupBusy}
+                  cleanupError={cleanupError}
                   onProfileChange={handleProfileChange}
                   onConfirmationLevelChange={handleConfirmationLevelChange}
                   onExecutionStrategyChange={handleExecutionStrategyChange}
+                  onRetentionChange={handleRetentionChange}
+                  onPreviewCleanup={handlePreviewCleanup}
+                  onCloseCleanup={handleCloseCleanup}
+                  onPurgeCleanup={handlePurgeCleanup}
                   onScopeChange={handleScopeChange}
                 />
               )}

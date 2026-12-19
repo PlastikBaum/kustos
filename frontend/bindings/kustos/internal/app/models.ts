@@ -160,6 +160,40 @@ export interface PresetSummary {
 }
 
 /**
+ * QuarantineCleanupItem is one expired Kustos quarantine item.
+ */
+export interface QuarantineCleanupItem {
+    "executionId": string;
+    "candidateId": string;
+    "source": string;
+    "destination": string;
+    "size": number;
+    "appliedAt": string;
+}
+
+/**
+ * QuarantineCleanupPreview is the immutable view a user confirms before
+ * permanent cleanup. Phrase binds to the exact expired item set.
+ */
+export interface QuarantineCleanupPreview {
+    "retentionDays": number;
+    "cutoff": string;
+    "items": QuarantineCleanupItem[] | null;
+    "total": number;
+    "bytes": number;
+    "phrase": string;
+}
+
+/**
+ * QuarantineCleanupResult reports the outcome of an explicit purge.
+ */
+export interface QuarantineCleanupResult {
+    "purged": number;
+    "failed": number;
+    "bytes": number;
+}
+
+/**
  * ScanListEntry is a bounded summary of one scan session for history views.
  */
 export interface ScanListEntry {

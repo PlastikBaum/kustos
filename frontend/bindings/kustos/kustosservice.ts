@@ -121,6 +121,22 @@ export function PlanChallenge(planID: string): $CancellablePromise<string> {
 }
 
 /**
+ * PreviewQuarantineCleanup lists expired Kustos quarantine items without
+ * modifying anything.
+ */
+export function PreviewQuarantineCleanup(): $CancellablePromise<app$0.QuarantineCleanupPreview> {
+    return $Call.ByID(1506103340);
+}
+
+/**
+ * PurgeExpiredQuarantine permanently deletes expired Kustos quarantine items
+ * after the exact preview phrase is supplied.
+ */
+export function PurgeExpiredQuarantine(phrase: string): $CancellablePromise<app$0.QuarantineCleanupResult> {
+    return $Call.ByID(2812357128, phrase);
+}
+
+/**
  * ResetRuleOverrides removes all local rule overrides.
  */
 export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> {
@@ -146,6 +162,13 @@ export function SetExecutionStrategy(strategy: string): $CancellablePromise<app$
  */
 export function SetProfile(profile: string): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(1463929657, profile);
+}
+
+/**
+ * SetQuarantineRetentionDays changes the expiry window for quarantine cleanup.
+ */
+export function SetQuarantineRetentionDays(days: number): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(2073943605, days);
 }
 
 /**

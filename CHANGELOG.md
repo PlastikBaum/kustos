@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Quarantine cleanup UI
+
+- Added Wails/bridge retention, preview and purge methods.
+- Settings exposes retention, an expired-item preview and an exact-phrase
+  permanent cleanup dialog.
+- Recycle Bin items are never part of cleanup; no auto-cleanup exists.
+
 ### Quarantine retention and cleanup backend
 
 - Settings schema v6 adds a quarantine retention window (0–365 days).

@@ -1805,3 +1805,47 @@ remain pending.
 Wire retention preview/purge to Wails/bridge and add a Settings cleanup dialog:
 show expired items, require the exact phrase, and display purge results. Keep
 permanent deletion of normal plan items disabled.
+
+## 2026-12-19 — Round 15: quarantine cleanup UI
+
+Priority selected: make the backend retention/purge path reachable through the
+desktop Settings page.
+
+### Implemented
+
+- Wails methods:
+  - `SetQuarantineRetentionDays`;
+  - `PreviewQuarantineCleanup`;
+  - `PurgeExpiredQuarantine`.
+- Bridge methods and generated models for quarantine cleanup preview/result.
+- Settings:
+  - quarantine retention selector (forever/7/30/90/180/365 days);
+  - preview button;
+  - cleanup dialog with retention, cutoff, count and reported size;
+  - per-item execution/candidate/source/applied/size table;
+  - explicit irreversible-cleanup warning;
+  - exact cleanup phrase display and input;
+  - permanent-delete action disabled until the phrase matches;
+  - cleanup error and result display;
+  - Settings shows that Windows Recycle Bin items are never included.
+- App handlers/states for preview, purge, close, retention changes and results.
+- Next-milestone copy updated to package import, elevation and release packaging.
+- No automatic cleanup; no permanent-delete strategy for normal plan items.
+
+### Verification
+
+- Frontend tests: 33 tests; Settings test covers:
+  - retention selection calls the bridge;
+  - preview calls the bridge and opens the dialog;
+  - exact phrase enables permanent-delete action;
+  - purge calls the bridge with the phrase;
+  - success summary is shown.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Windows elevation helper and job-scoped privileged operation, followed by
+community pack import/signing and release packaging. Permanent deletion of
+normal plan items remains disabled.

@@ -9,6 +9,8 @@ import type {
   PlanListEntry,
   PolicySettings,
   PresetSummary,
+  QuarantineCleanupPreview,
+  QuarantineCleanupResult,
   ScanListEntry,
   ScanPage as ScanPageModel,
 } from "../lib/bridge";
@@ -245,6 +247,31 @@ export function sampleExecutionDetail(overrides: Partial<ExecutionSummary> = {})
   };
 }
 
+export function sampleCleanupPreview(overrides: Partial<QuarantineCleanupPreview> = {}): QuarantineCleanupPreview {
+  return {
+    retentionDays: 30,
+    cutoff: "2026-11-19T04:00:00.000Z",
+    items: [
+      {
+        executionId: "exec_ui",
+        candidateId: "cand_test_1",
+        source: "C:\\temp\\cache.bin",
+        destination: "C:\\data\\quarantine\\exec_ui\\cand_test_1",
+        size: 1024,
+        appliedAt: "2026-11-01T04:00:00.000Z",
+      },
+    ],
+    total: 1,
+    bytes: 1024,
+    phrase: "DELETE QUARANTINE 1 abcdef012345",
+    ...overrides,
+  };
+}
+
+export function sampleCleanupResult(overrides: Partial<QuarantineCleanupResult> = {}): QuarantineCleanupResult {
+  return { purged: 1, failed: 0, bytes: 1024, ...overrides };
+}
+
 export function samplePlanListEntry(): PlanListEntry {
   const plan = samplePlan();
   return {
@@ -282,6 +309,15 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const strategySpy = vi
     .spyOn(bridge, "setExecutionStrategy")
     .mockResolvedValue(samplePolicySettings({ executionStrategy: "recycle-bin" }));
+  const retentionSpy = vi
+    .spyOn(bridge, "setQuarantineRetentionDays")
+    .mockResolvedValue(samplePolicySettings({ quarantineRetentionDays: 30 }));
+  const previewCleanupSpy = vi
+    .spyOn(bridge, "previewQuarantineCleanup")
+    .mockResolvedValue(sampleCleanupPreview());
+  const purgeCleanupSpy = vi
+    .spyOn(bridge, "purgeExpiredQuarantine")
+    .mockResolvedValue(sampleCleanupResult());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -299,6 +335,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     profileSpy,
     confirmationSpy,
     strategySpy,
+    retentionSpy,
+    previewCleanupSpy,
+    purgeCleanupSpy,
     scopeSpy,
     riskSpy,
   };

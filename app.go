@@ -65,6 +65,23 @@ func (k *KustosService) SetExecutionStrategy(strategy string) (app.PolicySetting
 	return k.service.SetExecutionStrategy(strategy)
 }
 
+// SetQuarantineRetentionDays changes the expiry window for quarantine cleanup.
+func (k *KustosService) SetQuarantineRetentionDays(days int) (app.PolicySettings, error) {
+	return k.service.SetQuarantineRetentionDays(days)
+}
+
+// PreviewQuarantineCleanup lists expired Kustos quarantine items without
+// modifying anything.
+func (k *KustosService) PreviewQuarantineCleanup() (app.QuarantineCleanupPreview, error) {
+	return k.service.PreviewQuarantineCleanup()
+}
+
+// PurgeExpiredQuarantine permanently deletes expired Kustos quarantine items
+// after the exact preview phrase is supplied.
+func (k *KustosService) PurgeExpiredQuarantine(phrase string) (app.QuarantineCleanupResult, error) {
+	return k.service.PurgeExpiredQuarantine(phrase)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

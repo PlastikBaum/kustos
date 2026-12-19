@@ -6,6 +6,8 @@ import type {
   Info,
   PlanListEntry,
   PolicySettings,
+  QuarantineCleanupPreview,
+  QuarantineCleanupResult,
   PresetSummary,
   ScanListEntry,
   ScanPage,
@@ -36,6 +38,8 @@ export type {
   PlanRequest,
   PolicySettings,
   PresetSummary,
+  QuarantineCleanupPreview,
+  QuarantineCleanupResult,
   ScanListEntry,
   ScanPage,
   ScanPageRequest,
@@ -59,6 +63,9 @@ export const bridge = {
   setProfile: (profile: string) => KustosService.SetProfile(profile),
   setConfirmationLevel: (level: string) => KustosService.SetConfirmationLevel(level),
   setExecutionStrategy: (strategy: string) => KustosService.SetExecutionStrategy(strategy),
+  setQuarantineRetentionDays: (days: number) => KustosService.SetQuarantineRetentionDays(days),
+  previewQuarantineCleanup: () => KustosService.PreviewQuarantineCleanup(),
+  purgeExpiredQuarantine: (phrase: string) => KustosService.PurgeExpiredQuarantine(phrase),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>

@@ -18,7 +18,15 @@ describe("Kustos shell", () => {
 
   it("opens Settings from the topbar Options menu", async () => {
     const user = userEvent.setup();
-    const { profileSpy, confirmationSpy, strategySpy, scopeSpy } = installMockBridge();
+    const {
+      profileSpy,
+      confirmationSpy,
+      strategySpy,
+      retentionSpy,
+      previewCleanupSpy,
+      purgeCleanupSpy,
+      scopeSpy,
+    } = installMockBridge();
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
@@ -36,6 +44,20 @@ describe("Kustos shell", () => {
 
     await user.selectOptions(screen.getByLabelText("Execution strategy"), "recycle-bin");
     expect(strategySpy).toHaveBeenCalledWith("recycle-bin");
+
+    await user.selectOptions(screen.getByLabelText("Quarantine retention"), "30");
+    expect(retentionSpy).toHaveBeenCalledWith(30);
+
+    await user.click(screen.getByRole("button", { name: "Preview quarantine cleanup" }));
+    expect(previewCleanupSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("heading", { name: "Cleanup expired quarantine" })).toBeTruthy();
+    await user.type(
+      screen.getByLabelText("Cleanup confirmation phrase"),
+      "DELETE QUARANTINE 1 abcdef012345",
+    );
+    await user.click(screen.getByRole("button", { name: "Delete 1 item permanently" }));
+    expect(purgeCleanupSpy).toHaveBeenCalledWith("DELETE QUARANTINE 1 abcdef012345");
+    expect(await screen.findByText("Quarantine cleanup complete")).toBeTruthy();
 
     await user.type(screen.getByLabelText("Scan roots"), "%TEMP%");
     await user.type(screen.getByLabelText("Protected extensions"), ".docx");

@@ -71,10 +71,10 @@ release; these additions are under `[Unreleased]`):
 - Durable terminal scan sessions with atomic JSON snapshots and startup restore;
   History lists persisted scans and valid plans.
 - Local settings now cover scan-profile defaults, confirmation level, execution
-  strategy, scan-root allow-listing, user-protected extensions and rule policy
-  overrides. Protection extensions are applied to both scanning and plan
-  precondition checks, and settings that affect scan/protection/execution
-  semantics participate in the plan policy signature.
+  strategy, quarantine retention, scan-root allow-listing, user-protected
+  extensions and rule policy overrides. Protection extensions are applied to
+  both scanning and plan precondition checks, and settings that affect
+  scan/protection/execution semantics participate in the plan policy signature.
 - Execution foundation: a narrow `FileActions` move port, a quarantine-style
   local move adapter, an append-only per-execution JSONL journal, and a
   quarantine executor that consumes a confirmation token, revalidates each
@@ -103,9 +103,9 @@ Not implemented yet:
 - Running-scan resume and streaming candidate output. Terminal sessions are now
   persisted and restored; a scan interrupted by process exit is not resumed.
 - Permanent-delete strategy for normal plans. Explicit quarantine cleanup is
-  implemented at the backend with a retention window and typed confirmation
-  phrase; Kustos quarantine still has undo/restore, Windows Recycle Bin does
-  not, and cleanup of expired quarantine items is irreversible.
+  implemented with a retention window, Settings preview dialog and typed
+  confirmation phrase; Kustos quarantine still has undo/restore, Windows
+  Recycle Bin does not, and cleanup of expired quarantine items is irreversible.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
 - Audit UI and retention policy. Execution journals are persisted; a dedicated
