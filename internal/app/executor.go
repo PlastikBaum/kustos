@@ -1,0 +1,359 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"kustos/internal/domain"
+	"kustos/internal/engine"
+	"kustos/internal/engine/protect"
+)
+
+// QuarantineExecutorOptions wires the quarantine executor. It is deliberately
+// separate from the Wails service until undo and UI/CLI safeguards exist.
+type QuarantineExecutorOptions struct {
+	Plans           PlanStore
+	Authorizer      engine.Authorizer
+	FS              engine.FileSystem
+	Process         engine.Process
+	Actions         engine.FileActions
+	Journal         ExecutionJournal
+	Clock           engine.Clock
+	Protection      func() *protect.Policy
+	PolicySignature func() string
+	QuarantineRoot  string
+	IDGenerator     func() (string, error)
+}
+
+// QuarantineExecutor consumes a confirmed token, revalidates each candidate
+// and moves it into a per-execution quarantine directory. Every action is
+// preceded by a durable journal intent.
+type QuarantineExecutor struct {
+	plans           PlanStore
+	authorizer      engine.Authorizer
+	fs              engine.FileSystem
+	process         engine.Process
+	actions         engine.FileActions
+	journal         ExecutionJournal
+	clock           engine.Clock
+	protection      func() *protect.Policy
+	policySignature func() string
+	quarantineRoot  string
+	idGenerator     func() (string, error)
+}
+
+// NewQuarantineExecutor validates and constructs the executor.
+func NewQuarantineExecutor(options QuarantineExecutorOptions) (*QuarantineExecutor, error) {
+	if options.Plans == nil || options.Authorizer == nil || options.FS == nil || options.Process == nil || options.Actions == nil || options.Journal == nil {
+		return nil, errors.New("quarantine executor requires plans, authorizer, filesystem, process, actions and journal")
+	}
+	if options.Protection == nil || options.PolicySignature == nil {
+		return nil, errors.New("quarantine executor requires protection and policy signature providers")
+	}
+	quarantineRoot := strings.TrimSpace(options.QuarantineRoot)
+	if quarantineRoot == "" {
+		return nil, errors.New("quarantine executor requires a quarantine root")
+	}
+	absolute, err := filepath.Abs(quarantineRoot)
+	if err != nil {
+		return nil, fmt.Errorf("resolve quarantine root: %w", err)
+	}
+	clock := options.Clock
+	if clock == nil {
+		clock = systemClock{}
+	}
+	idGenerator := options.IDGenerator
+	if idGenerator == nil {
+		idGenerator = randomExecutionID
+	}
+	return &QuarantineExecutor{
+		plans:           options.Plans,
+		authorizer:      options.Authorizer,
+		fs:              options.FS,
+		process:         options.Process,
+		actions:         options.Actions,
+		journal:         options.Journal,
+		clock:           clock,
+		protection:      options.Protection,
+		policySignature: options.PolicySignature,
+		quarantineRoot:  absolute,
+		idGenerator:     idGenerator,
+	}, nil
+}
+
+var _ engine.Executor = (*QuarantineExecutor)(nil)
+
+// Execute consumes the confirmation token and quarantines the plan's
+// candidates. Item-level precondition failures are journaled and skipped;
+// errors returned from Execute are fatal setup, token, integrity or journal
+// failures.
+func (e *QuarantineExecutor) Execute(ctx context.Context, plan domain.Plan, token string, progress func(engine.ExecutionProgress)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := verifyStoredPlan(plan); err != nil {
+		return err
+	}
+	if current := e.policySignature(); current == "" || current != plan.PolicySignature {
+		return fmt.Errorf("%w: %s", ErrPlanStale, plan.ID)
+	}
+	stored, err := e.plans.Get(plan.ID)
+	if err != nil {
+		return err
+	}
+	if stored.Hash != plan.Hash {
+		return fmt.Errorf("%w: %s", ErrTokenPlanMismatch, plan.ID)
+	}
+
+	executionID, err := e.idGenerator()
+	if err != nil {
+		return err
+	}
+	if !validStoredID(executionID) {
+		return fmt.Errorf("invalid generated execution id %q", executionID)
+	}
+	planID, err := e.authorizer.Consume(ctx, token)
+	if err != nil {
+		return err
+	}
+	if planID != stored.ID {
+		return fmt.Errorf("%w: token is for %s, not %s", ErrTokenPlanMismatch, planID, stored.ID)
+	}
+
+	preconditions := make(map[string]domain.CandidatePrecondition, len(stored.Preconditions))
+	for _, precondition := range stored.Preconditions {
+		preconditions[precondition.CandidateID] = precondition
+	}
+	total := len(stored.Candidates)
+	for index, candidate := range stored.Candidates {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if current := e.policySignature(); current == "" || current != stored.PolicySignature {
+			return fmt.Errorf("%w: policy changed during execution", ErrPlanStale)
+		}
+		precondition, ok := preconditions[candidate.ID]
+		if !ok {
+			if err := e.record(executionID, stored, candidate, domain.CandidatePrecondition{CandidateID: candidate.ID, Path: candidate.Path},
+				"", JournalSkipped, "plan has no precondition for candidate"); err != nil {
+				return err
+			}
+			notifyProgress(progress, index+1, total, candidate.Path, "skipped")
+			continue
+		}
+		status, err := e.processCandidate(ctx, executionID, stored, candidate, precondition)
+		if err != nil {
+			return err
+		}
+		notifyProgress(progress, index+1, total, candidate.Path, status)
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) processCandidate(ctx context.Context, executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition) (string, error) {
+	protection := e.protection()
+	if protection == nil {
+		return "", errors.New("quarantine executor has no protection policy")
+	}
+	if err := e.revalidate(ctx, candidate, precondition, protection); err != nil {
+		if appendErr := e.record(executionID, plan, candidate, precondition, "", JournalSkipped, err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "skipped", nil
+	}
+	if !validStoredID(candidate.ID) {
+		if err := e.record(executionID, plan, candidate, precondition, "", JournalSkipped, "invalid candidate id"); err != nil {
+			return "", err
+		}
+		return "skipped", nil
+	}
+	destination := filepath.Join(e.quarantineRoot, executionID, candidate.ID)
+	entry := e.entry(executionID, plan, candidate, precondition, destination, JournalIntent, "")
+	if err := e.append(entry); err != nil {
+		return "", err
+	}
+	if err := e.actions.Move(ctx, candidate.Path, destination); err != nil {
+		if appendErr := e.record(executionID, plan, candidate, precondition, destination, JournalFailed, err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if err := e.verifyMoved(ctx, candidate, precondition, destination); err != nil {
+		if appendErr := e.record(executionID, plan, candidate, precondition, destination, JournalFailed, "post-move verification failed: "+err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if err := e.record(executionID, plan, candidate, precondition, destination, JournalApplied, ""); err != nil {
+		return "", err
+	}
+	return "quarantined", nil
+}
+
+func (e *QuarantineExecutor) revalidate(ctx context.Context, candidate domain.Candidate, precondition domain.CandidatePrecondition, protection *protect.Policy) error {
+	if candidate.Protected {
+		return errors.New("candidate is marked protected")
+	}
+	if candidate.Path != precondition.Path || candidate.ID != precondition.CandidateID {
+		return errors.New("candidate does not match its frozen precondition")
+	}
+	if protection.IsProtected(candidate.Path) {
+		return errors.New("candidate is in a protected path")
+	}
+	stat, err := e.fs.Stat(ctx, candidate.Path)
+	if err != nil {
+		return fmt.Errorf("stat candidate: %w", err)
+	}
+	if stat.IsReparse {
+		return errors.New("candidate became a reparse point")
+	}
+	switch candidate.Scope {
+	case domain.ScopeFile:
+		if stat.IsDir {
+			return errors.New("file candidate became a directory")
+		}
+	case domain.ScopeTree:
+		if !stat.IsDir {
+			return errors.New("tree candidate is no longer a directory")
+		}
+	default:
+		return fmt.Errorf("unknown candidate scope %q", candidate.Scope)
+	}
+	if precondition.FileID != "" && stat.FileID != precondition.FileID {
+		return errors.New("file identity changed since the plan was frozen")
+	}
+	if stat.Size != precondition.Size {
+		return errors.New("candidate size changed since the plan was frozen")
+	}
+	if !stat.ModTime.Equal(precondition.Modified) {
+		return errors.New("candidate modification time changed since the plan was frozen")
+	}
+	if candidate.Scope == domain.ScopeFile && precondition.LinkCount != 0 && stat.LinkCount != precondition.LinkCount {
+		return errors.New("hard-link count changed since the plan was frozen")
+	}
+	if candidate.Scope == domain.ScopeTree {
+		if err := e.revalidateTree(ctx, candidate, protection); err != nil {
+			return err
+		}
+	}
+	if len(candidate.Requires.AppClosed) > 0 {
+		running, err := e.process.Running(ctx, candidate.Requires.AppClosed)
+		if err != nil {
+			return fmt.Errorf("process check failed: %w", err)
+		}
+		if len(running) > 0 {
+			return fmt.Errorf("required applications are running: %s", strings.Join(running, ", "))
+		}
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) revalidateTree(ctx context.Context, candidate domain.Candidate, protection *protect.Policy) error {
+	var files int
+	var bytes int64
+	_, err := e.fs.Walk(ctx, candidate.Path, func(entry domain.FileEntry) error {
+		if protection.IsProtected(entry.Path) {
+			return fmt.Errorf("tree now contains a protected entry: %s", entry.Path)
+		}
+		if entry.IsReparse {
+			return fmt.Errorf("tree now contains a reparse point: %s", entry.Path)
+		}
+		if !entry.IsDir {
+			files++
+			bytes += entry.Size
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if files != candidate.Files || bytes != candidate.Size {
+		return fmt.Errorf("tree contents changed since the scan (files %d, bytes %d)", files, bytes)
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) verifyMoved(ctx context.Context, candidate domain.Candidate, precondition domain.CandidatePrecondition, destination string) error {
+	if _, err := e.fs.Stat(ctx, candidate.Path); err == nil {
+		return errors.New("source still exists after move")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("source check failed: %w", err)
+	}
+	stat, err := e.fs.Stat(ctx, destination)
+	if err != nil {
+		return fmt.Errorf("destination check failed: %w", err)
+	}
+	if precondition.FileID != "" && stat.FileID != precondition.FileID {
+		return errors.New("destination file identity does not match the frozen precondition")
+	}
+	if candidate.Scope == domain.ScopeFile {
+		if stat.IsDir {
+			return errors.New("quarantined file became a directory")
+		}
+		if stat.Size != precondition.Size {
+			return errors.New("quarantined file size does not match the frozen precondition")
+		}
+		if !stat.ModTime.Equal(precondition.Modified) {
+			return errors.New("quarantined file modification time does not match the frozen precondition")
+		}
+	} else if !stat.IsDir {
+		return errors.New("quarantined tree is no longer a directory")
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) record(executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition, destination, status, errText string) error {
+	return e.append(e.entry(executionID, plan, candidate, precondition, destination, status, errText))
+}
+
+func (e *QuarantineExecutor) entry(executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition, destination, status, errText string) JournalEntry {
+	return JournalEntry{
+		Version:     journalVersion,
+		ExecutionID: executionID,
+		PlanID:      plan.ID,
+		PlanHash:    plan.Hash,
+		CandidateID: candidate.ID,
+		Action:      "quarantine",
+		Source:      candidate.Path,
+		Destination: destination,
+		FileID:      precondition.FileID,
+		Size:        precondition.Size,
+		Modified:    precondition.Modified,
+		Status:      status,
+		Error:       errText,
+		Timestamp:   e.clock.Now(),
+	}
+}
+
+func (e *QuarantineExecutor) append(entry JournalEntry) error {
+	if err := e.journal.Append(entry); err != nil {
+		return fmt.Errorf("journal execution: %w", err)
+	}
+	return nil
+}
+
+func notifyProgress(progress func(engine.ExecutionProgress), processed, total int, current, message string) {
+	if progress == nil {
+		return
+	}
+	progress(engine.ExecutionProgress{
+		Processed: processed,
+		Total:     total,
+		Current:   current,
+		Message:   message,
+	})
+}
+
+func randomExecutionID() (string, error) {
+	var raw [12]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", fmt.Errorf("generate execution id: %w", err)
+	}
+	return "exec_" + hex.EncodeToString(raw[:]), nil
+}

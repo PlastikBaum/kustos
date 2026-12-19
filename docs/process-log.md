@@ -1312,3 +1312,62 @@ intentionally unreachable from the UI/CLI until the full chain exists.
 Quarantine executor: consume a confirmed token, verify plan hash/policy
 signature, revalidate each item, journal intent before move, verify the move,
 record results, and expose no UI until undo is also implemented.
+
+## 2026-12-19 — Round 6: quarantine executor with revalidation
+
+Priority selected: the next execution-safety layer. The executor is intentionally
+not wired to Wails, UI or CLI yet because undo remains the next safety gate.
+
+### Implemented
+
+- `QuarantineExecutor`:
+  - validates the submitted plan hash;
+  - rejects stale policy signatures;
+  - verifies the plan in the durable PlanStore and compares hashes;
+  - consumes a single-use confirmation token only after plan checks;
+  - accepts only the token's own plan;
+  - rechecks policy signature before each item;
+  - revalidates each candidate immediately before moving:
+    - protection policy;
+    - scope type;
+    - file identity;
+    - size;
+    - modification time;
+    - file hard-link count;
+    - running required applications;
+    - for tree candidates, walks the tree and rejects protected/reparse
+      entries or changed file/byte totals.
+  - journals an `intent` before `FileActions.Move`;
+  - verifies source disappeared and destination exists with the frozen
+    identity/size/mtime;
+  - records `applied`, `failed` or `skipped` journal outcomes;
+  - item-level failures/skips are journaled and do not prevent other items from
+    being processed; fatal token/integrity/journal failures return an error.
+- Quarantine destination:
+  - `<dataDir>/quarantine/<executionId>/<candidateId>`;
+  - generated execution IDs use `exec_` plus cryptographic random bytes;
+  - source files/trees are moved with the quarantine move primitive, never
+    copied and deleted.
+- No Wails method, UI button, CLI command, or service-level execution path was
+  added. The executor is testable in Go only.
+
+### Verification
+
+- Executor tests:
+  - file candidate moved, token consumed and reuse rejected;
+  - source and destination verification;
+  - journal intent/applied ordering;
+  - changed file size causes skip without move;
+  - running required application causes skip;
+  - invalid token does not move files;
+  - tree candidate moved and verified;
+  - changed tree contents cause skip.
+- Full Go tests pass.
+- Full `scripts/verify.ps1` passes; frontend tests remain 28 passing.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Undo/restore of quarantine executions, including journal rollback entries,
+source-collision refusal and verification. Only after that should execution be
+wired to the service/history/UI.

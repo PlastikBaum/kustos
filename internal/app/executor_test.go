@@ -1,0 +1,287 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"kustos/internal/domain"
+	"kustos/internal/engine"
+	"kustos/internal/engine/protect"
+	"kustos/internal/platform/fake"
+	"kustos/internal/platform/local"
+	"kustos/internal/store"
+)
+
+const executorPolicySignature = "executor-policy-signature"
+
+type executorFixture struct {
+	executor   *QuarantineExecutor
+	authorizer *Authorizer
+	journal    *FileJournal
+	token      string
+	store      *store.Store
+}
+
+func newExecutorFixture(t *testing.T, candidate domain.Candidate, precondition domain.CandidatePrecondition, process fake.Processes) executorFixture {
+	t.Helper()
+	plan := domain.Plan{
+		ID:              "plan_exec",
+		ScanID:          "scan_exec",
+		PresetIDs:       []string{"builtin.core"},
+		PolicySignature: executorPolicySignature,
+		CreatedAt:       time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC),
+		Risk:            domain.RiskSafe,
+		Candidates:      []domain.Candidate{candidate},
+		Preconditions:   []domain.CandidatePrecondition{precondition},
+	}
+	plan.Hash, _ = PlanHash(plan)
+	plans := NewMemoryPlanStore()
+	if err := plans.Save(plan); err != nil {
+		t.Fatalf("save plan: %v", err)
+	}
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	authorizer := NewAuthorizer(plans, fake.Clock{NowTime: now}, nil)
+	challenge, err := authorizer.Challenge(context.Background(), plan.ID)
+	if err != nil {
+		t.Fatalf("Challenge() error = %v", err)
+	}
+	token, err := authorizer.Confirm(context.Background(), plan.ID, challenge)
+	if err != nil {
+		t.Fatalf("Confirm() error = %v", err)
+	}
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := NewFileJournal(st)
+	executor, err := NewQuarantineExecutor(QuarantineExecutorOptions{
+		Plans:           plans,
+		Authorizer:      authorizer,
+		FS:              local.FileSystem{},
+		Process:         process,
+		Actions:         local.FileActions{},
+		Journal:         journal,
+		Clock:           fake.Clock{NowTime: now},
+		Protection:      func() *protect.Policy { return protect.New(nil, nil, nil) },
+		PolicySignature: func() string { return executorPolicySignature },
+		QuarantineRoot:  filepath.Join(st.Dir(), "quarantine"),
+		IDGenerator:     func() (string, error) { return "exec_test", nil },
+	})
+	if err != nil {
+		t.Fatalf("NewQuarantineExecutor() error = %v", err)
+	}
+	return executorFixture{executor: executor, authorizer: authorizer, journal: journal, token: token, store: st}
+}
+
+func fileExecutorFixture(t *testing.T, process fake.Processes, requires domain.Requires) (domain.Candidate, domain.CandidatePrecondition, executorFixture) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.txt")
+	if err := os.WriteFile(path, []byte("payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := (local.FileSystem{}).Stat(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := domain.Candidate{
+		ID: "cand_file", Path: path, Scope: domain.ScopeFile, Size: stat.Size, Files: 1,
+		Risk: domain.RiskSafe, Requires: requires,
+	}
+	precondition := domain.CandidatePrecondition{
+		CandidateID: candidate.ID, Path: path, FileID: stat.FileID, Size: stat.Size,
+		Modified: stat.ModTime, LinkCount: stat.LinkCount, AppClosed: append([]string(nil), requires.AppClosed...),
+	}
+	fixture := newExecutorFixture(t, candidate, precondition, process)
+	return candidate, precondition, fixture
+}
+
+func TestQuarantineExecutorMovesFileAndConsumesToken(t *testing.T) {
+	candidate, precondition, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var progress []engine.ExecutionProgress
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, func(update engine.ExecutionProgress) {
+		progress = append(progress, update)
+	}); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); !os.IsNotExist(err) {
+		t.Fatalf("source still exists: %v", err)
+	}
+	destination := filepath.Join(fixture.store.Dir(), "quarantine", "exec_test", candidate.ID)
+	if _, err := os.Stat(destination); err != nil {
+		t.Fatalf("quarantined file missing: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Status != JournalIntent || entries[1].Status != JournalApplied {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+	if entries[0].Source != candidate.Path || entries[0].Destination != destination || entries[0].Size != precondition.Size {
+		t.Fatalf("journal intent = %+v", entries[0])
+	}
+	if len(progress) != 1 || progress[0].Processed != 1 || progress[0].Total != 1 || progress[0].Message != "quarantined" {
+		t.Fatalf("progress = %+v", progress)
+	}
+	if _, err := fixture.authorizer.Consume(context.Background(), fixture.token); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("token reuse error = %v, want ErrTokenNotFound", err)
+	}
+}
+
+func TestQuarantineExecutorSkipsChangedFile(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(candidate.Path, []byte("changed payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); err != nil {
+		t.Fatalf("changed file should not be moved: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != JournalSkipped || entries[0].Error == "" {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+}
+
+func TestQuarantineExecutorSkipsRunningApplication(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{Names: []string{"code.exe"}}, domain.Requires{AppClosed: []string{"code.exe"}})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); err != nil {
+		t.Fatalf("running-app candidate should not be moved: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != JournalSkipped {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+}
+
+func TestQuarantineExecutorRejectsInvalidToken(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, "tok_invalid", nil); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("Execute() invalid token error = %v, want ErrTokenNotFound", err)
+	}
+	if _, err := os.Stat(candidate.Path); err != nil {
+		t.Fatalf("invalid token moved the file: %v", err)
+	}
+}
+
+func TestQuarantineExecutorQuarantinesTree(t *testing.T) {
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "cache")
+	if err := os.MkdirAll(tree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "a.bin"), []byte("12345"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := (local.FileSystem{}).Stat(context.Background(), tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := domain.Candidate{
+		ID: "cand_tree", Path: tree, Scope: domain.ScopeTree, Size: 5, Files: 1,
+		Risk: domain.RiskCaution,
+	}
+	precondition := domain.CandidatePrecondition{
+		CandidateID: candidate.ID, Path: tree, FileID: stat.FileID, Size: stat.Size,
+		Modified: stat.ModTime, LinkCount: stat.LinkCount,
+	}
+	fixture := newExecutorFixture(t, candidate, precondition, fake.Processes{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if _, err := os.Stat(tree); !os.IsNotExist(err) {
+		t.Fatalf("tree source still exists: %v", err)
+	}
+	destination := filepath.Join(fixture.store.Dir(), "quarantine", "exec_test", candidate.ID)
+	if _, err := os.Stat(filepath.Join(destination, "a.bin")); err != nil {
+		t.Fatalf("quarantined tree missing content: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[1].Status != JournalApplied {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+}
+
+func TestQuarantineExecutorSkipsChangedTree(t *testing.T) {
+	dir := t.TempDir()
+	tree := filepath.Join(dir, "cache")
+	if err := os.MkdirAll(tree, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(tree, "a.bin")
+	if err := os.WriteFile(file, []byte("12345"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stat, err := (local.FileSystem{}).Stat(context.Background(), tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := domain.Candidate{
+		ID: "cand_tree_changed", Path: tree, Scope: domain.ScopeTree, Size: 5, Files: 1,
+		Risk: domain.RiskCaution,
+	}
+	precondition := domain.CandidatePrecondition{
+		CandidateID: candidate.ID, Path: tree, FileID: stat.FileID, Size: stat.Size,
+		Modified: stat.ModTime, LinkCount: stat.LinkCount,
+	}
+	fixture := newExecutorFixture(t, candidate, precondition, fake.Processes{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "new.bin"), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if _, err := os.Stat(tree); err != nil {
+		t.Fatalf("changed tree should not be moved: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Status != JournalSkipped {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+}

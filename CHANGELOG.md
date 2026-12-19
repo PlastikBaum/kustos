@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Quarantine executor
+
+- Added a quarantine executor that verifies the plan, policy signature and
+  single-use token, revalidates each candidate, journals intent before moving,
+  and verifies the source/destination after the move.
+- Item-level precondition changes are journaled and skipped; invalid tokens and
+  plan/journal integrity failures stop execution.
+- The executor is not exposed through Wails, UI or CLI yet.
+
 ### Execution journal foundation
 
 - Added append-only JSONL execution journals under `executions/` with

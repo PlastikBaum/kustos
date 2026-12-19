@@ -75,8 +75,10 @@ release; these additions are under `[Unreleased]`):
   are applied to both scanning and plan precondition checks, and settings that
   affect scan/protection semantics participate in the plan policy signature.
 - Execution foundation: a narrow `FileActions` move port, a quarantine-style
-  local move adapter, and an append-only per-execution JSONL journal. The
-  executor is not wired to a UI or CLI yet.
+  local move adapter, an append-only per-execution JSONL journal, and a
+  quarantine executor that consumes a confirmation token, revalidates each
+  item, journals intent before moving and verifies the moved item. The executor
+  is not wired to a UI or CLI yet; undo is the next layer.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
