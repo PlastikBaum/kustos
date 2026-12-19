@@ -137,6 +137,91 @@ func TestQuarantineExecutorMovesFileAndConsumesToken(t *testing.T) {
 	}
 }
 
+func TestQuarantineExecutorUndoRestoresFileAndIsIdempotent(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("Undo() error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); err != nil {
+		t.Fatalf("restored file missing: %v", err)
+	}
+	destination := filepath.Join(fixture.store.Dir(), "quarantine", "exec_test", candidate.ID)
+	if _, err := os.Stat(destination); !os.IsNotExist(err) {
+		t.Fatalf("quarantine file still exists after undo: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 4 || entries[2].Status != JournalRollbackIntent || entries[3].Status != JournalRolledBack {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+	if entries[2].Source != destination || entries[2].Destination != candidate.Path {
+		t.Fatalf("rollback entry = %+v", entries[2])
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("second Undo() error = %v", err)
+	}
+	after, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(entries) {
+		t.Fatalf("idempotent Undo() appended entries: %+v", after)
+	}
+}
+
+func TestQuarantineExecutorUndoRefusesSourceCollision(t *testing.T) {
+	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if err := os.WriteFile(candidate.Path, []byte("new file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("Undo() error = %v", err)
+	}
+	data, err := os.ReadFile(candidate.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "new file" {
+		t.Fatalf("source collision was overwritten: %q", data)
+	}
+	destination := filepath.Join(fixture.store.Dir(), "quarantine", "exec_test", candidate.ID)
+	if _, err := os.Stat(destination); err != nil {
+		t.Fatalf("quarantined file disappeared after refused undo: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 || entries[2].Status != JournalRollbackFailed {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+	if err := os.Remove(candidate.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("retry Undo() error = %v", err)
+	}
+	if _, err := os.Stat(candidate.Path); err != nil {
+		t.Fatalf("retried undo did not restore file: %v", err)
+	}
+}
+
 func TestQuarantineExecutorSkipsChangedFile(t *testing.T) {
 	candidate, _, fixture := fileExecutorFixture(t, fake.Processes{}, domain.Requires{})
 	plan, err := fixture.executor.plans.Get("plan_exec")
@@ -238,6 +323,12 @@ func TestQuarantineExecutorQuarantinesTree(t *testing.T) {
 	}
 	if len(entries) != 2 || entries[1].Status != JournalApplied {
 		t.Fatalf("journal entries = %+v", entries)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("Undo() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "a.bin")); err != nil {
+		t.Fatalf("restored tree missing content: %v", err)
 	}
 }
 

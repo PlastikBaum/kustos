@@ -77,8 +77,9 @@ release; these additions are under `[Unreleased]`):
 - Execution foundation: a narrow `FileActions` move port, a quarantine-style
   local move adapter, an append-only per-execution JSONL journal, and a
   quarantine executor that consumes a confirmation token, revalidates each
-  item, journals intent before moving and verifies the moved item. The executor
-  is not wired to a UI or CLI yet; undo is the next layer.
+  item, journals intent before moving, verifies the moved item and restores
+  from quarantine with source-collision refusal. The executor is not wired to
+  a service, UI or CLI yet.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.

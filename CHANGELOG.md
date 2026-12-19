@@ -76,6 +76,12 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Quarantine undo
+
+- Added backend undo/restore from execution journals with rollback-intent,
+  source-collision refusal, verification and idempotent reruns.
+- Undo remains unreachable from Wails, UI and CLI.
+
 ### Quarantine executor
 
 - Added a quarantine executor that verifies the plan, policy signature and

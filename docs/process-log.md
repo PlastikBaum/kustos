@@ -1371,3 +1371,52 @@ not wired to Wails, UI or CLI yet because undo remains the next safety gate.
 Undo/restore of quarantine executions, including journal rollback entries,
 source-collision refusal and verification. Only after that should execution be
 wired to the service/history/UI.
+
+## 2026-12-19 — Round 7: quarantine undo and restore
+
+Priority selected: complete the backend undo/restore chain before exposing any
+execution trigger.
+
+### Implemented
+
+- `QuarantineExecutor.Undo(ctx, executionID, progress)`:
+  - reads the per-execution journal;
+  - groups records by candidate and works in reverse execution order;
+  - restores the most recent applied candidate records;
+  - treats a successful `rolled-back` record as already done (idempotent);
+  - retries after `rollback-failed` when the conflict is resolved;
+  - only restores destinations proven to be under the configured quarantine
+    root;
+  - refuses to overwrite an existing original source path;
+  - refuses when the quarantined item is missing;
+  - writes `rollback-intent` before moving;
+  - moves from quarantine back to the original path with `FileActions.Move`;
+  - verifies restored file identity/size/mtime and that the quarantine copy is
+    gone;
+  - writes `rolled-back` or `rollback-failed`.
+- No service method, Wails binding, UI control or CLI command was added. The
+  application still has no execution path.
+
+### Verification
+
+- Undo file:
+  - original path restored;
+  - quarantine copy removed;
+  - journal contains intent/applied/rollback-intent/rolled-back;
+  - second Undo is idempotent and adds no records.
+- Undo collision:
+  - existing original path is never overwritten;
+  - journal records `rollback-failed`;
+  - quarantined item remains;
+  - retry after removing the conflict restores successfully.
+- Undo tree:
+  - tree restored with content intact.
+- All Go tests pass.
+- Full `scripts/verify.ps1` passes; frontend tests remain 28 passing.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Execution result/history persistence and service APIs. UI execution remains
+gated behind the confirmation/policy surface; service integration should expose
+status, progress and undo without adding destructive buttons yet.

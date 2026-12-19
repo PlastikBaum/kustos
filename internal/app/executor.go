@@ -89,6 +89,61 @@ func NewQuarantineExecutor(options QuarantineExecutorOptions) (*QuarantineExecut
 
 var _ engine.Executor = (*QuarantineExecutor)(nil)
 
+// Undo restores quarantined items from an execution journal. It never
+// overwrites an existing original path and records rollback intent before each
+// move. A second Undo after a successful rollback is a no-op for those items.
+func (e *QuarantineExecutor) Undo(ctx context.Context, executionID string, progress func(engine.ExecutionProgress)) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	entries, err := e.journal.Read(executionID)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return fmt.Errorf("execution %s has no journal entries", executionID)
+	}
+
+	lastByCandidate := make(map[string]JournalEntry)
+	applicationByCandidate := make(map[string]JournalEntry)
+	order := make([]string, 0)
+	for _, entry := range entries {
+		if entry.CandidateID == "" {
+			continue
+		}
+		if _, seen := lastByCandidate[entry.CandidateID]; !seen {
+			order = append(order, entry.CandidateID)
+		}
+		lastByCandidate[entry.CandidateID] = entry
+		if entry.Status == JournalApplied || entry.Status == JournalFailed {
+			applicationByCandidate[entry.CandidateID] = entry
+		}
+	}
+
+	total := len(order)
+	processed := 0
+	for index := len(order) - 1; index >= 0; index-- {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		candidateID := order[index]
+		application, ok := applicationByCandidate[candidateID]
+		if !ok {
+			continue
+		}
+		if lastByCandidate[candidateID].Status == JournalRolledBack {
+			continue
+		}
+		status, err := e.restoreCandidate(ctx, application)
+		if err != nil {
+			return err
+		}
+		processed++
+		notifyProgress(progress, processed, total, application.Source, status)
+	}
+	return nil
+}
+
 // Execute consumes the confirmation token and quarantines the plan's
 // candidates. Item-level precondition failures are journaled and skipped;
 // errors returned from Execute are fatal setup, token, integrity or journal
@@ -306,6 +361,97 @@ func (e *QuarantineExecutor) verifyMoved(ctx context.Context, candidate domain.C
 		return errors.New("quarantined tree is no longer a directory")
 	}
 	return nil
+}
+
+func (e *QuarantineExecutor) restoreCandidate(ctx context.Context, application JournalEntry) (string, error) {
+	if application.Source == "" || application.Destination == "" {
+		if err := e.recordRollback(application, JournalRollbackFailed, "application journal lacks source/destination"); err != nil {
+			return "", err
+		}
+		return "failed", nil
+	}
+	if !pathWithin(e.quarantineRoot, application.Destination) {
+		if err := e.recordRollback(application, JournalRollbackFailed, "quarantined path is outside the quarantine root"); err != nil {
+			return "", err
+		}
+		return "failed", nil
+	}
+	if _, err := e.fs.Stat(ctx, application.Source); err == nil {
+		if appendErr := e.recordRollback(application, JournalRollbackFailed, "original source path already exists"); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		if appendErr := e.recordRollback(application, JournalRollbackFailed, "cannot verify original source path: "+err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if _, err := e.fs.Stat(ctx, application.Destination); err != nil {
+		if appendErr := e.recordRollback(application, JournalRollbackFailed, "quarantined item is missing: "+err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if err := e.recordRollback(application, JournalRollbackIntent, ""); err != nil {
+		return "", err
+	}
+	if err := e.actions.Move(ctx, application.Destination, application.Source); err != nil {
+		if appendErr := e.recordRollback(application, JournalRollbackFailed, err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if err := e.verifyRestored(ctx, application); err != nil {
+		if appendErr := e.recordRollback(application, JournalRollbackFailed, "restore verification failed: "+err.Error()); appendErr != nil {
+			return "", appendErr
+		}
+		return "failed", nil
+	}
+	if err := e.recordRollback(application, JournalRolledBack, ""); err != nil {
+		return "", err
+	}
+	return "restored", nil
+}
+
+func (e *QuarantineExecutor) verifyRestored(ctx context.Context, application JournalEntry) error {
+	stat, err := e.fs.Stat(ctx, application.Source)
+	if err != nil {
+		return fmt.Errorf("restored source check failed: %w", err)
+	}
+	if application.FileID != "" && stat.FileID != application.FileID {
+		return errors.New("restored source file identity does not match")
+	}
+	if application.Size != 0 && stat.Size != application.Size {
+		return errors.New("restored source size does not match")
+	}
+	if !application.Modified.IsZero() && !stat.ModTime.Equal(application.Modified) {
+		return errors.New("restored source modification time does not match")
+	}
+	if _, err := e.fs.Stat(ctx, application.Destination); err == nil {
+		return errors.New("quarantined copy still exists after restore")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("quarantine destination check failed: %w", err)
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) recordRollback(application JournalEntry, status, errText string) error {
+	entry := application
+	entry.Action = "restore"
+	entry.Source, entry.Destination = application.Destination, application.Source
+	entry.Status = status
+	entry.Error = errText
+	entry.Timestamp = e.clock.Now()
+	return e.append(entry)
+}
+
+func pathWithin(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(os.PathSeparator)) && !filepath.IsAbs(rel)
 }
 
 func (e *QuarantineExecutor) record(executionID string, plan domain.Plan, candidate domain.Candidate, precondition domain.CandidatePrecondition, destination, status, errText string) error {

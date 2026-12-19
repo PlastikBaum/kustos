@@ -187,9 +187,11 @@ is wired yet.
 
 ## 3. Execution, verification and recovery (P1, after the safety gate)
 
-- [~] Implement the executor and journal-first rule: append-only journal,
-      quarantine-style move action and a quarantine executor exist; the executor
-      is not wired to UI/CLI until undo is complete.
+- [x] Implement the quarantine executor and journal-first rule: confirmed
+      token, revalidation, intent journal, move verification and undo/restore
+      exist as backend layers.
+- [ ] Wire execution/undo to the service, history and UI/CLI only after the
+      full confirmation/policy surface is in place.
 - [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
       the strategy through user policy, never rule files.
 - [ ] Revalidate each item immediately before acting; skip locked/unavailable
