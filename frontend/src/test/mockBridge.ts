@@ -236,6 +236,10 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const undoExecutionSpy = vi
     .spyOn(bridge, "undoExecution")
     .mockResolvedValue(sampleExecutionSummary({ applied: 0, restored: 1 }));
+  const executePlanSpy = vi.spyOn(bridge, "executePlan").mockResolvedValue(sampleExecutionSummary());
+  const onExecutionProgressSpy = vi
+    .spyOn(bridge, "onExecutionProgress")
+    .mockReturnValue(() => {});
   const profileSpy = vi.spyOn(bridge, "setProfile").mockResolvedValue(samplePolicySettings());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
@@ -249,6 +253,8 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     listExecutionsSpy,
     getExecutionSpy,
     undoExecutionSpy,
+    executePlanSpy,
+    onExecutionProgressSpy,
     profileSpy,
     scopeSpy,
     riskSpy,

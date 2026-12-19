@@ -1530,3 +1530,68 @@ Wire the confirmed Review plan to execution with the existing challenge/token
 flow, quarantine-only strategy, explicit pre-execution summary and progress,
 then expose the resulting history naturally. Permanent deletion remains
 disabled.
+
+## 2026-12-19 — Round 10: confirmed Review execution and progress UI
+
+Priority selected: connect the already-tested quarantine executor and service
+APIs to the Review page, with explicit confirmation and quarantine-only
+wording.
+
+### Implemented
+
+- Service:
+  - `ExecutePlanWithProgress(planID, token, progress)` passes per-candidate
+    callbacks to the executor.
+  - Existing `ExecutePlan` remains the non-streaming wrapper.
+- Wails facade:
+  - new `ExecutePlan(planID, token)` method.
+  - emits `kustos:execution-progress` events with `ExecutionProgress` data.
+- Frontend bridge:
+  - `executePlan` binding;
+  - `onExecutionProgress` subscription via the Wails runtime event API.
+- Review page:
+  - stores the single-use token after confirmation;
+  - replaces "Confirm plan" with an explicit `Quarantine N items` action;
+  - shows plan risk/hash/count/size in the confirmation dialog;
+  - shows a green token-issued state and a warning that execution is
+    quarantine-only, reversible and skips changed items;
+  - shows a progress bar, processed/total count, message and current path while
+    executing;
+  - blocks closing the dialog while execution is in flight;
+  - shows per-candidate progress events;
+  - on success shows execution summary and an `Open execution history` action;
+  - on failure displays the error, clears the token/challenge and requires new
+    confirmation.
+- App:
+  - passes History navigation to Review;
+  - About text now says confirmed plans can be quarantined and restored while
+    permanent deletion is unavailable.
+- No permanent delete, recycle-bin strategy, elevation helper or CLI execution
+  command was added.
+
+### Verification
+
+- Frontend tests: 30 tests, including:
+  - exact phrase confirmation;
+  - `ExecutePlan` called with the exact plan ID and token;
+  - progress bar and initial progress state;
+  - progress event updates processed/total/message;
+  - result summary and History handoff.
+- Go tests include `ExecutePlanWithProgress` callback verification.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+- End-to-end WebView2 check with a real old temp file:
+  - set the process `TEMP` to an isolated directory and scan root to `%TEMP%`;
+  - scan found the file, selected it and built a plan;
+  - Review requested and confirmed the exact challenge phrase;
+  - `Quarantine 1 item` removed the source and left one quarantined candidate;
+  - History listed the execution, opened its detail and showed the candidate;
+  - `Restore 1 item` restored the source and emptied the quarantine;
+  - the row then showed one restored item.
+
+### Next priority
+
+Confirmation/cleanup policy settings now that execution exists: configurable
+confirmation levels, recycle-bin versus quarantine strategy, retention and
+cleanup of quarantine, plus audit history surfaces. Permanent deletion should
+remain explicit and disabled by default.

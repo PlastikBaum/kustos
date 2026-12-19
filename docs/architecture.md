@@ -81,7 +81,9 @@ release; these additions are under `[Unreleased]`):
   from quarantine with source-collision refusal. Local services expose
   execution/list/detail/undo results derived from the journal; the desktop
   History page lists executions and restores quarantined items. The desktop
-  Review page and CLI still have no execution trigger.
+  Review page executes confirmed plans into quarantine through a single-use
+  token and receives per-candidate progress events; the CLI still has no
+  execution command.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
@@ -96,15 +98,13 @@ Not implemented yet:
 
 - Running-scan resume and streaming candidate output. Terminal sessions are now
   persisted and restored; a scan interrupted by process exit is not resumed.
-- Execution-time precondition revalidation (file identity/size/time/process
-  state) and hard-link behavior for tree contents.
-- Plan persistence and the authorization state-machine integration with an
-  executor.
-- Trash/quarantine/recycle-bin execution, journals and undo.
+- Recycle-bin and permanent-delete strategies. The current execution strategy is
+  quarantine only, with journal and undo/restore.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
-- Audit/journal persistence. Local settings, terminal scan sessions and plans
-  are now stored atomically under the Kustos local data directory.
+- Audit UI and retention policy. Execution journals are persisted; a dedicated
+  audit surface and retention windows are not implemented.
 - User-defined preset import UI and signing.
 
-Nothing in the current build can delete or move files.
+Quarantine moves and restores are implemented for confirmed plans. Permanent
+deletion, elevated execution and arbitrary-path CLI execution are not available.

@@ -409,7 +409,11 @@ export default function App() {
                 />
               )}
               {section === "review" && (
-                <ReviewPage plan={plan} onOpenScan={() => navigate("scan", true)} />
+                <ReviewPage
+                  plan={plan}
+                  onOpenScan={() => navigate("scan", true)}
+                  onOpenHistory={() => navigate("history", true)}
+                />
               )}
               {section === "history" && (
                 <HistoryPage
@@ -478,7 +482,7 @@ export default function App() {
           </div>
           <div>
             <dt>Execution</dt>
-            <dd>Read-only in this build; plan execution is not available.</dd>
+            <dd>Confirmed plans can be quarantined and restored. Permanent deletion is not available.</dd>
           </div>
           <div>
             <dt>Data</dt>

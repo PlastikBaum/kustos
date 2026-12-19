@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine"
 )
 
 var (
@@ -57,9 +58,14 @@ type ExecutionDetail struct {
 }
 
 // ExecutePlan runs a confirmed plan through the quarantine executor. It is
-// available only for services with a local data store and is not yet exposed
-// through the desktop bindings.
+// available only for services with a local data store.
 func (s *Service) ExecutePlan(planID, token string) (ExecutionSummary, error) {
+	return s.ExecutePlanWithProgress(planID, token, nil)
+}
+
+// ExecutePlanWithProgress is ExecutePlan plus per-candidate progress callbacks
+// for hosts that can stream progress to their UI.
+func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(engine.ExecutionProgress)) (ExecutionSummary, error) {
 	if s.executor == nil || s.journal == nil {
 		return ExecutionSummary{}, ErrExecutionUnavailable
 	}
@@ -67,7 +73,7 @@ func (s *Service) ExecutePlan(planID, token string) (ExecutionSummary, error) {
 	if err != nil {
 		return ExecutionSummary{}, err
 	}
-	executionID, err := s.executor.ExecuteWithID(context.Background(), plan, token, nil)
+	executionID, err := s.executor.ExecuteWithID(context.Background(), plan, token, progress)
 	if err != nil {
 		if executionID != "" {
 			if summary, summaryErr := s.executionSummary(executionID); summaryErr == nil {

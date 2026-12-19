@@ -1,3 +1,4 @@
+import { Events } from "@wailsio/runtime";
 import { KustosService } from "../../bindings/kustos";
 import type {
   ExecutionDetail,
@@ -16,6 +17,13 @@ import { ScanStatus } from "../../bindings/kustos/internal/app/models";
 import type { Candidate, Plan } from "../../bindings/kustos/internal/domain/models";
 import { Risk } from "../../bindings/kustos/internal/domain/models";
 import type { PlanRequest } from "../../bindings/kustos/internal/engine/models";
+
+export type ExecutionProgress = {
+  processed: number;
+  total: number;
+  current?: string;
+  message?: string;
+};
 
 export { Risk, ScanStatus };
 export type {
@@ -63,4 +71,9 @@ export const bridge = {
   getPlan: (planID: string) => KustosService.GetPlan(planID),
   planChallenge: (planID: string) => KustosService.PlanChallenge(planID),
   confirmPlan: (planID: string, answer: string) => KustosService.ConfirmPlan(planID, answer),
+  executePlan: (planID: string, token: string) => KustosService.ExecutePlan(planID, token),
+  onExecutionProgress: (handler: (progress: ExecutionProgress) => void) =>
+    Events.On("kustos:execution-progress", (event) => {
+      handler(event.data as ExecutionProgress);
+    }),
 };

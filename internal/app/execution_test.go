@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"kustos/internal/domain"
+	"kustos/internal/engine"
 	"kustos/internal/platform/local"
 )
 
@@ -60,9 +61,15 @@ func TestServiceExecutesListsAndUndoesPlan(t *testing.T) {
 		t.Fatalf("ConfirmPlan() error = %v", err)
 	}
 
-	summary, err := service.ExecutePlan(plan.ID, token)
+	var progress []engine.ExecutionProgress
+	summary, err := service.ExecutePlanWithProgress(plan.ID, token, func(update engine.ExecutionProgress) {
+		progress = append(progress, update)
+	})
 	if err != nil {
-		t.Fatalf("ExecutePlan() error = %v", err)
+		t.Fatalf("ExecutePlanWithProgress() error = %v", err)
+	}
+	if len(progress) != 1 || progress[0].Processed != 1 || progress[0].Total != 1 || progress[0].Message != "quarantined" {
+		t.Fatalf("progress = %+v", progress)
 	}
 	if summary.Status != ExecutionStatusCompleted || summary.CandidateCount != 1 || summary.Applied != 1 {
 		t.Fatalf("summary = %+v", summary)

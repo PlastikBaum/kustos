@@ -43,6 +43,14 @@ export function ConfirmPlan(planID: string, answer: string): $CancellablePromise
 }
 
 /**
+ * ExecutePlan runs a confirmed plan and emits per-candidate progress events.
+ * The token is single-use and must come from ConfirmPlan.
+ */
+export function ExecutePlan(planID: string, token: string): $CancellablePromise<app$0.ExecutionSummary> {
+    return $Call.ByID(773793404, planID, token);
+}
+
+/**
  * GetExecution returns the summary and candidate results of one execution.
  */
 export function GetExecution(executionID: string): $CancellablePromise<app$0.ExecutionDetail> {

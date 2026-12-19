@@ -8,18 +8,16 @@ identify candidates, build an immutable plan, ask the user to approve it, execut
 only that plan, verify the result and support undo where the chosen strategy
 allows it.
 
-**Status: 0.1.0 foundation tag plus P0 read-only scan work in `[Unreleased]`.**
+**Status: 0.1.0 foundation tag plus scan, plan and quarantine execution work in `[Unreleased]`.**
 The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
 engine, local rule-policy settings and a durable local plan/authorization
-framework are in place. The initial UI flow for scan → select → build plan →
-review → confirm is wired, History lists persisted scans/plans, and the
-Community navigation window is reserved as a local-only placeholder. The full
-execution flow, audit history and full settings are not complete yet; the
-execution foundation consists of an append-only journal, a quarantine-style
-move port, a quarantine executor, execution/history APIs, and History-page
-execution detail/restore. The desktop Review page and CLI still have no
-execution trigger. There is no destructive operation available in this build's
-desktop surface.
+framework are in place. The UI flow from scan → select → build plan → review →
+confirm → quarantine is wired; History lists persisted scans, plans and
+executions and supports restoring quarantined items. The Community navigation
+window is reserved as a local-only placeholder. Recycle-bin/permanent-delete
+strategies, the elevation helper, audit retention, packaging and full settings
+remain incomplete. The CLI has no execution command, and permanent deletion is
+not available in this build.
 
 ## Stack
 

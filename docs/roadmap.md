@@ -18,7 +18,7 @@ authorization, journal and verification layers exist and are tested.
       (15 rules total).
 - [x] `dmctl version`, `dmctl presets list` and `dmctl presets validate`.
 - [x] Kustos UI shell with Overview, Scan, Review, History, Regelwerk and
-      Settings pages; no destructive controls.
+      Settings pages; no permanent-delete controls.
 - [x] Version metadata: `VERSION`, `internal/version`, version consistency test,
       `CHANGELOG.md`.
 - [x] Local scripts for Wails PATH setup and full verification.
@@ -62,9 +62,9 @@ authorization, journal and verification layers exist and are tested.
 - [x] Wire the Scan page to the read-only engine through Wails bindings, with
       preset selection, polling/paging, cancellation, selection details and
       plan building.
-- [x] Add a minimal Review page showing frozen plan metadata, candidates,
-      preconditions, warnings and the challenge/confirm flow. Execution remains
-      unavailable by design.
+- [x] Add a Review page showing frozen plan metadata, candidates,
+      preconditions, warnings, the challenge/confirm flow and an explicit
+      quarantine execution action.
 - [x] Reserve a local-only Community window as a navigation entry with no
       network, import or download capability.
 - [x] Replace the marketing-style Overview with a workspace/dashboard view:
@@ -102,9 +102,10 @@ authorization, journal and verification layers exist and are tested.
 - [x] Reference Epic Launcher for flat surfaces, bold uppercase navigation,
       solid active states and lower-noise section typography.
 
-UI currently functional: Overview, Scan, Review, History (persisted scans and
-valid plans), Regelwerk listing/rule policy, Community placeholder and
-Settings/Info. Execution and full policy/profile settings remain incomplete.
+UI currently functional: Overview, Scan, Review (including confirmed quarantine
+execution), History (persisted scans, plans and executions with restore),
+Regelwerk listing/rule policy, Community placeholder and Settings/Info. Other
+trash strategies and advanced policy/profile settings remain incomplete.
 
 Stage A (read-only input) is complete for this iteration: in-memory paged
 ScanSession, Policy resolver/snapshot, cross-pack additive precedence,
@@ -173,14 +174,15 @@ is wired yet.
 - [ ] Add plan retention/cleanup policy and a stale-plan history view.
 - [x] Add confirmation challenges and single-use, expiring tokens bound to the
       plan hash.
-- [ ] Implement the full authorization state machine and reject unconfirmed
-      plans at execution time (requires the executor).
+- [~] Reject unconfirmed plans at execution time: the executor consumes the
+      single-use token and journal records execution; the broader authorization
+      state machine and retry semantics remain incomplete.
 - [x] Add tests for tampered plans, protected targets, token reuse and token
       expiry.
 - [x] Add stale-plan tests for size/time changes and missing files, plus
       overlap, hard-link, process-state and protected-path precondition tests.
       Process-state changes are recorded as running-app preconditions/warnings;
-      execution-time revalidation is still pending with the executor.
+      execution-time revalidation is implemented by the quarantine executor.
 - [x] Add a minimal plan-review UI: frozen risk/candidates/preconditions,
       warnings and explicit confirmation challenge.
 - [ ] Expand plan review with full evidence, dry-run report and history links.
@@ -195,18 +197,20 @@ is wired yet.
       undo APIs exist.
 - [x] Desktop History lists execution summaries, opens per-candidate details
       and restores quarantined items through the service.
-- [ ] Wire the confirmed Review plan to execution; execution buttons remain
-      gated on the final confirmation/policy surface.
-- [ ] Add trash strategies: recycle bin, quarantine, permanent delete; choose
-      the strategy through user policy, never rule files.
-- [ ] Revalidate each item immediately before acting; skip locked/unavailable
+- [x] Wire the confirmed Review plan to quarantine execution with an explicit
+      action, progress events and a result summary; permanent deletion remains
+      gated on the final trash/confirmation policy surface.
+- [ ] Add trash strategies: recycle bin, permanent delete; quarantine is the
+      current strategy. Choose strategy through user policy, never rule files.
+- [x] Revalidate each item immediately before acting; skip locked/unavailable
       files with explicit results.
 - [ ] Add cancellation, bounded concurrency and per-volume behaviour.
 - [ ] Implement verification using actual volume free-space deltas and item
       results.
-- [ ] Implement undo/restore where the chosen strategy supports it and record
-      irreversible actions clearly.
-- [ ] Add execution progress UI with batching, history and audit records.
+- [x] Implement undo/restore for quarantine and record irreversible actions
+      clearly.
+- [~] Add execution progress UI with batching, history and audit records:
+      progress, history and detail exist; batching/audit retention remain.
 
 ## 4. Windows platform integration (P1)
 
@@ -239,7 +243,8 @@ is wired yet.
       to reopen a scan or plan.
 - [x] Add profile selection (Office / Developer / Both) and apply default
       preset selection to new scans.
-- [ ] Implement append-only audit records and execution journals.
+- [~] Implement append-only audit records and execution journals: execution
+      journals exist; a user-facing audit surface and retention remain.
 - [ ] Add export/import for policy and audit data; no telemetry and no default
       network access.
 

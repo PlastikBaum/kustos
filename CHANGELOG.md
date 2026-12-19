@@ -76,6 +76,14 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Confirmed Review execution
+
+- Added `ExecutePlan` through Wails and the bridge, including
+  `kustos:execution-progress` events.
+- Review now supports confirm → explicit quarantine execution with a progress
+  bar, error handling and an execution result summary.
+- Quarantine-only wording is explicit; permanent deletion remains unavailable.
+
 ### Execution history UI
 
 - Added Wails/bridge APIs for listing executions, reading execution detail and

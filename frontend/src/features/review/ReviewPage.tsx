@@ -8,16 +8,24 @@ import {
   Field,
   Input,
   PathDisplay,
+  Progress,
   ScrollBox,
   VirtualList,
   type BadgeTone,
 } from "../../components/ui";
-import { bridge, Risk, type Plan } from "../../lib/bridge";
+import {
+  bridge,
+  Risk,
+  type ExecutionProgress,
+  type ExecutionSummary,
+  type Plan,
+} from "../../lib/bridge";
 import { formatBytes, formatDateTime, shortHash, titleCase } from "../../lib/format";
 
 type Props = {
   plan: Plan | null;
   onOpenScan: () => void;
+  onOpenHistory?: () => void;
 };
 
 function riskTone(risk: Risk): BadgeTone {
@@ -39,22 +47,39 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export default function ReviewPage({ plan, onOpenScan }: Props) {
+export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
-  const [tokenIssued, setTokenIssued] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [executionError, setExecutionError] = useState<string | null>(null);
+  const [executionProgress, setExecutionProgress] = useState<ExecutionProgress | null>(null);
+  const [execution, setExecution] = useState<ExecutionSummary | null>(null);
 
   useEffect(() => {
     setChallenge(null);
     setAnswer("");
-    setTokenIssued(false);
+    setToken(null);
     setError(null);
     setConfirmOpen(false);
+    setExecuting(false);
+    setExecutionError(null);
+    setExecutionProgress(null);
+    setExecution(null);
   }, [plan?.id]);
+
+  useEffect(() => {
+    const unsubscribe = bridge.onExecutionProgress((update) => {
+      setExecutionProgress(update);
+    });
+    return unsubscribe;
+  }, []);
+
+  const tokenIssued = token !== null;
 
   if (!plan) {
     return (
@@ -82,7 +107,8 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
       const phrase = await bridge.planChallenge(plan.id);
       setChallenge(phrase);
       setAnswer("");
-      setTokenIssued(false);
+      setToken(null);
+      setExecutionError(null);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -95,14 +121,43 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
       return;
     }
     setError(null);
+    setExecutionError(null);
     setConfirming(true);
     try {
-      await bridge.confirmPlan(plan.id, answer);
-      setTokenIssued(true);
+      const nextToken = await bridge.confirmPlan(plan.id, answer);
+      setToken(nextToken);
+      setExecution(null);
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
       setConfirming(false);
+    }
+  };
+
+  const executePlan = async () => {
+    if (!token) {
+      return;
+    }
+    setError(null);
+    setExecutionError(null);
+    setExecution(null);
+    setExecutionProgress({ processed: 0, total: candidates.length, message: "starting quarantine" });
+    setExecuting(true);
+    try {
+      const result = await bridge.executePlan(plan.id, token);
+      setExecution(result);
+      setToken(null);
+      setChallenge(null);
+      setAnswer("");
+      setExecutionProgress(null);
+      setConfirmOpen(false);
+    } catch (cause) {
+      setExecutionError(errorMessage(cause));
+      setToken(null);
+      setChallenge(null);
+      setAnswer("");
+    } finally {
+      setExecuting(false);
     }
   };
 
@@ -120,7 +175,7 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
         </div>
         <p className="muted panel-intro">
           Review the frozen selection and its preconditions. Building a plan does not execute it;
-          execution is not available in this build.
+          execution requires a separate confirmation token and an explicit quarantine action.
         </p>
 
         <dl className="detail-grid">
@@ -255,43 +310,107 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Explicit consent</p>
-            <h3>Confirm this plan</h3>
+            <p className="eyebrow">{execution ? "Execution result" : "Explicit consent"}</p>
+            <h3>{execution ? "Quarantine completed" : "Confirm this plan"}</h3>
           </div>
-          <Button variant="primary" onClick={() => setConfirmOpen(true)}>
-            Review confirmation…
-          </Button>
+          {!execution ? (
+            <Button variant="primary" onClick={() => setConfirmOpen(true)}>
+              Review confirmation…
+            </Button>
+          ) : null}
         </div>
-        <p className="muted panel-intro">
-          Confirmation is a separate, focused step. It binds a single-use token to this exact plan
-          hash; execution is not implemented in this build, so a token cannot perform a file action.
-        </p>
 
-        {tokenIssued && !confirmOpen ? (
-          <Alert tone="success" title="Confirmation token issued">
-            The challenge was accepted. Execution and file-change verification are not available
-            in this build.
-          </Alert>
-        ) : null}
+        {execution ? (
+          <>
+            <dl className="detail-grid">
+              <div>
+                <dt>Execution</dt>
+                <dd className="mono">{execution.id}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>{titleCase(execution.status)}</dd>
+              </div>
+              <div>
+                <dt>Quarantined</dt>
+                <dd>{execution.applied}</dd>
+              </div>
+              <div>
+                <dt>Skipped</dt>
+                <dd>{execution.skipped}</dd>
+              </div>
+              <div>
+                <dt>Failed</dt>
+                <dd>{execution.failed}</dd>
+              </div>
+              <div>
+                <dt>Started</dt>
+                <dd>{formatDateTime(execution.startedAt)}</dd>
+              </div>
+            </dl>
+            <p className="muted panel-intro">
+              Quarantined items can be restored from History. Skipped items were not moved because
+              their revalidated preconditions changed.
+            </p>
+            {onOpenHistory ? (
+              <div className="execution-result-actions">
+                <Button variant="primary" onClick={onOpenHistory}>
+                  Open execution history
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <p className="muted panel-intro">
+              Confirmation is a separate, focused step. It binds a single-use token to this exact
+              plan hash. A separate action then quarantines the items; nothing is permanently
+              deleted, and applied items can be restored from History.
+            </p>
+
+            {tokenIssued && !confirmOpen ? (
+              <Alert tone="success" title="Confirmation token issued">
+                Reopen confirmation to run the quarantine action, or close the dialog and return
+                to the plan.
+              </Alert>
+            ) : null}
+          </>
+        )}
       </section>
 
       <Dialog
         open={confirmOpen}
-        onOpenChange={setConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open && executing) {
+            return;
+          }
+          setConfirmOpen(open);
+        }}
         title="Confirm this plan"
-        description={`Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
+        description={`${titleCase(plan.risk)} risk · Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
         footer={
           <>
-            <Button onClick={() => setConfirmOpen(false)}>Close</Button>
-            {challenge ? (
+            <Button disabled={executing} onClick={() => setConfirmOpen(false)}>
+              Close
+            </Button>
+            {token ? (
+              <Button
+                variant="primary"
+                loading={executing}
+                disabled={executing}
+                onClick={() => void executePlan()}
+              >
+                Quarantine {candidates.length} item{candidates.length === 1 ? "" : "s"}
+              </Button>
+            ) : challenge ? (
               <>
-                <Button disabled={requesting || tokenIssued} onClick={() => void requestChallenge()}>
+                <Button disabled={requesting} onClick={() => void requestChallenge()}>
                   New phrase
                 </Button>
                 <Button
                   variant="primary"
                   loading={confirming}
-                  disabled={answer.trim() === "" || tokenIssued}
+                  disabled={answer.trim() === ""}
                   onClick={() => void confirmPlan()}
                 >
                   Confirm plan
@@ -305,12 +424,18 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
           </>
         }
       >
-        {!challenge ? (
-          <p className="muted dialog-lede">
-            This step only issues a single-use confirmation token. No file action runs in this
-            build.
-          </p>
-        ) : (
+        {token ? (
+          <>
+            <Alert tone="success" title="Confirmation token issued">
+              The challenge was accepted. No file action has run yet.
+            </Alert>
+            <Alert tone="warning" title="Quarantine strategy">
+              This will move {candidates.length} item{candidates.length === 1 ? "" : "s"} into the
+              Kustos quarantine. Nothing is permanently deleted. Items that changed since the plan
+              was built are skipped; applied items can be restored from History.
+            </Alert>
+          </>
+        ) : challenge ? (
           <div className="challenge-form">
             <p className="muted">Type this phrase exactly:</p>
             <code className="challenge-phrase">{challenge}</code>
@@ -324,12 +449,31 @@ export default function ReviewPage({ plan, onOpenScan }: Props) {
               />
             </Field>
           </div>
+        ) : (
+          <p className="muted dialog-lede">
+            This step issues a single-use confirmation token. A separate quarantine action is
+            enabled after confirmation.
+          </p>
         )}
 
-        {tokenIssued ? (
-          <Alert tone="success" title="Confirmation token issued">
-            The challenge was accepted. Execution and file-change verification are not available
-            in this build.
+        {executing ? (
+          <div className="execution-progress">
+            <Progress
+              value={executionProgress?.processed ?? 0}
+              max={executionProgress?.total || candidates.length}
+              label="Quarantine progress"
+            />
+            <p className="muted">
+              {executionProgress?.processed ?? 0} / {executionProgress?.total ?? candidates.length}
+              {executionProgress?.message ? ` · ${titleCase(executionProgress.message)}` : ""}
+            </p>
+            {executionProgress?.current ? <PathDisplay path={executionProgress.current} /> : null}
+          </div>
+        ) : null}
+
+        {executionError ? (
+          <Alert tone="danger" title="Execution failed">
+            {executionError}
           </Alert>
         ) : null}
         {error ? (

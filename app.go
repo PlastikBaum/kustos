@@ -1,10 +1,14 @@
 package main
 
 import (
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"kustos/internal/app"
 	"kustos/internal/domain"
 	"kustos/internal/engine"
 )
+
+const executionProgressEvent = "kustos:execution-progress"
 
 // KustosService is the thin Wails binding facade. All behaviour lives in the
 // application, engine and platform layers; this type only exposes DTOs.
@@ -114,4 +118,15 @@ func (k *KustosService) GetExecution(executionID string) (app.ExecutionDetail, e
 // UndoExecution restores applied quarantine items for one execution.
 func (k *KustosService) UndoExecution(executionID string) (app.ExecutionSummary, error) {
 	return k.service.UndoExecution(executionID)
+}
+
+// ExecutePlan runs a confirmed plan and emits per-candidate progress events.
+// The token is single-use and must come from ConfirmPlan.
+func (k *KustosService) ExecutePlan(planID, token string) (app.ExecutionSummary, error) {
+	return k.service.ExecutePlanWithProgress(planID, token, func(progress engine.ExecutionProgress) {
+		instance := application.Get()
+		if instance != nil && instance.Event != nil {
+			instance.Event.Emit(executionProgressEvent, progress)
+		}
+	})
 }

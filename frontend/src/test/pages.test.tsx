@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
 import RulesPage from "../features/rules/RulesPage";
-import { bridge, Risk, ScanStatus } from "../lib/bridge";
+import { bridge, Risk, ScanStatus, type ExecutionProgress } from "../lib/bridge";
 import {
+  sampleExecutionSummary,
   samplePlan,
   samplePolicySettings,
   samplePresets,
@@ -37,15 +38,18 @@ describe("application pages", () => {
     expect(onPlanBuilt).toHaveBeenCalledWith(plan);
   });
 
-  it("requests a challenge and confirms the exact phrase", async () => {
+  it("confirms the exact phrase and quarantines the plan", async () => {
     const user = userEvent.setup();
     const plan = samplePlan();
     const challenge = "CONFIRM plan_ui abcdef012345";
     const planChallenge = vi.spyOn(bridge, "planChallenge").mockResolvedValue(challenge);
     const confirmPlan = vi.spyOn(bridge, "confirmPlan").mockResolvedValue("tok_test");
+    const executePlan = vi.spyOn(bridge, "executePlan").mockResolvedValue(sampleExecutionSummary());
+    vi.spyOn(bridge, "onExecutionProgress").mockReturnValue(() => {});
     const onOpenScan = vi.fn();
+    const onOpenHistory = vi.fn();
 
-    render(<ReviewPage plan={plan} onOpenScan={onOpenScan} />);
+    render(<ReviewPage plan={plan} onOpenScan={onOpenScan} onOpenHistory={onOpenHistory} />);
     await user.click(screen.getByRole("button", { name: "Review confirmation…" }));
     await user.click(screen.getByRole("button", { name: "Request confirmation phrase" }));
 
@@ -57,7 +61,55 @@ describe("application pages", () => {
     expect(planChallenge).toHaveBeenCalledWith("plan_ui");
     expect(confirmPlan).toHaveBeenCalledWith("plan_ui", challenge);
     expect(screen.getByText("Confirmation token issued")).toBeTruthy();
+    expect(screen.getByText("Quarantine strategy")).toBeTruthy();
     expect(onOpenScan).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Quarantine 1 item" }));
+    expect(executePlan).toHaveBeenCalledWith("plan_ui", "tok_test");
+    expect(await screen.findByText("Quarantine completed")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Open execution history" }));
+    expect(onOpenHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows quarantine progress while execution is pending", async () => {
+    const user = userEvent.setup();
+    const plan = samplePlan();
+    const challenge = "CONFIRM plan_ui abcdef012345";
+    vi.spyOn(bridge, "planChallenge").mockResolvedValue(challenge);
+    vi.spyOn(bridge, "confirmPlan").mockResolvedValue("tok_progress");
+    let progressHandler: ((progress: ExecutionProgress) => void) | undefined;
+    vi.spyOn(bridge, "onExecutionProgress").mockImplementation((handler) => {
+      progressHandler = handler;
+      return () => {};
+    });
+    let release: ((value: ReturnType<typeof sampleExecutionSummary>) => void) | undefined;
+    const executePlan = vi.spyOn(bridge, "executePlan").mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as unknown as ReturnType<typeof bridge.executePlan>,
+    );
+
+    render(<ReviewPage plan={plan} onOpenScan={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Review confirmation…" }));
+    await user.click(screen.getByRole("button", { name: "Request confirmation phrase" }));
+    const input = await screen.findByLabelText("Confirmation phrase");
+    await user.type(input, challenge);
+    await user.click(screen.getByRole("button", { name: "Confirm plan" }));
+    await user.click(screen.getByRole("button", { name: "Quarantine 1 item" }));
+
+    expect(executePlan).toHaveBeenCalledWith("plan_ui", "tok_progress");
+    expect(await screen.findByRole("progressbar", { name: "Quarantine progress" })).toBeTruthy();
+    expect(screen.getByText(/0 \/ 1 · Starting quarantine/)).toBeTruthy();
+
+    await act(async () => {
+      progressHandler?.({ processed: 1, total: 1, current: "C:\\temp\\cache.bin", message: "quarantined" });
+    });
+    expect(screen.getByText(/1 \/ 1 · Quarantined/)).toBeTruthy();
+
+    await act(async () => {
+      release?.(sampleExecutionSummary());
+    });
+    expect(await screen.findByText("Quarantine completed")).toBeTruthy();
   });
 
   it("shows an empty review state without a plan", async () => {
