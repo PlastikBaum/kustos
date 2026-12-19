@@ -194,6 +194,13 @@ export function SetExecutionStrategy(strategy: string): $CancellablePromise<app$
 }
 
 /**
+ * SetPackEnabled toggles every rule in one preset.
+ */
+export function SetPackEnabled(presetID: string, enabled: boolean): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(3145620646, presetID, enabled);
+}
+
+/**
  * SetProfile changes the default scan profile.
  */
 export function SetProfile(profile: string): $CancellablePromise<app$0.PolicySettings> {

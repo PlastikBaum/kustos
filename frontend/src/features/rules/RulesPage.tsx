@@ -14,6 +14,7 @@ type Props = {
   error?: string | null;
   onRuleToggle: (presetID: string, ruleID: string, enabled: boolean) => void | Promise<void>;
   onRuleRisk: (presetID: string, ruleID: string, risk: Risk) => void | Promise<void>;
+  onPackToggle: (presetID: string, enabled: boolean) => void | Promise<void>;
   onResetRules: () => void | Promise<void>;
 };
 
@@ -39,6 +40,7 @@ export default function RulesPage({
   error = null,
   onRuleToggle,
   onRuleRisk,
+  onPackToggle,
   onResetRules,
 }: Props) {
   const rules = policy?.rules ?? [];
@@ -49,13 +51,14 @@ export default function RulesPage({
         <div className="panel-head">
           <div>
             <p className="eyebrow">Rule-set layer</p>
-            <h3>Built-in Regelwerk presets</h3>
+            <h3>Regelwerk presets</h3>
           </div>
           <span className="pill">{presets.length} packs</span>
         </div>
         <p className="muted panel-intro">
-          Presets are versioned, declarative JSON files. Built-in packs use the same schema that
-          community packs will use. Rules cannot contain scripts or commands.
+          Presets are versioned, declarative JSON files. Built-in and imported user packs use the
+          same schema. Rules cannot contain scripts or commands. Imported rules remain disabled
+          until explicitly enabled here.
         </p>
         <div className="preset-grid">
           {presets.map((preset) => (
@@ -68,7 +71,9 @@ export default function RulesPage({
               <p>{preset.description}</p>
               <div className="preset-card-foot">
                 <span className="muted">{preset.ruleCount} rules</span>
-                <span className="pill pill-accent">built-in</span>
+                <span className="pill pill-accent">
+                  {preset.id.startsWith("builtin.") ? "built-in" : "user pack"}
+                </span>
               </div>
             </article>
           ))}
@@ -108,13 +113,25 @@ export default function RulesPage({
             {presets.map((preset) => {
               const presetRules = rules.filter((rule) => rule.presetId === preset.id);
               const enabledCount = presetRules.filter((rule) => rule.enabled).length;
+              const allEnabled = presetRules.length > 0 && enabledCount === presetRules.length;
               return (
                 <div className="policy-group" key={preset.id}>
                   <div className="policy-group__head">
                     <span className="preset-id">{preset.id}</span>
-                    <span className="muted">
-                      {enabledCount}/{presetRules.length} enabled
-                    </span>
+                    <div className="policy-group__actions">
+                      <span className="muted">
+                        {enabledCount}/{presetRules.length} enabled
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy || presetRules.length === 0}
+                        title="Enabling all rules includes elevated-risk rules; plan confirmation still applies."
+                        onClick={() => void onPackToggle(preset.id, !allEnabled)}
+                      >
+                        {allEnabled ? "Disable all" : "Enable all"}
+                      </Button>
+                    </div>
                   </div>
                   <div className="policy-rule-list">
                     {presetRules.map((rule) => (

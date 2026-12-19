@@ -2283,3 +2283,43 @@ without the CLI, while keeping key trust local and explicit.
 
 Project license and public/signed release decision (still a human decision),
 MSIX/NSIS installer work, then pack enable/pin/rollback and key rotation.
+
+## 2026-12-19 — Round 25: whole-pack rule enable/disable
+
+Priority selected: make imported packs practical without enabling each rule one
+at a time, while keeping every change explicit and local.
+
+### Implemented
+
+- Service `SetPackEnabled(presetID, enabled)`:
+  - resolves every rule in the selected preset;
+  - merges per-rule enable overrides while preserving existing risk overrides;
+  - recomputes policy/signature and updates future scans;
+  - rejects unknown preset IDs.
+- Wails/bridge bindings and App handler.
+- Regelwerk page:
+  - pack cards distinguish `built-in` from `user pack`;
+  - each policy group shows an `Enable all` / `Disable all` action;
+  - action includes a warning title that elevated-risk rules still require plan
+    confirmation;
+  - imported rules remain disabled until this action or an individual rule
+    override enables them.
+- No pin, rollback, update diff or automatic pack update was added.
+- No license decision or public release change was made.
+
+### Verification
+
+- Go test covers:
+  - disabling all rules in `builtin.core`;
+  - enabling all rules again;
+  - preserving a raised risk override through the pack toggle.
+- Frontend test covers the pack toggle callback and existing rule/reset flows.
+- Frontend tests: 8 files, 36 tests.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Pack version pin/rollback and update diff, plus key removal/rotation. Public
+release remains blocked on the project license choice.

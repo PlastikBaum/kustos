@@ -840,6 +840,12 @@ button {
   letter-spacing: 0.04em;
 }
 
+.policy-group__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .policy-rule-list {
   display: flex;
   flex-direction: column;

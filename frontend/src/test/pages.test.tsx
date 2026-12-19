@@ -184,6 +184,7 @@ describe("application pages", () => {
     const user = userEvent.setup();
     const onRuleToggle = vi.fn();
     const onRuleRisk = vi.fn();
+    const onPackToggle = vi.fn();
     const onResetRules = vi.fn();
     const policy = { ...samplePolicySettings(), ruleOverrideCount: 1 };
 
@@ -193,6 +194,7 @@ describe("application pages", () => {
         policy={policy}
         onRuleToggle={onRuleToggle}
         onRuleRisk={onRuleRisk}
+        onPackToggle={onPackToggle}
         onResetRules={onResetRules}
       />,
     );
@@ -203,6 +205,9 @@ describe("application pages", () => {
 
     await user.selectOptions(screen.getByLabelText("User temporary files risk"), Risk.RiskDangerous);
     expect(onRuleRisk).toHaveBeenCalledWith("builtin.core", "core.user-temp", Risk.RiskDangerous);
+
+    await user.click(screen.getByRole("button", { name: "Disable all" }));
+    expect(onPackToggle).toHaveBeenCalledWith("builtin.core", false);
 
     await user.click(screen.getByRole("button", { name: "Reset overrides" }));
     expect(onResetRules).toHaveBeenCalledTimes(1);

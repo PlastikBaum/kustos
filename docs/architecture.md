@@ -102,7 +102,8 @@ release; these additions are under `[Unreleased]`):
   and an import reloads the active policy. Ed25519 signatures are verified
   against local trusted keys; unknown/invalid signatures block import, while
   unsigned packs are allowed with a warning. Community exposes trusted-key list
-  and local key registration; per-pack enable/pin/rollback and key rotation
+  and local key registration; Regelwerk can enable/disable all rules in one pack
+  while preserving risk overrides. Pin/rollback, update diffs and key rotation
   remain pending.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.

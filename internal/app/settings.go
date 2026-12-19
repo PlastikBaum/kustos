@@ -271,6 +271,46 @@ func (s *Service) SetRuleEnabled(presetID, ruleID string, enabled bool) (PolicyS
 	return s.policySettingsLocked()
 }
 
+// SetPackEnabled toggles every rule in one preset while preserving each rule's
+// risk override. Imported user-pack rules remain disabled by default until this
+// explicit action or an individual rule override enables them.
+func (s *Service) SetPackEnabled(presetID string, enabled bool) (PolicySettings, error) {
+	if presetID == "" {
+		return PolicySettings{}, errors.New("presetId is required")
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	var preset *domain.Preset
+	for index := range s.presets {
+		if s.presets[index].ID == presetID {
+			preset = &s.presets[index]
+			break
+		}
+	}
+	if preset == nil {
+		return PolicySettings{}, fmt.Errorf("preset %q was not found", presetID)
+	}
+	next := s.settings.Clone()
+	for _, rule := range preset.Rules {
+		next.RuleOverrides = mergeEnabledOverride(
+			next.RuleOverrides,
+			presetID,
+			rule.ID,
+			enabled,
+			rule.EnabledByDefault,
+		)
+	}
+	resolved, err := s.policyResolver.Resolve(next.RuleOverrides)
+	if err != nil {
+		return PolicySettings{}, err
+	}
+	if err := s.commitSettingsLocked(next, resolved); err != nil {
+		return PolicySettings{}, err
+	}
+	return s.policySettingsLocked()
+}
+
 // SetRuleRisk raises (or resets) one rule's effective risk. Lowering below the
 // rule's default is rejected by the policy resolver.
 func (s *Service) SetRuleRisk(presetID, ruleID string, risk domain.Risk) (PolicySettings, error) {

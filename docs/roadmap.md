@@ -273,8 +273,8 @@ is wired yet.
       `dmctl presets preview/import`, but no network capability exists.
 - [~] Add import preview, validation report and explicit enable/pin/rollback:
       preview/validation, licensed-file import, default-disabled rules, startup
-      loading and Community preview/import UI are implemented; per-pack
-      enable/pin/rollback and update flows remain.
+      loading, Community preview/import UI and whole-pack enable/disable are
+      implemented; pin/rollback and update flows remain.
 - [~] Enforce licence and source metadata for community packs: imported packs
       require a non-empty license and the builtin namespace is reserved; the
       project licence decision and deeper source metadata review remain.

@@ -351,6 +351,19 @@ export default function App() {
     }
   };
 
+  const handlePackToggle = async (presetID: string, enabled: boolean) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setPackEnabled(presetID, enabled);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
   const handleRuleRisk = async (presetID: string, ruleID: string, risk: Risk) => {
     setPolicyError(null);
     setPolicyBusy(true);
@@ -536,6 +549,7 @@ export default function App() {
                   error={policyError}
                   onRuleToggle={handleRuleToggle}
                   onRuleRisk={handleRuleRisk}
+                  onPackToggle={handlePackToggle}
                   onResetRules={handleResetRules}
                 />
               )}

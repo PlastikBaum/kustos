@@ -84,6 +84,8 @@ export const bridge = {
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>
     KustosService.SetRuleEnabled(presetID, ruleID, enabled),
+  setPackEnabled: (presetID: string, enabled: boolean) =>
+    KustosService.SetPackEnabled(presetID, enabled),
   setRuleRisk: (presetID: string, ruleID: string, risk: Risk) =>
     KustosService.SetRuleRisk(presetID, ruleID, risk),
   resetRuleOverrides: () => KustosService.ResetRuleOverrides(),

@@ -113,6 +113,11 @@ func (k *KustosService) TrustPresetKey(keyID, publisher, publicKeyPath string) (
 	return k.service.TrustPresetKey(keyID, publisher, publicKeyPath)
 }
 
+// SetPackEnabled toggles every rule in one preset.
+func (k *KustosService) SetPackEnabled(presetID string, enabled bool) (app.PolicySettings, error) {
+	return k.service.SetPackEnabled(presetID, enabled)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

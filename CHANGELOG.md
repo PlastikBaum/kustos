@@ -76,6 +76,13 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Whole-pack rule toggles
+
+- Regelwerk can enable/disable every rule in one pack while preserving existing
+  risk overrides and keeping imported rules disabled by default until explicit
+  action.
+- Pack pin/rollback and update diffs remain pending.
+
 ### Trusted publisher key UI
 
 - Community now lists locally trusted Ed25519 publisher keys with SHA-256

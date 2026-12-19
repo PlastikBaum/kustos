@@ -103,6 +103,35 @@ func TestSetRuleEnabledPersistsAndRoundTrips(t *testing.T) {
 	}
 }
 
+func TestSetPackEnabledTogglesAllRulesAndPreservesRisk(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetRuleRisk("builtin.core", "core.user-temp", domain.RiskDangerous); err != nil {
+		t.Fatalf("SetRuleRisk() error = %v", err)
+	}
+	settings, err := service.SetPackEnabled("builtin.core", false)
+	if err != nil {
+		t.Fatalf("SetPackEnabled(false) error = %v", err)
+	}
+	for _, rule := range settings.Rules {
+		if rule.PresetID == "builtin.core" && rule.Enabled {
+			t.Fatalf("rule should be disabled after pack disable: %+v", rule)
+		}
+	}
+	settings, err = service.SetPackEnabled("builtin.core", true)
+	if err != nil {
+		t.Fatalf("SetPackEnabled(true) error = %v", err)
+	}
+	for _, rule := range settings.Rules {
+		if rule.PresetID == "builtin.core" && !rule.Enabled {
+			t.Fatalf("rule should be enabled after pack enable: %+v", rule)
+		}
+	}
+	rule := findPolicyRule(t, settings, "builtin.core", "core.user-temp")
+	if rule.Risk != domain.RiskDangerous {
+		t.Fatalf("pack enable did not preserve risk override: %+v", rule)
+	}
+}
+
 func TestSetRuleEnabledRemovesDefaultNoopOverride(t *testing.T) {
 	service, st := newSettingsService(t)
 	if _, err := service.SetRuleEnabled("builtin.core", "core.user-temp", true); err != nil {
