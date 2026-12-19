@@ -15,6 +15,7 @@ import type {
   ScanPage as ScanPageModel,
   TrustedKeySummary,
   UserPackPreview,
+  UserPackVersion,
 } from "../lib/bridge";
 import { bridge, Risk, ScanStatus } from "../lib/bridge";
 
@@ -45,6 +46,27 @@ export function samplePresets(): PresetSummary[] {
       ruleCount: 4,
     },
   ];
+}
+
+export function sampleUserPackPreset(): PresetSummary {
+  return {
+    id: "community.demo",
+    name: "Community Demo",
+    version: "2.0.0",
+    description: "Imported community pack.",
+    ruleCount: 1,
+  };
+}
+
+export function sampleUserPackVersion(overrides: Partial<UserPackVersion> = {}): UserPackVersion {
+  return {
+    id: "community.demo",
+    version: "2.0.0",
+    current: true,
+    pinned: false,
+    ruleCount: 1,
+    ...overrides,
+  };
 }
 
 export function sampleCandidate(): Candidate {
@@ -371,6 +393,15 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const trustPresetKeySpy = vi
     .spyOn(bridge, "trustPresetKey")
     .mockResolvedValue(sampleTrustedKey());
+  const listUserPackVersionsSpy = vi
+    .spyOn(bridge, "listUserPackVersions")
+    .mockResolvedValue([sampleUserPackVersion()]);
+  const setUserPackPinnedSpy = vi
+    .spyOn(bridge, "setUserPackPinned")
+    .mockResolvedValue(undefined);
+  const rollbackUserPackSpy = vi
+    .spyOn(bridge, "rollbackUserPack")
+    .mockResolvedValue(samplePolicySettings());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -395,6 +426,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     importUserPackSpy,
     listTrustedKeysSpy,
     trustPresetKeySpy,
+    listUserPackVersionsSpy,
+    setUserPackPinnedSpy,
+    rollbackUserPackSpy,
     scopeSpy,
     riskSpy,
   };

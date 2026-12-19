@@ -26,5 +26,6 @@ export type {
     ScanStartResult,
     TrustedKeySummary,
     UserPackPreview,
-    UserPackRuleSummary
+    UserPackRuleSummary,
+    UserPackVersion
 } from "./models.js";

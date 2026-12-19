@@ -76,6 +76,12 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### User-pack version UI
+
+- Community lists imported pack versions, supports pin/unpin and an explicit
+  rollback confirmation; rollback reloads policy and makes old plans stale.
+- Version diff and key rotation remain pending.
+
 ### User-pack version history
 
 - Updating an imported pack archives the prior version; rollback reactivates a

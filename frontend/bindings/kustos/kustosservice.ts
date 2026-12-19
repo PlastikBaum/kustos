@@ -135,6 +135,13 @@ export function ListTrustedKeys(): $CancellablePromise<app$0.TrustedKeySummary[]
 }
 
 /**
+ * ListUserPackVersions lists the current and retained versions of a user pack.
+ */
+export function ListUserPackVersions(presetID: string): $CancellablePromise<app$0.UserPackVersion[] | null> {
+    return $Call.ByID(380077439, presetID);
+}
+
+/**
  * PlanChallenge issues a confirmation phrase for a plan.
  */
 export function PlanChallenge(planID: string): $CancellablePromise<string> {
@@ -177,6 +184,13 @@ export function PurgeExpiredQuarantine(phrase: string): $CancellablePromise<app$
  */
 export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(702941490);
+}
+
+/**
+ * RollbackUserPack activates a retained pack version and reloads policy.
+ */
+export function RollbackUserPack(presetID: string, version: string): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(3596438078, presetID, version);
 }
 
 /**
@@ -233,6 +247,13 @@ export function SetRuleRisk(presetID: string, ruleID: string, risk: domain$0.Ris
  */
 export function SetScanScope(roots: string[] | null, extensions: string[] | null): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(1079135891, roots, extensions);
+}
+
+/**
+ * SetUserPackPinned pins or unpins a local user pack.
+ */
+export function SetUserPackPinned(presetID: string, pinned: boolean): $CancellablePromise<void> {
+    return $Call.ByID(3656434708, presetID, pinned);
 }
 
 /**

@@ -2370,3 +2370,50 @@ the previous version, while keeping updates explicit and reversible.
 
 Pin/rollback and version-diff UI, then key removal/rotation. Public release
 still requires a human license decision.
+
+## 2026-12-19 — Round 27: user-pack version, pin and rollback UI
+
+Priority selected: expose retained pack versions and pin/rollback controls in
+Community without hiding the policy side effects.
+
+### Implemented
+
+- Wails/bridge methods:
+  - `ListUserPackVersions(presetID)`;
+  - `SetUserPackPinned(presetID, pinned)`;
+  - `RollbackUserPack(presetID, version)`.
+- Service rollback:
+  - activates a retained version;
+  - reloads built-ins plus user packs;
+  - recomputes policy signature/scanner;
+  - clears outstanding challenges/tokens;
+  - makes existing plans stale.
+- Community page:
+  - lists imported user packs in a selector;
+  - shows current version and retained history with rule counts;
+  - pin/unpin control;
+  - explicit rollback dialog with policy/plan warning;
+  - rollback refreshes versions, user pack list and App policy/Info;
+  - pinned packs disable rollback controls;
+  - success/error feedback.
+- No version diff/changelog comparison, key removal/rotation, or automatic pack
+  updates was added.
+
+### Verification
+
+- Service test:
+  - imports v1/v2;
+  - lists current/history;
+  - blocks rollback while pinned;
+  - unpins and rolls back;
+  - verifies version list, ListPresets and stale plans after rollback.
+- Frontend tests: 8 files, 37 tests, including version list, explicit rollback
+  and pin callback.
+- Typecheck passes.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Rule-pack version diff/changelog view and key removal/rotation. Public release
+remains blocked on the project license decision.

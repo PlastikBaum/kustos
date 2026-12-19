@@ -3,12 +3,21 @@ import {
   Alert,
   Badge,
   Button,
+  Dialog,
   Field,
   Input,
   ScrollBox,
+  Select,
   type BadgeTone,
 } from "../../components/ui";
-import { bridge, Risk, type TrustedKeySummary, type UserPackPreview } from "../../lib/bridge";
+import {
+  bridge,
+  Risk,
+  type PresetSummary,
+  type TrustedKeySummary,
+  type UserPackPreview,
+  type UserPackVersion,
+} from "../../lib/bridge";
 import { formatDateTime } from "../../lib/format";
 
 type Props = {
@@ -46,6 +55,15 @@ export default function CommunityPage({ onImported }: Props) {
   const [trusting, setTrusting] = useState(false);
   const [trustError, setTrustError] = useState<string | null>(null);
   const [trustedKey, setTrustedKey] = useState<TrustedKeySummary | null>(null);
+  const [userPacks, setUserPacks] = useState<PresetSummary[]>([]);
+  const [selectedPack, setSelectedPack] = useState("");
+  const [versions, setVersions] = useState<UserPackVersion[]>([]);
+  const [versionsBusy, setVersionsBusy] = useState(false);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [versionMessage, setVersionMessage] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [rollbackTarget, setRollbackTarget] = useState<UserPackVersion | null>(null);
+  const [rollingBack, setRollingBack] = useState(false);
 
   const loadTrustedKeys = async () => {
     try {
@@ -56,9 +74,45 @@ export default function CommunityPage({ onImported }: Props) {
     }
   };
 
+  const loadVersions = async (packID: string) => {
+    if (packID === "") {
+      setVersions([]);
+      return;
+    }
+    setVersionsBusy(true);
+    setVersionsError(null);
+    try {
+      setVersions((await bridge.listUserPackVersions(packID)) ?? []);
+    } catch (cause) {
+      setVersionsError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setVersionsBusy(false);
+    }
+  };
+
+  const loadUserPacks = async () => {
+    try {
+      const all = await bridge.listPresets();
+      const user = (all ?? []).filter((preset) => !preset.id.startsWith("builtin."));
+      setUserPacks(user);
+      setSelectedPack((previous) =>
+        previous !== "" && user.some((preset) => preset.id === previous)
+          ? previous
+          : user[0]?.id ?? "",
+      );
+    } catch (cause) {
+      setVersionsError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
   useEffect(() => {
     void loadTrustedKeys();
+    void loadUserPacks();
   }, []);
+
+  useEffect(() => {
+    void loadVersions(selectedPack);
+  }, [selectedPack]);
 
   const previewPack = async () => {
     const value = path.trim();
@@ -106,6 +160,45 @@ export default function CommunityPage({ onImported }: Props) {
     }
   };
 
+  const pinPack = async (pinned: boolean) => {
+    if (selectedPack === "") {
+      return;
+    }
+    setPinBusy(true);
+    setVersionsError(null);
+    setVersionMessage(null);
+    try {
+      await bridge.setUserPackPinned(selectedPack, pinned);
+      setVersionMessage(pinned ? "Pack pinned against updates and rollback." : "Pack unpinned.");
+      await loadVersions(selectedPack);
+    } catch (cause) {
+      setVersionsError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const rollbackPack = async () => {
+    if (!rollbackTarget || selectedPack === "") {
+      return;
+    }
+    setRollingBack(true);
+    setVersionsError(null);
+    setVersionMessage(null);
+    try {
+      await bridge.rollbackUserPack(selectedPack, rollbackTarget.version);
+      setVersionMessage(`Rolled back ${selectedPack} to version ${rollbackTarget.version}.`);
+      setRollbackTarget(null);
+      await loadVersions(selectedPack);
+      await loadUserPacks();
+      await onImported?.();
+    } catch (cause) {
+      setVersionsError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
   const importPack = async () => {
     const value = path.trim();
     if (!value || !preview?.canImport) {
@@ -116,6 +209,7 @@ export default function CommunityPage({ onImported }: Props) {
     try {
       setPreview(await bridge.importUserPreset(value));
       setImported(true);
+      await loadUserPacks();
       await onImported?.();
     } catch (cause) {
       setImportError(cause instanceof Error ? cause.message : String(cause));
@@ -123,6 +217,9 @@ export default function CommunityPage({ onImported }: Props) {
       setImporting(false);
     }
   };
+
+  const currentVersion = versions.find((version) => version.current);
+  const selectedPackInfo = userPacks.find((preset) => preset.id === selectedPack);
 
   return (
     <div className="community-page">
@@ -288,6 +385,107 @@ export default function CommunityPage({ onImported }: Props) {
         ) : null}
       </section>
 
+      <section className="section">
+        <div className="panel-head">
+          <div>
+            <p className="eyebrow">Pack history</p>
+            <h3>User pack versions</h3>
+          </div>
+          {selectedPackInfo ? (
+            <Badge tone={currentVersion?.pinned ? "warning" : "neutral"}>
+              {currentVersion?.pinned ? "Pinned" : "Unpinned"}
+            </Badge>
+          ) : null}
+        </div>
+        <p className="muted panel-intro">
+          Imported packs retain previous versions locally. Pinning blocks updates and rollback.
+          Rolling back reloads the live policy and makes existing plans stale.
+        </p>
+        {userPacks.length === 0 ? (
+          <p className="muted">No imported user packs yet.</p>
+        ) : (
+          <>
+            <div className="settings-scope">
+              <Field label="User pack" htmlFor="community-version-pack">
+                <Select
+                  id="community-version-pack"
+                  value={selectedPack}
+                  disabled={versionsBusy || rollingBack}
+                  options={userPacks.map((preset) => ({
+                    value: preset.id,
+                    label: `${preset.name} (${preset.id})`,
+                  }))}
+                  onChange={(event) => setSelectedPack(event.target.value)}
+                />
+              </Field>
+              <div className="settings-scope__actions">
+                <Button
+                  variant="primary"
+                  loading={pinBusy}
+                  disabled={!currentVersion || pinBusy || rollingBack}
+                  onClick={() => void pinPack(!currentVersion?.pinned)}
+                >
+                  {currentVersion?.pinned ? "Unpin pack" : "Pin pack"}
+                </Button>
+              </div>
+            </div>
+            {versionsError ? (
+              <Alert tone="danger" title="User pack versions failed">
+                {versionsError}
+              </Alert>
+            ) : null}
+            {versionMessage ? (
+              <Alert tone="success" title="User pack updated">
+                {versionMessage}
+              </Alert>
+            ) : null}
+            {versionsBusy ? (
+              <p className="muted">Loading versions…</p>
+            ) : (
+              <ScrollBox maxHeight={260} className="data-table-wrap" ariaLabel="User pack versions">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Version</th>
+                      <th>Status</th>
+                      <th>Rules</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {versions.map((version) => (
+                      <tr key={version.version}>
+                        <td className="mono">{version.version}</td>
+                        <td>
+                          <Badge tone={version.current ? "success" : "neutral"}>
+                            {version.current ? "Current" : "History"}
+                          </Badge>
+                        </td>
+                        <td>{version.ruleCount}</td>
+                        <td>
+                          {version.current ? (
+                            <span className="muted">Active</span>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={version.pinned || rollingBack}
+                              onClick={() => setRollbackTarget(version)}
+                            >
+                              Roll back
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollBox>
+            )}
+          </>
+        )}
+      </section>
+
       {preview ? (
         <section className="section">
           <div className="panel-head">
@@ -396,6 +594,42 @@ export default function CommunityPage({ onImported }: Props) {
         signatures are verified against locally trusted Ed25519 keys when present; unsigned packs
         are allowed with a warning, and no automatic key trust or network download exists.
       </Alert>
+
+      <Dialog
+        open={rollbackTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !rollingBack) {
+            setRollbackTarget(null);
+          }
+        }}
+        title="Roll back user pack"
+        description="This changes the active rule policy. Existing plans become stale."
+        footer={
+          <>
+            <Button disabled={rollingBack} onClick={() => setRollbackTarget(null)}>
+              Close
+            </Button>
+            <Button
+              variant="primary"
+              loading={rollingBack}
+              disabled={rollingBack}
+              onClick={() => void rollbackPack()}
+            >
+              Roll back
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Roll back <span className="mono">{selectedPack}</span> to version{" "}
+          <span className="mono">{rollbackTarget?.version}</span>?
+        </p>
+        <p className="muted">
+          The current version is kept in history, so this can be reversed from the version list.
+          Imported rules that are enabled through local overrides remain subject to the new
+          version's rule IDs.
+        </p>
+      </Dialog>
     </div>
   );
 }

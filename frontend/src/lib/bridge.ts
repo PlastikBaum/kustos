@@ -17,6 +17,7 @@ import type {
   TrustedKeySummary,
   UserPackPreview,
   UserPackRuleSummary,
+  UserPackVersion,
 } from "../../bindings/kustos/internal/app/models";
 import { ScanStatus } from "../../bindings/kustos/internal/app/models";
 import type { Candidate, Plan } from "../../bindings/kustos/internal/domain/models";
@@ -51,6 +52,7 @@ export type {
   TrustedKeySummary,
   UserPackPreview,
   UserPackRuleSummary,
+  UserPackVersion,
 };
 
 /**
@@ -80,6 +82,11 @@ export const bridge = {
   listTrustedKeys: () => KustosService.ListTrustedKeys(),
   trustPresetKey: (keyID: string, publisher: string, publicKeyPath: string) =>
     KustosService.TrustPresetKey(keyID, publisher, publicKeyPath),
+  listUserPackVersions: (presetID: string) => KustosService.ListUserPackVersions(presetID),
+  setUserPackPinned: (presetID: string, pinned: boolean) =>
+    KustosService.SetUserPackPinned(presetID, pinned),
+  rollbackUserPack: (presetID: string, version: string) =>
+    KustosService.RollbackUserPack(presetID, version),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>

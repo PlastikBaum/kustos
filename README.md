@@ -17,6 +17,7 @@ strategies; History lists persisted scans, plans and executions, filters and
 audits execution journals, and supports restoring Kustos quarantine items. The
 Community is local-only: validated user packs can be previewed/imported and
 local publisher keys trusted from the Community page or `dmctl presets`.
+Community also lists pack versions and supports pin/unpin and explicit rollback;
 Regelwerk can toggle individual rules or all rules in one pack; imported rules
 remain disabled until explicitly enabled. Permanent deletion of normal plan items,
 audit retention, packaging and full settings remain incomplete. Plans needing elevation can request a job-scoped helper

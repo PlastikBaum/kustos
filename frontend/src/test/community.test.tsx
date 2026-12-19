@@ -1,14 +1,23 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CommunityPage from "../features/community/CommunityPage";
 import { bridge } from "../lib/bridge";
-import { sampleTrustedKey, sampleUserPackPreview } from "./mockBridge";
+import {
+  samplePolicySettings,
+  samplePresets,
+  sampleTrustedKey,
+  sampleUserPackPreset,
+  sampleUserPackPreview,
+  sampleUserPackVersion,
+} from "./mockBridge";
 
 describe("community pack import", () => {
   it("previews and imports a local user pack", async () => {
     const user = userEvent.setup();
     vi.spyOn(bridge, "listTrustedKeys").mockResolvedValue([]);
+    vi.spyOn(bridge, "listPresets").mockResolvedValue([...samplePresets(), sampleUserPackPreset()]);
+    vi.spyOn(bridge, "listUserPackVersions").mockResolvedValue([sampleUserPackVersion()]);
     const preview = vi.spyOn(bridge, "previewUserPreset").mockResolvedValue(sampleUserPackPreview());
     const importPack = vi.spyOn(bridge, "importUserPreset").mockResolvedValue(sampleUserPackPreview());
     const onImported = vi.fn();
@@ -34,6 +43,8 @@ describe("community pack import", () => {
     vi.spyOn(bridge, "listTrustedKeys")
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([sampleTrustedKey()]);
+    vi.spyOn(bridge, "listPresets").mockResolvedValue([...samplePresets(), sampleUserPackPreset()]);
+    vi.spyOn(bridge, "listUserPackVersions").mockResolvedValue([sampleUserPackVersion()]);
     const trust = vi.spyOn(bridge, "trustPresetKey").mockResolvedValue(sampleTrustedKey());
 
     render(<CommunityPage />);
@@ -50,5 +61,31 @@ describe("community pack import", () => {
     );
     expect(await screen.findByText("Publisher trusted")).toBeTruthy();
     expect(await screen.findByText("Example Publisher")).toBeTruthy();
+  });
+
+  it("pins and rolls back a user pack version", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(bridge, "listTrustedKeys").mockResolvedValue([]);
+    vi.spyOn(bridge, "listPresets").mockResolvedValue([...samplePresets(), sampleUserPackPreset()]);
+    vi.spyOn(bridge, "listUserPackVersions").mockResolvedValue([
+      sampleUserPackVersion(),
+      sampleUserPackVersion({ version: "1.0.0", current: false }),
+    ]);
+    const pin = vi.spyOn(bridge, "setUserPackPinned").mockResolvedValue(undefined);
+    const rollback = vi.spyOn(bridge, "rollbackUserPack").mockResolvedValue(samplePolicySettings());
+    const onImported = vi.fn();
+
+    render(<CommunityPage onImported={onImported} />);
+    expect(await screen.findByText("User pack versions")).toBeTruthy();
+    expect(await screen.findByText("1.0.0")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Roll back" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Roll back" }));
+    expect(rollback).toHaveBeenCalledWith("community.demo", "1.0.0");
+    expect(onImported).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Pin pack" }));
+    expect(pin).toHaveBeenCalledWith("community.demo", true);
   });
 });

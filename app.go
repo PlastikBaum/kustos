@@ -118,6 +118,21 @@ func (k *KustosService) SetPackEnabled(presetID string, enabled bool) (app.Polic
 	return k.service.SetPackEnabled(presetID, enabled)
 }
 
+// ListUserPackVersions lists the current and retained versions of a user pack.
+func (k *KustosService) ListUserPackVersions(presetID string) ([]app.UserPackVersion, error) {
+	return k.service.ListUserPackVersions(presetID)
+}
+
+// SetUserPackPinned pins or unpins a local user pack.
+func (k *KustosService) SetUserPackPinned(presetID string, pinned bool) error {
+	return k.service.SetUserPackPinned(presetID, pinned)
+}
+
+// RollbackUserPack activates a retained pack version and reloads policy.
+func (k *KustosService) RollbackUserPack(presetID, version string) (app.PolicySettings, error) {
+	return k.service.RollbackUserPack(presetID, version)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

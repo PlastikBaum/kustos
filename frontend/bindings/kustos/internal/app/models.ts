@@ -311,3 +311,14 @@ export interface UserPackRuleSummary {
     "enabledByDefault": boolean;
     "pathCount": number;
 }
+
+/**
+ * UserPackVersion is the UI view of one retained version of a local pack.
+ */
+export interface UserPackVersion {
+    "id": string;
+    "version": string;
+    "current": boolean;
+    "pinned": boolean;
+    "ruleCount": number;
+}

@@ -274,8 +274,8 @@ is wired yet.
 - [~] Add import preview, validation report and explicit enable/pin/rollback:
       preview/validation, licensed-file import, default-disabled rules, startup
       loading, Community preview/import UI, whole-pack enable/disable, version
-      history, pin and rollback (backend + CLI) are implemented; update views
-      and pin/rollback UI remain.
+      history, pin/rollback and Community version UI are implemented; version
+      diff/changelog views remain.
 - [~] Enforce licence and source metadata for community packs: imported packs
       require a non-empty license and the builtin namespace is reserved; the
       project licence decision and deeper source metadata review remain.

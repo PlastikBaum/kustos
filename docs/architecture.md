@@ -106,7 +106,8 @@ release; these additions are under `[Unreleased]`):
   while preserving risk overrides. User-pack updates archive the prior version
   under `packs/history/<id>/<version>.json`; pushes are blocked while the pack is
   pinned in `pack-pins.json`, and rollback reactivates a retained version.
-  Pin/rollback UI, update diffs and key rotation remain pending.
+  The Community page lists retained versions and exposes pin/unpin and explicit
+  rollback with policy reload; update diffs and key rotation remain pending.
 - Whole-scan candidate/risk summary and compact fixed-column result tables;
   dark native Windows title-bar theming.
 - Application/domain/version packages and tests.
