@@ -1641,3 +1641,69 @@ Execution strategy settings: implement Windows Recycle Bin as an explicit
 alternative to Kustos quarantine, journal it separately, show the strategy in
 Review/History, and make clear that Kustos cannot restore a recycle-bin item.
 Permanent deletion remains disabled.
+
+## 2026-12-19 — Round 12: Windows Recycle Bin execution strategy
+
+Priority selected: make the distinction between Kustos quarantine and the
+Windows Recycle Bin explicit and usable.
+
+### Implemented
+
+- Settings schema v5:
+  - `executionStrategy` with `quarantine` and `recycle-bin`;
+  - default remains `quarantine`;
+  - v1–v4 migrate to v5.
+- Execution strategy participates in the policy signature, so changing it
+  invalidates existing plans and clears outstanding challenges/tokens.
+- `FileActions.Recycle` port:
+  - Windows adapter uses `SHFileOperationW` with `FOF_ALLOWUNDO` and silent
+    flags;
+  - validates source/reparse/volume root;
+  - verifies the source disappears;
+  - non-Windows stub returns unsupported.
+- Executor:
+  - captures the active strategy;
+  - quarantine entries remain `Move`/restore-capable;
+  - recycle entries use `Recycle`, record action/strategy and cannot be
+    restored by Kustos Undo;
+  - post-action verification runs for both strategies.
+- Execution summaries:
+  - include strategy, recycled count and restorable count;
+  - History shows `Recycled` for recycle-bin executions and offers Restore only
+    for quarantine executions.
+- Settings/UI:
+  - execution strategy selector (Kustos quarantine / Windows Recycle Bin);
+  - Review dialog has strategy-specific wording and action label
+    (`Quarantine N items` / `Recycle N items`);
+  - Review result and History detail show strategy;
+  - Recycle Bin detail says Windows owns restore and provides no Kustos Restore.
+- No permanent deletion was added.
+
+### Verification
+
+- Store tests: default strategy, v4→v5 migration, invalid strategy rejection.
+- Service tests: strategy persistence, policy signature change, stale plans,
+  token clearing and invalid strategy rejection.
+- Executor tests: recycle strategy uses the recycle action, records
+  `recycle-bin`, verifies source removal, reports zero restorable items, and
+  Undo does not append restore records.
+- Frontend tests: 32 tests, including Settings strategy selection, Review
+  Recycle action/label, and History Recycle detail without Restore.
+- End-to-end Windows WebView2 test:
+  - Recycle Bin was confirmed empty before the test;
+  - created an isolated old temp file and scanned it;
+  - built a plan, confirmed the phrase and clicked `Recycle 1 item`;
+  - source disappeared and Kustos quarantine stayed empty;
+  - History showed the execution with Strategy `Recycle Bin`, Recycled `1`,
+    and no Restore button;
+  - Windows Explorer Recycle Bin contained the test file;
+  - after stopping the app, the single test item was removed from the Recycle
+    Bin; the source remained absent.
+- Full `scripts/verify.ps1` passes.
+- Wails build and smoke test pass.
+
+### Next priority
+
+Quarantine retention and explicit cleanup, followed by permanent-delete policy
+and audit history surfaces. Permanent-delete should remain explicit, disabled
+by default and require the strongest confirmation.

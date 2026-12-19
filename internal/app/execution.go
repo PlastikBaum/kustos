@@ -9,6 +9,7 @@ import (
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	"kustos/internal/store"
 )
 
 var (
@@ -32,11 +33,14 @@ type ExecutionSummary struct {
 	PlanHash       string      `json:"planHash"`
 	Risk           domain.Risk `json:"risk"`
 	RequiresRoot   bool        `json:"requiresRoot"`
+	Strategy       string      `json:"strategy"`
 	Status         string      `json:"status"`
 	StartedAt      time.Time   `json:"startedAt"`
 	CompletedAt    time.Time   `json:"completedAt,omitempty"`
 	CandidateCount int         `json:"candidateCount"`
 	Applied        int         `json:"applied"`
+	Recycled       int         `json:"recycled"`
+	Restorable     int         `json:"restorable"`
 	Skipped        int         `json:"skipped"`
 	Failed         int         `json:"failed"`
 	Restored       int         `json:"restored"`
@@ -179,6 +183,9 @@ func summarizeExecution(entries []JournalEntry) (ExecutionSummary, []ExecutionIt
 		if summary.Risk == "" {
 			summary.Risk = entry.PlanRisk
 		}
+		if summary.Strategy == "" {
+			summary.Strategy = entry.Strategy
+		}
 		summary.RequiresRoot = summary.RequiresRoot || entry.RequiresRoot
 		switch entry.Status {
 		case JournalExecutionStarted:
@@ -222,6 +229,11 @@ func summarizeExecution(entries []JournalEntry) (ExecutionSummary, []ExecutionIt
 		switch last.Status {
 		case JournalApplied:
 			summary.Applied++
+			if last.Action == store.ExecutionStrategyRecycleBin {
+				summary.Recycled++
+			} else {
+				summary.Restorable++
+			}
 		case JournalSkipped:
 			summary.Skipped++
 		case JournalFailed:

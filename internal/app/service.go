@@ -169,6 +169,7 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 			Clock:           local.SystemClock{},
 			Protection:      service.currentProtection,
 			PolicySignature: service.currentPolicySignature,
+			Strategy:        service.currentExecutionStrategy,
 			QuarantineRoot:  filepath.Join(settingsStore.Dir(), "quarantine"),
 		})
 		if err != nil {
@@ -190,6 +191,15 @@ func (s *Service) currentConfirmationLevel() string {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.currentConfirmationLevelLocked()
+}
+
+func (s *Service) currentExecutionStrategy() string {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	if s.settings.ExecutionStrategy == "" {
+		return store.ExecutionStrategyQuarantine
+	}
+	return s.settings.ExecutionStrategy
 }
 
 func (s *Service) currentProtection() *protect.Policy {

@@ -259,6 +259,19 @@ export default function App() {
     }
   };
 
+  const handleExecutionStrategyChange = async (strategy: string) => {
+    setPolicyError(null);
+    setPolicyBusy(true);
+    try {
+      const next = await bridge.setExecutionStrategy(strategy);
+      setPolicySettings(next);
+    } catch (cause) {
+      setPolicyError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
+
   const handleProfileChange = async (profile: string) => {
     setPolicyError(null);
     setPolicyBusy(true);
@@ -424,6 +437,7 @@ export default function App() {
               {section === "review" && (
                 <ReviewPage
                   plan={plan}
+                  executionStrategy={policySettings?.executionStrategy}
                   onOpenScan={() => navigate("scan", true)}
                   onOpenHistory={() => navigate("history", true)}
                 />
@@ -464,6 +478,7 @@ export default function App() {
                   error={policyError}
                   onProfileChange={handleProfileChange}
                   onConfirmationLevelChange={handleConfirmationLevelChange}
+                  onExecutionStrategyChange={handleExecutionStrategyChange}
                   onScopeChange={handleScopeChange}
                 />
               )}
@@ -496,7 +511,7 @@ export default function App() {
           </div>
           <div>
             <dt>Execution</dt>
-            <dd>Confirmed plans can be quarantined and restored. Permanent deletion is not available.</dd>
+            <dd>Confirmed plans can use Kustos quarantine or the Windows Recycle Bin. Kustos can restore only quarantine items; permanent deletion is not available.</dd>
           </div>
           <div>
             <dt>Data</dt>

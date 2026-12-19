@@ -91,11 +91,12 @@ type Authorizer interface {
 	Consume(ctx context.Context, token string) (planID string, err error)
 }
 
-// FileActions is the narrow mutation port used by the future executor. It only
-// moves an already-validated item; permanent deletion is intentionally absent
-// until the full journal/verification/undo chain exists.
+// FileActions is the narrow mutation port used by the executor. It moves an
+// already-validated item into Kustos quarantine or hands it to the Windows
+// Recycle Bin. Permanent deletion is intentionally absent.
 type FileActions interface {
 	Move(ctx context.Context, source, destination string) error
+	Recycle(ctx context.Context, source string) error
 }
 
 // ExecutionProgress is an intentionally small, batchable progress event.

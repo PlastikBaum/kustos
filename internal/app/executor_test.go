@@ -26,7 +26,25 @@ type executorFixture struct {
 	store      *store.Store
 }
 
+type fakeExecutorActions struct {
+	recycled []string
+}
+
+func (f *fakeExecutorActions) Move(context.Context, string, string) error {
+	return errors.New("fake actions does not implement quarantine moves")
+}
+
+func (f *fakeExecutorActions) Recycle(_ context.Context, source string) error {
+	f.recycled = append(f.recycled, source)
+	return os.RemoveAll(source)
+}
+
 func newExecutorFixture(t *testing.T, candidate domain.Candidate, precondition domain.CandidatePrecondition, process fake.Processes) executorFixture {
+	t.Helper()
+	return newExecutorFixtureWith(t, candidate, precondition, process, local.FileActions{}, "")
+}
+
+func newExecutorFixtureWith(t *testing.T, candidate domain.Candidate, precondition domain.CandidatePrecondition, process fake.Processes, actions engine.FileActions, strategy string) executorFixture {
 	t.Helper()
 	plan := domain.Plan{
 		ID:              "plan_exec",
@@ -63,11 +81,12 @@ func newExecutorFixture(t *testing.T, candidate domain.Candidate, precondition d
 		Authorizer:      authorizer,
 		FS:              local.FileSystem{},
 		Process:         process,
-		Actions:         local.FileActions{},
+		Actions:         actions,
 		Journal:         journal,
 		Clock:           fake.Clock{NowTime: now},
 		Protection:      func() *protect.Policy { return protect.New(nil, nil, nil) },
 		PolicySignature: func() string { return executorPolicySignature },
+		Strategy:        func() string { return strategy },
 		QuarantineRoot:  filepath.Join(st.Dir(), "quarantine"),
 		IDGenerator:     func() (string, error) { return "exec_test", nil },
 	})
@@ -78,6 +97,11 @@ func newExecutorFixture(t *testing.T, candidate domain.Candidate, precondition d
 }
 
 func fileExecutorFixture(t *testing.T, process fake.Processes, requires domain.Requires) (domain.Candidate, domain.CandidatePrecondition, executorFixture) {
+	t.Helper()
+	return fileExecutorFixtureWith(t, process, requires, local.FileActions{}, "")
+}
+
+func fileExecutorFixtureWith(t *testing.T, process fake.Processes, requires domain.Requires, actions engine.FileActions, strategy string) (domain.Candidate, domain.CandidatePrecondition, executorFixture) {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "report.txt")
@@ -96,7 +120,7 @@ func fileExecutorFixture(t *testing.T, process fake.Processes, requires domain.R
 		CandidateID: candidate.ID, Path: path, FileID: stat.FileID, Size: stat.Size,
 		Modified: stat.ModTime, LinkCount: stat.LinkCount, AppClosed: append([]string(nil), requires.AppClosed...),
 	}
-	fixture := newExecutorFixture(t, candidate, precondition, process)
+	fixture := newExecutorFixtureWith(t, candidate, precondition, process, actions, strategy)
 	return candidate, precondition, fixture
 }
 
@@ -134,6 +158,45 @@ func TestQuarantineExecutorMovesFileAndConsumesToken(t *testing.T) {
 	}
 	if _, err := fixture.authorizer.Consume(context.Background(), fixture.token); !errors.Is(err, ErrTokenNotFound) {
 		t.Fatalf("token reuse error = %v, want ErrTokenNotFound", err)
+	}
+}
+
+func TestExecutorUsesRecycleBinStrategyAndDoesNotOfferUndo(t *testing.T) {
+	actions := &fakeExecutorActions{}
+	candidate, _, fixture := fileExecutorFixtureWith(t, fake.Processes{}, domain.Requires{}, actions, store.ExecutionStrategyRecycleBin)
+	plan, err := fixture.executor.plans.Get("plan_exec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.executor.Execute(context.Background(), plan, fixture.token, nil); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if len(actions.recycled) != 1 || actions.recycled[0] != candidate.Path {
+		t.Fatalf("recycled paths = %+v", actions.recycled)
+	}
+	if _, err := os.Stat(candidate.Path); !os.IsNotExist(err) {
+		t.Fatalf("source still exists after recycle: %v", err)
+	}
+	entries, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 4 || entries[1].Action != store.ExecutionStrategyRecycleBin || entries[2].Status != JournalApplied {
+		t.Fatalf("journal entries = %+v", entries)
+	}
+	summary, _ := summarizeExecution(entries)
+	if summary.Strategy != store.ExecutionStrategyRecycleBin || summary.Recycled != 1 || summary.Restorable != 0 || summary.Applied != 1 {
+		t.Fatalf("summary = %+v", summary)
+	}
+	if err := fixture.executor.Undo(context.Background(), "exec_test", nil); err != nil {
+		t.Fatalf("Undo() error = %v", err)
+	}
+	after, err := fixture.journal.Read("exec_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(entries) {
+		t.Fatalf("Undo() appended restore records for a recycle-bin execution: %+v", after)
 	}
 }
 

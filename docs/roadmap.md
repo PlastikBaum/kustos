@@ -64,7 +64,7 @@ authorization, journal and verification layers exist and are tested.
       plan building.
 - [x] Add a Review page showing frozen plan metadata, candidates,
       preconditions, warnings, the challenge/confirm flow and an explicit
-      quarantine execution action.
+      execution action (quarantine or Windows Recycle Bin).
 - [x] Reserve a local-only Community window as a navigation entry with no
       network, import or download capability.
 - [x] Replace the marketing-style Overview with a workspace/dashboard view:
@@ -176,7 +176,8 @@ is wired yet.
       plan hash.
 - [~] Reject unconfirmed plans at execution time: the executor consumes the
       single-use token and journal records execution; the broader authorization
-      state machine and retry semantics remain incomplete.
+      state machine and retry semantics remain incomplete. Changing execution
+      strategy invalidates plans and clears tokens.
 - [x] Add tests for tampered plans, protected targets, token reuse and token
       expiry.
 - [x] Add stale-plan tests for size/time changes and missing files, plus
@@ -197,11 +198,14 @@ is wired yet.
       undo APIs exist.
 - [x] Desktop History lists execution summaries, opens per-candidate details
       and restores quarantined items through the service.
-- [x] Wire the confirmed Review plan to quarantine execution with an explicit
-      action, progress events and a result summary; permanent deletion remains
-      gated on the final trash/confirmation policy surface.
-- [ ] Add trash strategies: recycle bin, permanent delete; quarantine is the
-      current strategy. Choose strategy through user policy, never rule files.
+- [x] Wire the confirmed Review plan to execution (quarantine / Windows Recycle
+      Bin) with an explicit action, progress events and a result summary;
+      permanent deletion remains gated on the final trash/confirmation policy
+      surface.
+- [x] Add Windows Recycle Bin as an explicit execution strategy, journaled
+      separately and not restorable through Kustos.
+- [ ] Add permanent-delete strategy; quarantine and Windows Recycle Bin are the
+      current strategies. Choose strategy through user policy, never rule files.
 - [x] Revalidate each item immediately before acting; skip locked/unavailable
       files with explicit results.
 - [ ] Add cancellation, bounded concurrency and per-volume behaviour.
@@ -231,10 +235,12 @@ is wired yet.
       retention are still pending.
 - [~] Settings/user policy: local rule enable/disable overrides, risk-raise
       editing, profile selection, scan-root allow-listing, protected extensions,
-      confirmation levels and reset UI are implemented; risk thresholds, trash
-      strategy and retention remain.
+      confirmation levels, execution strategy and reset UI are implemented;
+      risk thresholds, permanent-delete policy and retention remain.
 - [x] Add confirmation levels (risk-based standard / strict dangerous phrase)
       and clear outstanding challenges/tokens when the level changes.
+- [x] Add execution strategy selection (Kustos quarantine / Windows Recycle
+      Bin); strategy participates in the policy signature.
 - [x] Restrict rules to configured scan roots without weakening protected-root
       checks; invalid roots reject the save/scan.
 - [x] Add user-protected file extensions on top of the built-in hard protection

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../app/App";
-import { installMockBridge } from "./mockBridge";
+import { installMockBridge, sampleExecutionDetail, sampleExecutionSummary } from "./mockBridge";
 
 describe("Kustos shell", () => {
   it("loads its summary and preset list through the bridge facade", async () => {
@@ -18,7 +18,7 @@ describe("Kustos shell", () => {
 
   it("opens Settings from the topbar Options menu", async () => {
     const user = userEvent.setup();
-    const { profileSpy, confirmationSpy, scopeSpy } = installMockBridge();
+    const { profileSpy, confirmationSpy, strategySpy, scopeSpy } = installMockBridge();
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
@@ -33,6 +33,9 @@ describe("Kustos shell", () => {
 
     await user.selectOptions(screen.getByLabelText("Confirmation level"), "strict");
     expect(confirmationSpy).toHaveBeenCalledWith("strict");
+
+    await user.selectOptions(screen.getByLabelText("Execution strategy"), "recycle-bin");
+    expect(strategySpy).toHaveBeenCalledWith("recycle-bin");
 
     await user.type(screen.getByLabelText("Scan roots"), "%TEMP%");
     await user.type(screen.getByLabelText("Protected extensions"), ".docx");
@@ -78,6 +81,22 @@ describe("Kustos shell", () => {
     await user.click(screen.getByRole("button", { name: "Restore 1 item" }));
     expect(undoExecutionSpy).toHaveBeenCalledWith("exec_ui");
     expect(await screen.findByText(/1 restored/)).toBeTruthy();
+  });
+
+  it("shows Recycle Bin executions without a Kustos restore action", async () => {
+    const user = userEvent.setup();
+    const { listExecutionsSpy, getExecutionSpy } = installMockBridge();
+    const recycled = sampleExecutionSummary({ strategy: "recycle-bin", recycled: 1, restorable: 0 });
+    listExecutionsSpy.mockResolvedValue([recycled]);
+    getExecutionSpy.mockResolvedValue(sampleExecutionDetail({ strategy: "recycle-bin", recycled: 1, restorable: 0 }));
+
+    render(<App />);
+    await screen.findByRole("heading", { name: "Local cleanup workspace" });
+    await user.click(screen.getByRole("button", { name: "History" }));
+    await screen.findByRole("heading", { name: "Recent executions" });
+    await user.click(await screen.findByRole("button", { name: "Open execution" }));
+    expect(await screen.findByText("Managed by Windows")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Restore/ })).toBeNull();
   });
 
   it("lists persisted scans and plans and opens a persisted plan", async () => {

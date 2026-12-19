@@ -34,6 +34,7 @@ type PolicySettings struct {
 	Version             int                    `json:"version"`
 	Profile             string                 `json:"profile"`
 	ConfirmationLevel   string                 `json:"confirmationLevel"`
+	ExecutionStrategy   string                 `json:"executionStrategy"`
 	DefaultPresetIDs    []string               `json:"defaultPresetIds,omitempty"`
 	ScanRoots           []string               `json:"scanRoots,omitempty"`
 	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
@@ -82,6 +83,7 @@ func (s *Service) policySettingsLocked() (PolicySettings, error) {
 		Version:             s.settings.Version,
 		Profile:             s.settings.Profile,
 		ConfirmationLevel:   s.currentConfirmationLevelLocked(),
+		ExecutionStrategy:   s.currentExecutionStrategyLocked(),
 		DefaultPresetIDs:    defaultPresetIDsForProfile(s.settings.Profile, s.presets),
 		ScanRoots:           append([]string(nil), s.settings.ScanRoots...),
 		ProtectedExtensions: append([]string(nil), s.settings.ProtectedExtensions...),
@@ -96,6 +98,13 @@ func (s *Service) currentConfirmationLevelLocked() string {
 		return store.ConfirmationStandard
 	}
 	return s.settings.ConfirmationLevel
+}
+
+func (s *Service) currentExecutionStrategyLocked() string {
+	if s.settings.ExecutionStrategy == "" {
+		return store.ExecutionStrategyQuarantine
+	}
+	return s.settings.ExecutionStrategy
 }
 
 // SetConfirmationLevel changes the phrase rules for future challenges and
@@ -152,6 +161,36 @@ func (s *Service) SetScanScope(roots, extensions []string) (PolicySettings, erro
 	}
 	if err := s.commitSettingsLocked(next, resolved); err != nil {
 		return PolicySettings{}, err
+	}
+	return s.policySettingsLocked()
+}
+
+// SetExecutionStrategy changes how future confirmed plans are executed. The
+// strategy participates in the policy signature, so existing plans become
+// stale; outstanding challenges and tokens are cleared.
+func (s *Service) SetExecutionStrategy(strategy string) (PolicySettings, error) {
+	if !store.ValidExecutionStrategy(strategy) {
+		return PolicySettings{}, fmt.Errorf("invalid execution strategy %q", strategy)
+	}
+
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+
+	if s.settings.ExecutionStrategy == strategy {
+		return s.policySettingsLocked()
+	}
+	next := s.settings.Clone()
+	next.ExecutionStrategy = strategy
+	next.Version = store.SettingsVersion
+	resolved, err := s.policyResolver.Resolve(next.RuleOverrides)
+	if err != nil {
+		return PolicySettings{}, err
+	}
+	if err := s.commitSettingsLocked(next, resolved); err != nil {
+		return PolicySettings{}, err
+	}
+	if s.authorizer != nil {
+		s.authorizer.Reset()
 	}
 	return s.policySettingsLocked()
 }

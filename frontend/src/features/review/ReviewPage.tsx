@@ -24,6 +24,7 @@ import { formatBytes, formatDateTime, shortHash, titleCase } from "../../lib/for
 
 type Props = {
   plan: Plan | null;
+  executionStrategy?: string;
   onOpenScan: () => void;
   onOpenHistory?: () => void;
 };
@@ -47,7 +48,7 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
+export default function ReviewPage({ plan, executionStrategy = "quarantine", onOpenScan, onOpenHistory }: Props) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [token, setToken] = useState<string | null>(null);
@@ -99,6 +100,9 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
   const preconditions = plan.preconditions ?? [];
   const warnings = plan.warnings ?? [];
   const totalSize = candidates.reduce((sum, candidate) => sum + candidate.size, 0);
+  const recycleBin = executionStrategy === "recycle-bin";
+  const strategyLabel = recycleBin ? "Windows Recycle Bin" : "Kustos quarantine";
+  const actionVerb = recycleBin ? "Recycle" : "Quarantine";
 
   const requestChallenge = async () => {
     setError(null);
@@ -141,7 +145,11 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
     setError(null);
     setExecutionError(null);
     setExecution(null);
-    setExecutionProgress({ processed: 0, total: candidates.length, message: "starting quarantine" });
+    setExecutionProgress({
+      processed: 0,
+      total: candidates.length,
+      message: recycleBin ? "starting recycle" : "starting quarantine",
+    });
     setExecuting(true);
     try {
       const result = await bridge.executePlan(plan.id, token);
@@ -175,7 +183,8 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
         </div>
         <p className="muted panel-intro">
           Review the frozen selection and its preconditions. Building a plan does not execute it;
-          execution requires a separate confirmation token and an explicit quarantine action.
+          execution requires a separate confirmation token and an explicit
+          {recycleBin ? " recycle-bin" : " quarantine"} action.
         </p>
 
         <dl className="detail-grid">
@@ -311,7 +320,7 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
         <div className="panel-head">
           <div>
             <p className="eyebrow">{execution ? "Execution result" : "Explicit consent"}</p>
-            <h3>{execution ? "Quarantine completed" : "Confirm this plan"}</h3>
+            <h3>{execution ? (recycleBin ? "Recycle completed" : "Quarantine completed") : "Confirm this plan"}</h3>
           </div>
           {!execution ? (
             <Button variant="primary" onClick={() => setConfirmOpen(true)}>
@@ -332,7 +341,7 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
                 <dd>{titleCase(execution.status)}</dd>
               </div>
               <div>
-                <dt>Quarantined</dt>
+                <dt>{recycleBin ? "Recycled" : "Quarantined"}</dt>
                 <dd>{execution.applied}</dd>
               </div>
               <div>
@@ -349,8 +358,9 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
               </div>
             </dl>
             <p className="muted panel-intro">
-              Quarantined items can be restored from History. Skipped items were not moved because
-              their revalidated preconditions changed.
+              {recycleBin
+                ? "Recycle Bin items are managed by Windows and must be restored from Explorer. Skipped items were not moved because their revalidated preconditions changed."
+                : "Quarantined items can be restored from History. Skipped items were not moved because their revalidated preconditions changed."}
             </p>
             {onOpenHistory ? (
               <div className="execution-result-actions">
@@ -364,14 +374,17 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
           <>
             <p className="muted panel-intro">
               Confirmation is a separate, focused step. It binds a single-use token to this exact
-              plan hash. A separate action then quarantines the items; nothing is permanently
-              deleted, and applied items can be restored from History.
+              plan hash. A separate action then moves the items to {strategyLabel}. Nothing is
+              permanently deleted;{" "}
+              {recycleBin
+                ? "Windows manages the Recycle Bin and Kustos cannot restore from it."
+                : "applied items can be restored from History."}
             </p>
 
             {tokenIssued && !confirmOpen ? (
               <Alert tone="success" title="Confirmation token issued">
-                Reopen confirmation to run the quarantine action, or close the dialog and return
-                to the plan.
+                Reopen confirmation to run the execution action, or close the dialog and return to
+                the plan.
               </Alert>
             ) : null}
           </>
@@ -400,7 +413,7 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
                 disabled={executing}
                 onClick={() => void executePlan()}
               >
-                Quarantine {candidates.length} item{candidates.length === 1 ? "" : "s"}
+                {actionVerb} {candidates.length} item{candidates.length === 1 ? "" : "s"}
               </Button>
             ) : challenge ? (
               <>
@@ -429,10 +442,13 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
             <Alert tone="success" title="Confirmation token issued">
               The challenge was accepted. No file action has run yet.
             </Alert>
-            <Alert tone="warning" title="Quarantine strategy">
-              This will move {candidates.length} item{candidates.length === 1 ? "" : "s"} into the
-              Kustos quarantine. Nothing is permanently deleted. Items that changed since the plan
-              was built are skipped; applied items can be restored from History.
+            <Alert
+              tone="warning"
+              title={recycleBin ? "Recycle Bin strategy" : "Quarantine strategy"}
+            >
+              {recycleBin
+                ? `This will send ${candidates.length} item${candidates.length === 1 ? "" : "s"} to the Windows Recycle Bin. Kustos cannot restore them; use Windows Explorer. Items that changed since the plan was built are skipped. Windows decides whether the items are retained; this is not a permanent-delete action.`
+                : `This will move ${candidates.length} item${candidates.length === 1 ? "" : "s"} into the Kustos quarantine. Nothing is permanently deleted. Items that changed since the plan was built are skipped; applied items can be restored from History.`}
             </Alert>
           </>
         ) : challenge ? (
@@ -451,8 +467,8 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
           </div>
         ) : (
           <p className="muted dialog-lede">
-            This step issues a single-use confirmation token. A separate quarantine action is
-            enabled after confirmation.
+            This step issues a single-use confirmation token. A separate
+            {recycleBin ? " recycle-bin" : " quarantine"} action is enabled after confirmation.
           </p>
         )}
 
@@ -461,7 +477,7 @@ export default function ReviewPage({ plan, onOpenScan, onOpenHistory }: Props) {
             <Progress
               value={executionProgress?.processed ?? 0}
               max={executionProgress?.total || candidates.length}
-              label="Quarantine progress"
+              label={`${actionVerb} progress`}
             />
             <p className="muted">
               {executionProgress?.processed ?? 0} / {executionProgress?.total ?? candidates.length}

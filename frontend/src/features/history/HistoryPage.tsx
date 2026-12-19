@@ -181,7 +181,7 @@ export default function HistoryPage({
                   <Badge tone={executionTone(entry.status)}>{titleCase(entry.status)}</Badge>
                   <Badge tone={riskTone(entry.risk)}>{titleCase(entry.risk)}</Badge>
                   <span className="muted">
-                    {entry.applied} quarantined · {entry.restored} restored · {entry.failed} failed
+                    {entry.strategy === "recycle-bin" ? `${entry.recycled} recycled` : `${entry.applied} quarantined`} · {entry.restored} restored · {entry.failed} failed
                   </span>
                   <Button variant="ghost" size="sm" onClick={() => void onOpenExecution(entry.id)}>
                     Open execution
@@ -209,13 +209,13 @@ export default function HistoryPage({
         footer={
           <>
             <Button onClick={onCloseExecution}>Close</Button>
-            {execution && execution.summary.applied > 0 ? (
+            {execution && execution.summary.restorable > 0 ? (
               <Button
                 variant="primary"
                 loading={executionBusy}
                 onClick={() => void onUndoExecution(execution.summary.id)}
               >
-                Restore {execution.summary.applied} item{execution.summary.applied === 1 ? "" : "s"}
+                Restore {execution.summary.restorable} item{execution.summary.restorable === 1 ? "" : "s"}
               </Button>
             ) : null}
           </>
@@ -248,7 +248,11 @@ export default function HistoryPage({
                 <dd>{formatDateTime(execution.summary.completedAt)}</dd>
               </div>
               <div>
-                <dt>Quarantined</dt>
+                <dt>Strategy</dt>
+                <dd>{execution.summary.strategy === "recycle-bin" ? "Recycle Bin" : "Kustos quarantine"}</dd>
+              </div>
+              <div>
+                <dt>{execution.summary.strategy === "recycle-bin" ? "Recycled" : "Quarantined"}</dt>
                 <dd>{execution.summary.applied}</dd>
               </div>
               <div>
@@ -265,7 +269,13 @@ export default function HistoryPage({
               </div>
             </dl>
 
-            {execution.summary.applied > 0 ? (
+            {execution.summary.strategy === "recycle-bin" && execution.summary.applied > 0 ? (
+              <Alert tone="info" title="Managed by Windows">
+                Kustos cannot restore Recycle Bin items. Use Windows Explorer to review or restore
+                them.
+              </Alert>
+            ) : null}
+            {execution.summary.strategy !== "recycle-bin" && execution.summary.restorable > 0 ? (
               <Alert tone="warning" title="Quarantine still contains items">
                 Restoring moves items back to their original paths. If an original path exists again,
                 Kustos refuses to overwrite it and reports the item as rollback-failed.

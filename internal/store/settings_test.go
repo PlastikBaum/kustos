@@ -22,7 +22,8 @@ func TestLoadSettingsMissingFileReturnsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadSettings() error = %v", err)
 	}
-	if settings.Version != SettingsVersion || len(settings.RuleOverrides) != 0 || settings.ConfirmationLevel != ConfirmationStandard {
+	if settings.Version != SettingsVersion || len(settings.RuleOverrides) != 0 ||
+		settings.ConfirmationLevel != ConfirmationStandard || settings.ExecutionStrategy != ExecutionStrategyQuarantine {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 }
@@ -217,6 +218,34 @@ func TestLoadVersion3SettingsMigratesConfirmationLevel(t *testing.T) {
 	}
 	if loaded.Version != SettingsVersion || loaded.ConfirmationLevel != ConfirmationStandard {
 		t.Fatalf("v3 settings migration failed: %+v", loaded)
+	}
+}
+
+func TestLoadVersion4SettingsMigratesExecutionStrategy(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(st.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(st.SettingsPath(), []byte(`{"version":4,"profile":"office","confirmationLevel":"strict"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatalf("LoadSettings() error = %v", err)
+	}
+	if loaded.Version != SettingsVersion || loaded.ExecutionStrategy != ExecutionStrategyQuarantine || loaded.ConfirmationLevel != ConfirmationStrict {
+		t.Fatalf("v4 settings migration failed: %+v", loaded)
+	}
+}
+
+func TestSettingsRejectUnknownExecutionStrategy(t *testing.T) {
+	settings := DefaultSettings()
+	settings.ExecutionStrategy = "permanent-delete"
+	if err := settings.Validate(); err == nil {
+		t.Fatal("Validate() accepted an unknown execution strategy")
 	}
 }
 

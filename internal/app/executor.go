@@ -13,6 +13,7 @@ import (
 	"kustos/internal/domain"
 	"kustos/internal/engine"
 	"kustos/internal/engine/protect"
+	"kustos/internal/store"
 )
 
 // QuarantineExecutorOptions wires the quarantine executor. It is deliberately
@@ -27,6 +28,7 @@ type QuarantineExecutorOptions struct {
 	Clock           engine.Clock
 	Protection      func() *protect.Policy
 	PolicySignature func() string
+	Strategy        func() string
 	QuarantineRoot  string
 	IDGenerator     func() (string, error)
 }
@@ -44,6 +46,7 @@ type QuarantineExecutor struct {
 	clock           engine.Clock
 	protection      func() *protect.Policy
 	policySignature func() string
+	strategy        func() string
 	quarantineRoot  string
 	idGenerator     func() (string, error)
 }
@@ -82,9 +85,21 @@ func NewQuarantineExecutor(options QuarantineExecutorOptions) (*QuarantineExecut
 		clock:           clock,
 		protection:      options.Protection,
 		policySignature: options.PolicySignature,
+		strategy:        options.Strategy,
 		quarantineRoot:  absolute,
 		idGenerator:     idGenerator,
 	}, nil
+}
+
+func (e *QuarantineExecutor) currentStrategy() string {
+	if e.strategy == nil {
+		return store.ExecutionStrategyQuarantine
+	}
+	strategy := e.strategy()
+	if !store.ValidExecutionStrategy(strategy) {
+		return store.ExecutionStrategyQuarantine
+	}
+	return strategy
 }
 
 var _ engine.Executor = (*QuarantineExecutor)(nil)
@@ -115,7 +130,7 @@ func (e *QuarantineExecutor) Undo(ctx context.Context, executionID string, progr
 			order = append(order, entry.CandidateID)
 		}
 		lastByCandidate[entry.CandidateID] = entry
-		if entry.Status == JournalApplied || entry.Status == JournalFailed {
+		if (entry.Status == JournalApplied || entry.Status == JournalFailed) && entry.Action == store.ExecutionStrategyQuarantine {
 			applicationByCandidate[entry.CandidateID] = entry
 		}
 	}
@@ -247,6 +262,28 @@ func (e *QuarantineExecutor) processCandidate(ctx context.Context, executionID s
 		}
 		return "skipped", nil
 	}
+	if e.currentStrategy() == store.ExecutionStrategyRecycleBin {
+		entry := e.entry(executionID, plan, candidate, precondition, "", JournalIntent, "")
+		if err := e.append(entry); err != nil {
+			return "", err
+		}
+		if err := e.actions.Recycle(ctx, candidate.Path); err != nil {
+			if appendErr := e.record(executionID, plan, candidate, precondition, "", JournalFailed, err.Error()); appendErr != nil {
+				return "", appendErr
+			}
+			return "failed", nil
+		}
+		if err := e.verifyRecycled(ctx, candidate.Path); err != nil {
+			if appendErr := e.record(executionID, plan, candidate, precondition, "", JournalFailed, "post-recycle verification failed: "+err.Error()); appendErr != nil {
+				return "", appendErr
+			}
+			return "failed", nil
+		}
+		if err := e.record(executionID, plan, candidate, precondition, "", JournalApplied, ""); err != nil {
+			return "", err
+		}
+		return "recycled", nil
+	}
 	destination := filepath.Join(e.quarantineRoot, executionID, candidate.ID)
 	entry := e.entry(executionID, plan, candidate, precondition, destination, JournalIntent, "")
 	if err := e.append(entry); err != nil {
@@ -349,6 +386,15 @@ func (e *QuarantineExecutor) revalidateTree(ctx context.Context, candidate domai
 	}
 	if files != candidate.Files || bytes != candidate.Size {
 		return fmt.Errorf("tree contents changed since the scan (files %d, bytes %d)", files, bytes)
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) verifyRecycled(ctx context.Context, source string) error {
+	if _, err := e.fs.Stat(ctx, source); err == nil {
+		return errors.New("source still exists after recycle")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("source check failed: %w", err)
 	}
 	return nil
 }
@@ -485,8 +531,9 @@ func (e *QuarantineExecutor) entry(executionID string, plan domain.Plan, candida
 		PlanHash:     plan.Hash,
 		PlanRisk:     plan.Risk,
 		RequiresRoot: plan.RequiresRoot,
+		Strategy:     e.currentStrategy(),
 		CandidateID:  candidate.ID,
-		Action:       "quarantine",
+		Action:       e.currentStrategy(),
 		Source:       candidate.Path,
 		Destination:  destination,
 		FileID:       precondition.FileID,
@@ -506,6 +553,7 @@ func (e *QuarantineExecutor) executionEntry(executionID string, plan domain.Plan
 		PlanHash:     plan.Hash,
 		PlanRisk:     plan.Risk,
 		RequiresRoot: plan.RequiresRoot,
+		Strategy:     e.currentStrategy(),
 		Action:       "execution",
 		Status:       status,
 		Error:        errText,

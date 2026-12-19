@@ -58,6 +58,7 @@ export const bridge = {
   getPolicySettings: () => KustosService.GetPolicySettings(),
   setProfile: (profile: string) => KustosService.SetProfile(profile),
   setConfirmationLevel: (level: string) => KustosService.SetConfirmationLevel(level),
+  setExecutionStrategy: (strategy: string) => KustosService.SetExecutionStrategy(strategy),
   setScanScope: (roots: string[], extensions: string[]) =>
     KustosService.SetScanScope(roots, extensions),
   setRuleEnabled: (presetID: string, ruleID: string, enabled: boolean) =>

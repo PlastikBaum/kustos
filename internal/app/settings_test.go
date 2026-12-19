@@ -310,6 +310,54 @@ func TestSetConfirmationLevelRejectsUnknown(t *testing.T) {
 	}
 }
 
+func TestSetExecutionStrategyPersistsAndInvalidatesPlans(t *testing.T) {
+	service, st := newSettingsService(t)
+	oldSignature := service.currentPolicySignature()
+	plan := persistencePlan("plan_strategy", oldSignature)
+	if err := service.plans.Save(plan); err != nil {
+		t.Fatal(err)
+	}
+	challenge, err := service.PlanChallenge(plan.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := service.ConfirmPlan(plan.ID, challenge)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	settings, err := service.SetExecutionStrategy(store.ExecutionStrategyRecycleBin)
+	if err != nil {
+		t.Fatalf("SetExecutionStrategy() error = %v", err)
+	}
+	if settings.ExecutionStrategy != store.ExecutionStrategyRecycleBin {
+		t.Fatalf("execution strategy = %q", settings.ExecutionStrategy)
+	}
+	if service.currentPolicySignature() == oldSignature {
+		t.Fatal("execution strategy change did not change the policy signature")
+	}
+	if _, err := service.GetPlan(plan.ID); !errors.Is(err, ErrPlanStale) {
+		t.Fatalf("GetPlan() after strategy change = %v, want ErrPlanStale", err)
+	}
+	if _, err := service.authorizer.Consume(context.Background(), token); !errors.Is(err, ErrTokenNotFound) {
+		t.Fatalf("old token Consume() = %v, want ErrTokenNotFound", err)
+	}
+	loaded, err := st.LoadSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.ExecutionStrategy != store.ExecutionStrategyRecycleBin {
+		t.Fatalf("persisted strategy = %q", loaded.ExecutionStrategy)
+	}
+}
+
+func TestSetExecutionStrategyRejectsUnknown(t *testing.T) {
+	service, _ := newSettingsService(t)
+	if _, err := service.SetExecutionStrategy("permanent-delete"); err == nil {
+		t.Fatal("SetExecutionStrategy() accepted an unknown strategy")
+	}
+}
+
 func TestSetScanScopePersistsAndInvalidatesPlans(t *testing.T) {
 	service, st := newSettingsService(t)
 	oldSignature := service.currentPolicySignature()

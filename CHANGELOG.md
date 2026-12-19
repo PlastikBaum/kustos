@@ -76,6 +76,15 @@ All notable changes to Kustos are documented here. The format follows
   resolved rule set it is given.
 - Scan page DTOs record the policy preset versions used for each session.
 
+### Windows Recycle Bin strategy
+
+- Settings schema v5 adds `quarantine` and `recycle-bin` execution strategies.
+- Added Windows Shell `SHFileOperationW` recycle adapter and journal strategy
+  records.
+- Review and History distinguish Kustos quarantine from the Windows Recycle
+  Bin; recycle-bin executions have no Kustos Restore action.
+- Changing strategy invalidates plans and clears outstanding tokens.
+
 ### Confirmation levels
 
 - Settings schema v4 adds risk-based (`standard`) and strict confirmation levels.

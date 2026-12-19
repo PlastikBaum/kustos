@@ -49,11 +49,14 @@ export interface ExecutionSummary {
     "planHash": string;
     "risk": domain$0.Risk;
     "requiresRoot": boolean;
+    "strategy": string;
     "status": string;
     "startedAt": string;
     "completedAt"?: string;
     "candidateCount": number;
     "applied": number;
+    "recycled": number;
+    "restorable": number;
     "skipped": number;
     "failed": number;
     "restored": number;
@@ -119,6 +122,7 @@ export interface PolicySettings {
     "version": number;
     "profile": string;
     "confirmationLevel": string;
+    "executionStrategy": string;
     "defaultPresetIds"?: string[] | null;
     "scanRoots"?: string[] | null;
     "protectedExtensions"?: string[] | null;

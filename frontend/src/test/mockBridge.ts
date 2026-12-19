@@ -128,9 +128,10 @@ export function samplePlan(overrides: Partial<Plan> = {}): Plan {
 export function samplePolicySettings(overrides: Partial<PolicySettings> = {}): PolicySettings {
   return {
     dataDir: "C:\\Users\\test\\AppData\\Local\\Kustos",
-    version: 4,
+    version: 5,
     profile: "both",
     confirmationLevel: "standard",
+    executionStrategy: "quarantine",
     defaultPresetIds: ["builtin.core"],
     scanRoots: [],
     protectedExtensions: [],
@@ -185,11 +186,14 @@ export function sampleExecutionSummary(overrides: Partial<ExecutionSummary> = {}
     planHash: samplePlan().hash,
     risk: Risk.RiskSafe,
     requiresRoot: false,
+    strategy: "quarantine",
     status: "completed",
     startedAt: "2026-12-19T04:02:00.000Z",
     completedAt: "2026-12-19T04:02:01.000Z",
     candidateCount: 1,
     applied: 1,
+    recycled: 0,
+    restorable: 1,
     skipped: 0,
     failed: 0,
     restored: 0,
@@ -246,6 +250,9 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
   const confirmationSpy = vi
     .spyOn(bridge, "setConfirmationLevel")
     .mockResolvedValue(samplePolicySettings({ confirmationLevel: "strict" }));
+  const strategySpy = vi
+    .spyOn(bridge, "setExecutionStrategy")
+    .mockResolvedValue(samplePolicySettings({ executionStrategy: "recycle-bin" }));
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
   return {
@@ -262,6 +269,7 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     onExecutionProgressSpy,
     profileSpy,
     confirmationSpy,
+    strategySpy,
     scopeSpy,
     riskSpy,
   };

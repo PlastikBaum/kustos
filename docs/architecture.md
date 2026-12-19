@@ -70,11 +70,11 @@ release; these additions are under `[Unreleased]`):
   and Wails/bridge methods for plan building and confirmation.
 - Durable terminal scan sessions with atomic JSON snapshots and startup restore;
   History lists persisted scans and valid plans.
-- Local settings now cover scan-profile defaults, confirmation level, scan-root
-  allow-listing, user-protected extensions and rule policy overrides.
-  Protection extensions are applied to both scanning and plan precondition
-  checks, and settings that affect scan/protection semantics participate in the
-  plan policy signature.
+- Local settings now cover scan-profile defaults, confirmation level, execution
+  strategy, scan-root allow-listing, user-protected extensions and rule policy
+  overrides. Protection extensions are applied to both scanning and plan
+  precondition checks, and settings that affect scan/protection/execution
+  semantics participate in the plan policy signature.
 - Execution foundation: a narrow `FileActions` move port, a quarantine-style
   local move adapter, an append-only per-execution JSONL journal, and a
   quarantine executor that consumes a confirmation token, revalidates each
@@ -82,9 +82,10 @@ release; these additions are under `[Unreleased]`):
   from quarantine with source-collision refusal. Local services expose
   execution/list/detail/undo results derived from the journal; the desktop
   History page lists executions and restores quarantined items. The desktop
-  Review page executes confirmed plans into quarantine through a single-use
-  token and receives per-candidate progress events; the CLI still has no
-  execution command.
+  Review page executes confirmed plans through a single-use token and receives
+  per-candidate progress events. Execution is quarantine-only or Windows
+  Recycle Bin; Kustos restores only quarantine items, while Windows manages
+  Recycle Bin restore. The CLI still has no execution command.
 - Plan preconditions: selected-path overlap rejection, hard-link identity
   checks, hard protection revalidation, file ID/size/mtime/link-count freezing,
   and required/running application warnings.
@@ -99,13 +100,14 @@ Not implemented yet:
 
 - Running-scan resume and streaming candidate output. Terminal sessions are now
   persisted and restored; a scan interrupted by process exit is not resumed.
-- Recycle-bin and permanent-delete strategies. The current execution strategy is
-  quarantine only, with journal and undo/restore.
+- Permanent-delete strategy. Kustos quarantine and Windows Recycle Bin are
+  implemented; only Kustos quarantine has Kustos undo/restore.
 - Windows native volume adapter and elevation helper (process detection is
   present on Windows).
 - Audit UI and retention policy. Execution journals are persisted; a dedicated
   audit surface and retention windows are not implemented.
 - User-defined preset import UI and signing.
 
-Quarantine moves and restores are implemented for confirmed plans. Permanent
-deletion, elevated execution and arbitrary-path CLI execution are not available.
+Quarantine moves/restores and Windows Recycle Bin moves are implemented for
+confirmed plans. Permanent deletion, elevated execution and arbitrary-path CLI
+execution are not available.

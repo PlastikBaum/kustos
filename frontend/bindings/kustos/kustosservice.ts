@@ -135,6 +135,13 @@ export function SetConfirmationLevel(level: string): $CancellablePromise<app$0.P
 }
 
 /**
+ * SetExecutionStrategy changes quarantine versus Windows Recycle Bin execution.
+ */
+export function SetExecutionStrategy(strategy: string): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(4107685587, strategy);
+}
+
+/**
  * SetProfile changes the default scan profile.
  */
 export function SetProfile(profile: string): $CancellablePromise<app$0.PolicySettings> {

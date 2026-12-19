@@ -71,6 +71,30 @@ describe("application pages", () => {
     expect(onOpenHistory).toHaveBeenCalledTimes(1);
   });
 
+  it("uses an explicit Recycle Bin action when that strategy is selected", async () => {
+    const user = userEvent.setup();
+    const plan = samplePlan();
+    const challenge = "CONFIRM plan_ui abcdef012345";
+    vi.spyOn(bridge, "planChallenge").mockResolvedValue(challenge);
+    vi.spyOn(bridge, "confirmPlan").mockResolvedValue("tok_recycle");
+    vi.spyOn(bridge, "onExecutionProgress").mockReturnValue(() => {});
+    const executePlan = vi
+      .spyOn(bridge, "executePlan")
+      .mockResolvedValue(sampleExecutionSummary({ strategy: "recycle-bin", recycled: 1, restorable: 0 }));
+
+    render(<ReviewPage plan={plan} executionStrategy="recycle-bin" onOpenScan={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Review confirmation…" }));
+    await user.click(screen.getByRole("button", { name: "Request confirmation phrase" }));
+    const input = await screen.findByLabelText("Confirmation phrase");
+    await user.type(input, challenge);
+    await user.click(screen.getByRole("button", { name: "Confirm plan" }));
+
+    expect(screen.getByText("Recycle Bin strategy")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Recycle 1 item" }));
+    expect(executePlan).toHaveBeenCalledWith("plan_ui", "tok_recycle");
+    expect(await screen.findByText("Recycle completed")).toBeTruthy();
+  });
+
   it("shows quarantine progress while execution is pending", async () => {
     const user = userEvent.setup();
     const plan = samplePlan();

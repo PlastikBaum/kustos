@@ -13,7 +13,7 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 4
+	SettingsVersion = 5
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
 
@@ -28,6 +28,11 @@ const (
 	ConfirmationStandard = "standard"
 	// ConfirmationStrict requires the dangerous phrase for every risk level.
 	ConfirmationStrict = "strict"
+
+	// ExecutionStrategyQuarantine moves items into Kustos' own quarantine.
+	ExecutionStrategyQuarantine = "quarantine"
+	// ExecutionStrategyRecycleBin hands items to the Windows Recycle Bin.
+	ExecutionStrategyRecycleBin = "recycle-bin"
 )
 
 // ErrSettingsCorrupt marks a settings file that cannot be parsed or validated.
@@ -40,6 +45,7 @@ type Settings struct {
 	Version             int                   `json:"version"`
 	Profile             string                `json:"profile,omitempty"`
 	ConfirmationLevel   string                `json:"confirmationLevel,omitempty"`
+	ExecutionStrategy   string                `json:"executionStrategy,omitempty"`
 	ScanRoots           []string              `json:"scanRoots,omitempty"`
 	ProtectedExtensions []string              `json:"protectedExtensions,omitempty"`
 	RuleOverrides       []domain.RuleOverride `json:"ruleOverrides,omitempty"`
@@ -47,7 +53,12 @@ type Settings struct {
 
 // DefaultSettings returns an empty user settings document.
 func DefaultSettings() Settings {
-	return Settings{Version: SettingsVersion, Profile: ProfileBoth, ConfirmationLevel: ConfirmationStandard}
+	return Settings{
+		Version:           SettingsVersion,
+		Profile:           ProfileBoth,
+		ConfirmationLevel: ConfirmationStandard,
+		ExecutionStrategy: ExecutionStrategyQuarantine,
+	}
 }
 
 // ValidProfile reports whether profile is one of the supported scan profiles.
@@ -58,6 +69,11 @@ func ValidProfile(profile string) bool {
 // ValidConfirmationLevel reports whether level is a supported confirmation mode.
 func ValidConfirmationLevel(level string) bool {
 	return level == ConfirmationStandard || level == ConfirmationStrict
+}
+
+// ValidExecutionStrategy reports whether strategy is a supported execution mode.
+func ValidExecutionStrategy(strategy string) bool {
+	return strategy == ExecutionStrategyQuarantine || strategy == ExecutionStrategyRecycleBin
 }
 
 // Clone returns a deep copy so callers cannot mutate persisted state through
@@ -84,6 +100,9 @@ func (s Settings) Validate() error {
 	}
 	if !ValidConfirmationLevel(s.ConfirmationLevel) {
 		return fmt.Errorf("invalid confirmation level %q", s.ConfirmationLevel)
+	}
+	if !ValidExecutionStrategy(s.ExecutionStrategy) {
+		return fmt.Errorf("invalid execution strategy %q", s.ExecutionStrategy)
 	}
 	for _, root := range s.ScanRoots {
 		if strings.TrimSpace(root) == "" {
@@ -212,7 +231,7 @@ func (s *Store) SaveSettings(settings Settings) error {
 // NormalizeSettings fills defaults, migrates older versions and normalizes
 // user-entered roots/extensions without discarding meaningful data.
 func NormalizeSettings(settings Settings) Settings {
-	if settings.Version <= 3 {
+	if settings.Version <= 4 {
 		settings.Version = SettingsVersion
 	}
 	if settings.Profile == "" {
@@ -220,6 +239,9 @@ func NormalizeSettings(settings Settings) Settings {
 	}
 	if settings.ConfirmationLevel == "" {
 		settings.ConfirmationLevel = ConfirmationStandard
+	}
+	if settings.ExecutionStrategy == "" {
+		settings.ExecutionStrategy = ExecutionStrategyQuarantine
 	}
 	settings.ScanRoots = normalizeStrings(settings.ScanRoots, false)
 	settings.ProtectedExtensions = normalizeStrings(settings.ProtectedExtensions, true)

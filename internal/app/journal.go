@@ -39,6 +39,7 @@ type JournalEntry struct {
 	PlanHash     string      `json:"planHash,omitempty"`
 	PlanRisk     domain.Risk `json:"planRisk,omitempty"`
 	RequiresRoot bool        `json:"requiresRoot,omitempty"`
+	Strategy     string      `json:"strategy,omitempty"`
 	CandidateID  string      `json:"candidateId,omitempty"`
 	Action       string      `json:"action,omitempty"`
 	Source       string      `json:"source,omitempty"`

@@ -9,12 +9,18 @@ type Props = {
   error?: string | null;
   onProfileChange: (profile: string) => void | Promise<void>;
   onConfirmationLevelChange: (level: string) => void | Promise<void>;
+  onExecutionStrategyChange: (strategy: string) => void | Promise<void>;
   onScopeChange: (roots: string[], extensions: string[]) => void | Promise<void>;
 };
 
 const confirmationOptions = [
   { value: "standard", label: "Risk-based — current phrase rules" },
   { value: "strict", label: "Strict — always type the dangerous phrase" },
+];
+
+const executionStrategyOptions = [
+  { value: "quarantine", label: "Kustos quarantine — restore from History" },
+  { value: "recycle-bin", label: "Windows Recycle Bin — restore in Explorer" },
 ];
 
 const profileOptions = [
@@ -44,6 +50,7 @@ export default function SettingsPage({
   error = null,
   onProfileChange,
   onConfirmationLevelChange,
+  onExecutionStrategyChange,
   onScopeChange,
 }: Props) {
   const [rootsText, setRootsText] = useState("");
@@ -146,16 +153,29 @@ export default function SettingsPage({
         <div className="panel-head">
           <div>
             <p className="eyebrow">Execution policy</p>
-            <h3>Confirmation</h3>
+            <h3>Strategy and confirmation</h3>
           </div>
-          <span className="pill">Quarantine only</span>
         </div>
         <p className="muted panel-intro">
-          Execution currently moves items into the Kustos quarantine and can be restored from
-          History. Permanent deletion is not available. Changing the confirmation level clears
-          outstanding challenges and tokens; existing plans remain valid.
+          Kustos quarantine is private to Kustos and restorable from History. Windows Recycle Bin
+          is managed by Windows and must be restored in Explorer; Kustos cannot restore it. Permanent
+          deletion is not available. Changing confirmation clears challenges and tokens; changing
+          strategy invalidates existing plans and tokens.
         </p>
         <div className="settings-profile">
+          <Field
+            label="Execution strategy"
+            htmlFor="settings-execution-strategy"
+            hint="Windows decides whether a recycle-bin item is preserved; Kustos only verifies the source disappears."
+          >
+            <Select
+              id="settings-execution-strategy"
+              value={policy?.executionStrategy ?? "quarantine"}
+              disabled={!policy || busy}
+              options={executionStrategyOptions}
+              onChange={(event) => void onExecutionStrategyChange(event.target.value)}
+            />
+          </Field>
           <Field
             label="Confirmation level"
             htmlFor="settings-confirmation-level"
@@ -169,9 +189,6 @@ export default function SettingsPage({
               onChange={(event) => void onConfirmationLevelChange(event.target.value)}
             />
           </Field>
-          <p className="muted settings-profile__defaults">
-            Current execution strategy: <span className="mono">quarantine</span>
-          </p>
         </div>
       </section>
 

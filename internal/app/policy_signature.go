@@ -13,12 +13,14 @@ import (
 
 // policySignature fingerprints the effective policy used by a scan. It covers
 // rule identity, revision, paths, conditions, risk and requirements, enabled
-// rule counts, scan roots and user-added protection extensions. A plan is only
-// valid while this signature still matches the current local policy.
+// rule counts, execution strategy, scan roots and user-added protection
+// extensions. A plan is only valid while this signature still matches the
+// current local policy.
 func policySignature(snapshot policy.Snapshot, settings store.Settings) (string, error) {
 	input := policySignatureInput{
 		Versions:            append([]domain.PresetVersion(nil), snapshot.Versions...),
 		Rules:               make([]policySignatureRule, 0),
+		ExecutionStrategy:   settings.ExecutionStrategy,
 		ScanRoots:           append([]string(nil), settings.ScanRoots...),
 		ProtectedExtensions: append([]string(nil), settings.ProtectedExtensions...),
 	}
@@ -65,6 +67,7 @@ func policySignature(snapshot policy.Snapshot, settings store.Settings) (string,
 type policySignatureInput struct {
 	Versions            []domain.PresetVersion `json:"versions"`
 	Rules               []policySignatureRule  `json:"rules"`
+	ExecutionStrategy   string                 `json:"executionStrategy,omitempty"`
 	ScanRoots           []string               `json:"scanRoots,omitempty"`
 	ProtectedExtensions []string               `json:"protectedExtensions,omitempty"`
 }

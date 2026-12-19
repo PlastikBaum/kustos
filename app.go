@@ -60,6 +60,11 @@ func (k *KustosService) SetConfirmationLevel(level string) (app.PolicySettings, 
 	return k.service.SetConfirmationLevel(level)
 }
 
+// SetExecutionStrategy changes quarantine versus Windows Recycle Bin execution.
+func (k *KustosService) SetExecutionStrategy(strategy string) (app.PolicySettings, error) {
+	return k.service.SetExecutionStrategy(strategy)
+}
+
 // SetRuleEnabled toggles one rule and persists the local override.
 func (k *KustosService) SetRuleEnabled(presetID, ruleID string, enabled bool) (app.PolicySettings, error) {
 	return k.service.SetRuleEnabled(presetID, ruleID, enabled)

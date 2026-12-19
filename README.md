@@ -8,17 +8,18 @@ identify candidates, build an immutable plan, ask the user to approve it, execut
 only that plan, verify the result and support undo where the chosen strategy
 allows it.
 
-**Status: 0.1.0 foundation tag plus scan, plan and quarantine execution work in `[Unreleased]`.**
+**Status: 0.1.0 foundation tag plus scan, plan and execution work in `[Unreleased]`.**
 The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
 engine, local rule-policy settings and a durable local plan/authorization
 framework are in place. The UI flow from scan → select → build plan → review →
-confirm → quarantine is wired; History lists persisted scans, plans and
-executions and supports restoring quarantined items. The Community navigation
-window is reserved as a local-only placeholder. Recycle-bin/permanent-delete
-strategies, the elevation helper, audit retention, packaging and full settings
-remain incomplete. Confirmation can be risk-based or strict and Settings exposes
-both. The CLI has no execution command, and permanent deletion is not available
-in this build.
+confirm → execute is wired with Kustos quarantine and Windows Recycle Bin
+strategies; History lists persisted scans, plans and executions and supports
+restoring Kustos quarantine items. The Community navigation window is reserved
+as a local-only placeholder. Permanent deletion, the elevation helper, audit
+retention, packaging and full settings remain incomplete. Confirmation can be
+risk-based or strict and Settings exposes both plus the execution strategy. The
+CLI has no execution command, and permanent deletion is not available in this
+build.
 
 ## Stack
 
