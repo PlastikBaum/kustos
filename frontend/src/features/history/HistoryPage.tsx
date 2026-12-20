@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Badge,
@@ -33,6 +33,7 @@ type Props = {
   onOpenExecution: (executionID: string) => void | Promise<void>;
   onCloseExecution: () => void;
   onUndoExecution: (executionID: string) => void | Promise<void>;
+  onUndoExecutionItem?: (executionID: string, candidateID: string) => void | Promise<void>;
 };
 
 function riskTone(risk: Risk): BadgeTone {
@@ -89,10 +90,64 @@ export default function HistoryPage({
   onOpenExecution,
   onCloseExecution,
   onUndoExecution,
+  onUndoExecutionItem,
 }: Props) {
   const [executionQuery, setExecutionQuery] = useState("");
   const [executionStatus, setExecutionStatus] = useState("all");
   const [executionStrategy, setExecutionStrategy] = useState("all");
+
+  useEffect(() => {
+    const onHistoryCmd = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          action: string;
+          value?: string;
+          reply?: (msg: string, ok?: boolean) => void;
+        }>
+      ).detail;
+      if (!detail) {
+        return;
+      }
+      const reply = detail.reply ?? (() => {});
+      switch (detail.action) {
+        case "filter": {
+          const text = (detail.value ?? "").trim();
+          setExecutionQuery(text);
+          reply(text ? `Filtered executions by '${text}'.` : "Cleared execution search.", true);
+          break;
+        }
+        case "status": {
+          const val = (detail.value ?? "all").trim().toLowerCase();
+          if (!["all", "completed", "failed", "incomplete"].includes(val)) {
+            reply("Expected status: all, completed, failed, or incomplete.", false);
+          } else {
+            setExecutionStatus(val);
+            reply(`Filtered execution status: ${val}.`, true);
+          }
+          break;
+        }
+        case "strategy": {
+          const val = (detail.value ?? "all").trim().toLowerCase();
+          if (!["all", "quarantine", "recycle-bin"].includes(val)) {
+            reply("Expected strategy: all, quarantine, or recycle-bin.", false);
+          } else {
+            setExecutionStrategy(val);
+            reply(`Filtered execution strategy: ${val}.`, true);
+          }
+          break;
+        }
+        case "clear":
+          setExecutionQuery("");
+          setExecutionStatus("all");
+          setExecutionStrategy("all");
+          reply("Cleared all History execution filters.", true);
+          break;
+      }
+    };
+
+    window.addEventListener("kustos:history-cmd", onHistoryCmd);
+    return () => window.removeEventListener("kustos:history-cmd", onHistoryCmd);
+  }, []);
   const normalizedQuery = executionQuery.trim().toLowerCase();
   const visibleExecutions = executions.filter((entry) => {
     const strategy = entry.strategy || "quarantine";
@@ -205,7 +260,9 @@ export default function HistoryPage({
         <div className="history-filters">
           <Input
             aria-label="Search executions"
-            placeholder="Search execution or plan ID"
+            placeholder="Search execution or plan ID (Ctrl+F to focus)"
+            data-kustos-search="true"
+            data-cmd-field="history-search"
             value={executionQuery}
             onChange={(event) => setExecutionQuery(event.target.value)}
           />
@@ -333,6 +390,10 @@ export default function HistoryPage({
                 <dt>Failed</dt>
                 <dd>{execution.summary.failed + execution.summary.rollbackFailed}</dd>
               </div>
+              <div>
+                <dt>Moved size</dt>
+                <dd>{formatBytes(execution.summary.estimatedBytes ?? 0)}</dd>
+              </div>
             </dl>
 
             {execution.summary.strategy === "recycle-bin" && execution.summary.applied > 0 ? (
@@ -356,6 +417,9 @@ export default function HistoryPage({
                     <th>Path</th>
                     <th>Status</th>
                     <th>Detail</th>
+                    {execution.summary.strategy !== "recycle-bin" && onUndoExecutionItem ? (
+                      <th>Action</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -371,6 +435,24 @@ export default function HistoryPage({
                       <td className="precondition-warnings" title={item.error}>
                         {item.error || "—"}
                       </td>
+                      {execution.summary.strategy !== "recycle-bin" && onUndoExecutionItem ? (
+                        <td>
+                          {item.status === "applied" ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={executionBusy}
+                              onClick={() =>
+                                void onUndoExecutionItem(execution.summary.id, item.candidateId)
+                              }
+                            >
+                              Restore
+                            </Button>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                      ) : null}
                     </tr>
                   ))}
                 </tbody>

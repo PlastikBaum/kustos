@@ -3,7 +3,7 @@
 
 /**
  * KustosService is the thin Wails binding facade. All behaviour lives in the
- * application, engine and platform layers; this type only exposes DTOs.
+ * application, engine, kernel and platform layers; this type only exposes DTOs.
  * @module
  */
 
@@ -22,10 +22,32 @@ import * as domain$0 from "./internal/domain/models.js";
 import * as engine$0 from "./internal/engine/models.js";
 
 /**
+ * AnalyseVolume returns a read-only file-category and top-folder breakdown for one volume,
+ * emitting live progress events via the kernel EventSink while walking.
+ */
+export function AnalyseVolume(mountPoint: string): $CancellablePromise<app$0.DiskAnalysis> {
+    return $Call.ByID(1344570383, mountPoint);
+}
+
+/**
  * BuildPlan freezes selected candidates into an immutable plan.
  */
 export function BuildPlan(request: engine$0.PlanRequest): $CancellablePromise<domain$0.Plan> {
     return $Call.ByID(4164978311, request);
+}
+
+/**
+ * CancelDiskAnalysis requests cooperative cancellation of the active disk analysis.
+ */
+export function CancelDiskAnalysis(): $CancellablePromise<void> {
+    return $Call.ByID(3868726677);
+}
+
+/**
+ * CancelExecution requests cooperative cancellation of the active execution.
+ */
+export function CancelExecution(): $CancellablePromise<void> {
+    return $Call.ByID(3055512588);
 }
 
 /**
@@ -43,6 +65,13 @@ export function ConfirmPlan(planID: string, answer: string): $CancellablePromise
 }
 
 /**
+ * DeleteCustomRule removes a custom rule and reloads policy.
+ */
+export function DeleteCustomRule(ruleID: string): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(1649406114, ruleID);
+}
+
+/**
  * DiffUserPackVersions compares two retained user-pack versions.
  */
 export function DiffUserPackVersions(presetID: string, fromVersion: string, toVersion: string): $CancellablePromise<app$0.UserPackDiff> {
@@ -50,11 +79,33 @@ export function DiffUserPackVersions(presetID: string, fromVersion: string, toVe
 }
 
 /**
- * ExecutePlan runs a confirmed plan and emits per-candidate progress events.
- * The token is single-use and must come from ConfirmPlan.
+ * ExecutePlan runs a confirmed plan and emits per-candidate progress events
+ * via the kernel EventSink. The token is single-use and must come from ConfirmPlan.
  */
 export function ExecutePlan(planID: string, token: string): $CancellablePromise<app$0.ExecutionSummary> {
     return $Call.ByID(773793404, planID, token);
+}
+
+/**
+ * ExportProfileBundle exports local settings and custom rules to a JSON file.
+ */
+export function ExportProfileBundle(destPath: string): $CancellablePromise<app$0.ProfileBundleSummary> {
+    return $Call.ByID(659683607, destPath);
+}
+
+/**
+ * GenerateCustomRuleDraft auto-completes a declarative rule from minimal input
+ * and returns explicit tags/notes for any auto-inferred fields.
+ */
+export function GenerateCustomRuleDraft(input: app$0.CustomRuleInput): $CancellablePromise<app$0.GeneratedRuleDraft> {
+    return $Call.ByID(997032861, input);
+}
+
+/**
+ * GetAppearance returns persisted theme, text size, accent colour, and wallpaper.
+ */
+export function GetAppearance(): $CancellablePromise<app$0.AppearanceDTO> {
+    return $Call.ByID(526058290);
 }
 
 /**
@@ -86,6 +137,13 @@ export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise
 }
 
 /**
+ * ImportProfileBundle validates and imports settings and custom rules from a JSON file.
+ */
+export function ImportProfileBundle(srcPath: string): $CancellablePromise<app$0.ProfileBundleSummary> {
+    return $Call.ByID(1490682386, srcPath);
+}
+
+/**
  * ImportUserPreset imports a validated local preset file and reloads policy.
  */
 export function ImportUserPreset(path: string): $CancellablePromise<app$0.UserPackPreview> {
@@ -104,6 +162,13 @@ export function Info(): $CancellablePromise<app$0.Info> {
  */
 export function LaunchElevationJob(jobID: string): $CancellablePromise<void> {
     return $Call.ByID(3805546873, jobID);
+}
+
+/**
+ * ListCustomRules returns user-defined rules in the local user.custom pack.
+ */
+export function ListCustomRules(): $CancellablePromise<app$0.CustomRuleInput[] | null> {
+    return $Call.ByID(2919457726);
 }
 
 /**
@@ -149,6 +214,51 @@ export function ListUserPackVersions(presetID: string): $CancellablePromise<app$
 }
 
 /**
+ * ListVolumes returns capacity statistics for mounted local drives.
+ */
+export function ListVolumes(): $CancellablePromise<app$0.VolumeUsage[] | null> {
+    return $Call.ByID(583513319);
+}
+
+/**
+ * OnlineStatus returns the status of optional online account/sync features.
+ */
+export function OnlineStatus(): $CancellablePromise<app$0.OnlineStatus> {
+    return $Call.ByID(1755495337);
+}
+
+/**
+ * OpenDataFolder opens Kustos's local data directory in Windows Explorer.
+ */
+export function OpenDataFolder(): $CancellablePromise<void> {
+    return $Call.ByID(350769976);
+}
+
+/**
+ * PickDirectory opens a native OS folder picker and returns the chosen path,
+ * or an empty string if the user cancelled.
+ */
+export function PickDirectory(title: string): $CancellablePromise<string> {
+    return $Call.ByID(1796200320, title);
+}
+
+/**
+ * PickFile opens a native OS file picker and returns the chosen path, or an
+ * empty string if the user cancelled.
+ */
+export function PickFile(title: string, filterDisplay: string, filterPattern: string): $CancellablePromise<string> {
+    return $Call.ByID(1192092795, title, filterDisplay, filterPattern);
+}
+
+/**
+ * PickSaveFile opens a native OS save-file dialogue and returns the chosen path,
+ * or an empty string if the user cancelled.
+ */
+export function PickSaveFile(title: string, defaultFilename: string, filterDisplay: string, filterPattern: string): $CancellablePromise<string> {
+    return $Call.ByID(577661878, title, defaultFilename, filterDisplay, filterPattern);
+}
+
+/**
  * PlanChallenge issues a confirmation phrase for a plan.
  */
 export function PlanChallenge(planID: string): $CancellablePromise<string> {
@@ -187,6 +297,20 @@ export function PurgeExpiredQuarantine(phrase: string): $CancellablePromise<app$
 }
 
 /**
+ * QuarantineSummary returns live item count and bytes held in Kustos quarantine.
+ */
+export function QuarantineSummary(): $CancellablePromise<app$0.QuarantineSummary> {
+    return $Call.ByID(1711604612);
+}
+
+/**
+ * RelocationSuggestions detects heavy caches on Drive C and suggests safe relocation commands.
+ */
+export function RelocationSuggestions(): $CancellablePromise<app$0.RelocationSuggestion[] | null> {
+    return $Call.ByID(1003118907);
+}
+
+/**
  * RemoveTrustedKey removes a local trusted preset signing key.
  */
 export function RemoveTrustedKey(keyID: string): $CancellablePromise<void> {
@@ -208,10 +332,31 @@ export function ResetRuleOverrides(): $CancellablePromise<app$0.PolicySettings> 
 }
 
 /**
+ * RevealPath selects a local path in Windows Explorer.
+ */
+export function RevealPath(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3480990002, path);
+}
+
+/**
  * RollbackUserPack activates a retained pack version and reloads policy.
  */
 export function RollbackUserPack(presetID: string, version: string): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(3596438078, presetID, version);
+}
+
+/**
+ * SaveCustomRule creates or updates a custom declarative rule and reloads policy.
+ */
+export function SaveCustomRule(input: app$0.CustomRuleInput): $CancellablePromise<app$0.PolicySettings> {
+    return $Call.ByID(2266820300, input);
+}
+
+/**
+ * SetAppearance persists theme, text size, accent colour, and wallpaper locally.
+ */
+export function SetAppearance(input: app$0.AppearanceDTO): $CancellablePromise<app$0.AppearanceDTO> {
+    return $Call.ByID(1533584678, input);
 }
 
 /**
@@ -285,6 +430,13 @@ export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<
 }
 
 /**
+ * TestCustomRule evaluates a draft custom rule in strictly read-only mode.
+ */
+export function TestCustomRule(input: app$0.CustomRuleInput): $CancellablePromise<app$0.CustomRuleTestResult> {
+    return $Call.ByID(4022978821, input);
+}
+
+/**
  * TrustPresetKey registers a local base64 Ed25519 public key.
  */
 export function TrustPresetKey(keyID: string, publisher: string, publicKeyPath: string): $CancellablePromise<app$0.TrustedKeySummary> {
@@ -296,4 +448,11 @@ export function TrustPresetKey(keyID: string, publisher: string, publicKeyPath: 
  */
 export function UndoExecution(executionID: string): $CancellablePromise<app$0.ExecutionSummary> {
     return $Call.ByID(4239584656, executionID);
+}
+
+/**
+ * UndoExecutionItem restores a single quarantined item from an execution.
+ */
+export function UndoExecutionItem(executionID: string, candidateID: string): $CancellablePromise<app$0.ExecutionDetail> {
+    return $Call.ByID(2225898111, executionID, candidateID);
 }

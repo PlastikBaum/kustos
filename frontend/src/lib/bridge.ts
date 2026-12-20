@@ -1,14 +1,30 @@
 import { Events } from "@wailsio/runtime";
 import { KustosService } from "../../bindings/kustos";
 import type {
+  AppearanceDTO,
+  CustomRuleInput,
+  CustomRuleTestResult,
+  DiskAnalysis,
+  DiskCategoryUsage,
+  DiskFileUsage,
+  DiskFolderUsage,
   ExecutionDetail,
   ExecutionSummary,
+  GeneratedRuleDraft,
   Info,
+  OnlineMode,
+  OnlineStatus,
   PlanListEntry,
+  PolicyRule,
   PolicySettings,
+  ProfileBundleSummary,
   QuarantineCleanupPreview,
   QuarantineCleanupResult,
+  QuarantineSummary,
   PresetSummary,
+  RelocationSuggestion,
+  RuleBreakdown,
+  ScanBreakdown,
   ScanListEntry,
   ScanPage,
   ScanPageRequest,
@@ -24,8 +40,9 @@ import type {
 } from "../../bindings/kustos/internal/app/models";
 import { ScanStatus } from "../../bindings/kustos/internal/app/models";
 import type { Candidate, Plan } from "../../bindings/kustos/internal/domain/models";
-import { Risk } from "../../bindings/kustos/internal/domain/models";
+import { Risk, Scope } from "../../bindings/kustos/internal/domain/models";
 import type { PlanRequest } from "../../bindings/kustos/internal/engine/models";
+import type { VolumeUsage } from "../../bindings/kustos/internal/platform/windows/models";
 
 export type ExecutionProgress = {
   processed: number;
@@ -34,19 +51,52 @@ export type ExecutionProgress = {
   message?: string;
 };
 
-export { Risk, ScanStatus };
+export type DiskAnalysisProgress = {
+  mountPoint: string;
+  files: number;
+  dirs: number;
+  bytes: number;
+  currentPath?: string;
+};
+
+export type ScanProgressEvent = {
+  scanId: string;
+  status: ScanStatus;
+  files: number;
+  dirs: number;
+  bytes: number;
+  candidates: number;
+};
+
+export { Risk, ScanStatus, Scope };
 export type {
+  AppearanceDTO,
   Candidate,
+  CustomRuleInput,
+  CustomRuleTestResult,
+  DiskAnalysis,
+  DiskCategoryUsage,
+  DiskFileUsage,
+  DiskFolderUsage,
   ExecutionDetail,
   ExecutionSummary,
+  GeneratedRuleDraft,
   Info,
+  OnlineMode,
+  OnlineStatus,
   Plan,
   PlanListEntry,
   PlanRequest,
+  PolicyRule,
   PolicySettings,
   PresetSummary,
+  ProfileBundleSummary,
   QuarantineCleanupPreview,
   QuarantineCleanupResult,
+  QuarantineSummary,
+  RelocationSuggestion,
+  RuleBreakdown,
+  ScanBreakdown,
   ScanListEntry,
   ScanPage,
   ScanPageRequest,
@@ -59,6 +109,7 @@ export type {
   UserPackRuleDiff,
   UserPackRuleSummary,
   UserPackVersion,
+  VolumeUsage,
 };
 
 /**
@@ -67,12 +118,43 @@ export type {
  */
 export const bridge = {
   info: () => KustosService.Info(),
+  getAppearance: () => KustosService.GetAppearance(),
+  setAppearance: (input: AppearanceDTO) => KustosService.SetAppearance(input),
+  onlineStatus: () => KustosService.OnlineStatus(),
+  listVolumes: () => KustosService.ListVolumes(),
+  analyseVolume: (mountPoint: string) => KustosService.AnalyseVolume(mountPoint),
+  cancelDiskAnalysis: () => KustosService.CancelDiskAnalysis(),
+  onDiskAnalysisProgress: (handler: (progress: DiskAnalysisProgress) => void) =>
+    Events.On("kustos:disk-analysis-progress", (event) => {
+      handler(event.data as DiskAnalysisProgress);
+    }),
+  onScanProgress: (handler: (progress: ScanProgressEvent) => void) =>
+    Events.On("kustos:scan-progress", (event) => {
+      handler(event.data as ScanProgressEvent);
+    }),
+  relocationSuggestions: () => KustosService.RelocationSuggestions(),
+  pickFile: (title: string, filterDisplay = "", filterPattern = "") =>
+    KustosService.PickFile(title, filterDisplay, filterPattern),
+  pickDirectory: (title: string) => KustosService.PickDirectory(title),
+  pickSaveFile: (
+    title: string,
+    defaultFilename = "kustos-profile.json",
+    filterDisplay = "JSON files",
+    filterPattern = "*.json",
+  ) => KustosService.PickSaveFile(title, defaultFilename, filterDisplay, filterPattern),
+  openDataFolder: () => KustosService.OpenDataFolder(),
+  revealPath: (path: string) => KustosService.RevealPath(path),
   listPresets: () => KustosService.ListPresets(),
   listScans: () => KustosService.ListScans(),
   listPlans: () => KustosService.ListPlans(),
   listExecutions: () => KustosService.ListExecutions(),
   getExecution: (executionID: string) => KustosService.GetExecution(executionID),
   undoExecution: (executionID: string) => KustosService.UndoExecution(executionID),
+  undoExecutionItem: (executionID: string, candidateID: string) =>
+    KustosService.UndoExecutionItem(executionID, candidateID),
+  quarantineSummary: () => KustosService.QuarantineSummary(),
+  exportProfileBundle: (destPath: string) => KustosService.ExportProfileBundle(destPath),
+  importProfileBundle: (srcPath: string) => KustosService.ImportProfileBundle(srcPath),
   getPolicySettings: () => KustosService.GetPolicySettings(),
   setProfile: (profile: string) => KustosService.SetProfile(profile),
   setConfirmationLevel: (level: string) => KustosService.SetConfirmationLevel(level),
@@ -107,6 +189,12 @@ export const bridge = {
   setRuleRisk: (presetID: string, ruleID: string, risk: Risk) =>
     KustosService.SetRuleRisk(presetID, ruleID, risk),
   resetRuleOverrides: () => KustosService.ResetRuleOverrides(),
+  listCustomRules: () => KustosService.ListCustomRules(),
+  saveCustomRule: (input: CustomRuleInput) => KustosService.SaveCustomRule(input),
+  deleteCustomRule: (ruleID: string) => KustosService.DeleteCustomRule(ruleID),
+  generateCustomRuleDraft: (input: CustomRuleInput) =>
+    KustosService.GenerateCustomRuleDraft(input),
+  testCustomRule: (input: CustomRuleInput) => KustosService.TestCustomRule(input),
   startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
   getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),
   cancelScan: (scanID: string) => KustosService.CancelScan(scanID),
@@ -115,6 +203,7 @@ export const bridge = {
   planChallenge: (planID: string) => KustosService.PlanChallenge(planID),
   confirmPlan: (planID: string, answer: string) => KustosService.ConfirmPlan(planID, answer),
   executePlan: (planID: string, token: string) => KustosService.ExecutePlan(planID, token),
+  cancelExecution: () => KustosService.CancelExecution(),
   onExecutionProgress: (handler: (progress: ExecutionProgress) => void) =>
     Events.On("kustos:execution-progress", (event) => {
       handler(event.data as ExecutionProgress);

@@ -1,18 +1,38 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Dialog } from "../components/ui";
+import CommandConsole from "../components/CommandConsole";
+import VimCommandBar from "../components/VimCommandBar";
+import ShortcutsHelpDialog from "../components/ShortcutsHelpDialog";
+import {
+  executeCommandLine,
+  type ConsoleLogEntry,
+  type PaletteCommand,
+} from "../lib/commands";
+import {
+  findTopmostOverlayScroller,
+  focusCommandField,
+  focusPageSearchInput,
+  hasBlockingDialogOpen,
+  isEditableTarget,
+  scrollActiveTarget,
+  type ActivePane,
+} from "../lib/keybindings";
 import {
   bridge,
   Risk,
   type ExecutionDetail,
   type ExecutionSummary,
   type Info,
+  type OnlineStatus,
   type Plan,
   type PlanListEntry,
   type PolicySettings,
   type PresetSummary,
   type QuarantineCleanupPreview,
   type QuarantineCleanupResult,
+  type QuarantineSummary,
   type ScanListEntry,
+  type VolumeUsage,
 } from "../lib/bridge";
 import TitleBar from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
@@ -20,16 +40,26 @@ import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
 import HistoryPage from "../features/history/HistoryPage";
 import RulesPage from "../features/rules/RulesPage";
-import CommunityPage from "../features/community/CommunityPage";
 import SettingsPage from "../features/settings/SettingsPage";
+import StorageAnalysisWindow, {
+  type StorageTab,
+} from "../features/storage/StorageAnalysisWindow";
+import { formatBytes } from "../lib/format";
+import {
+  applyTheme,
+  isDefaultTheme,
+  loadTheme,
+  normalizeTheme,
+  saveTheme,
+  type ThemeConfig,
+} from "../lib/theme";
 
-type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "community" | "settings";
+type SectionId = "overview" | "scan" | "review" | "history" | "rules";
 
 const navSections: { id: SectionId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "history", label: "History" },
   { id: "rules", label: "Regelwerk" },
-  { id: "community", label: "Community" },
 ];
 
 function NavIcon({ id }: { id: SectionId }) {
@@ -50,15 +80,6 @@ function NavIcon({ id }: { id: SectionId }) {
       </svg>
     );
   }
-  if (id === "community") {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="6" cy="6" r="2.2" />
-        <path d="M2.5 13c.2-2.2 1.7-3.4 3.5-3.4s3.3 1.2 3.5 3.4" />
-        <path d="M10.1 5.2a2 2 0 0 1 0 3.5M11.2 10.2c1.6.4 2.6 1.4 2.8 2.8" />
-      </svg>
-    );
-  }
   return (
     <svg viewBox="0 0 16 16" aria-hidden="true">
       <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
@@ -69,20 +90,21 @@ function NavIcon({ id }: { id: SectionId }) {
   );
 }
 
-const pageMeta: Record<SectionId, { label: string; index: string }> = {
-  overview: { label: "Overview", index: "01" },
-  scan: { label: "Scan", index: "Task 1" },
-  review: { label: "Review", index: "Task 2" },
-  history: { label: "History", index: "02" },
-  rules: { label: "Regelwerk", index: "03" },
-  community: { label: "Community", index: "04" },
-  settings: { label: "Settings", index: "Options" },
+const pageMeta: Record<SectionId, { label: string }> = {
+  overview: { label: "Overview" },
+  scan: { label: "Scan" },
+  review: { label: "Review" },
+  history: { label: "History" },
+  rules: { label: "Regelwerk" },
 };
 
 export default function App() {
   const [section, setSection] = useState<SectionId>("overview");
   const [info, setInfo] = useState<Info | null>(null);
+  const [onlineStatus, setOnlineStatus] = useState<OnlineStatus | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
+  const [volumes, setVolumes] = useState<VolumeUsage[]>([]);
+  const [recentScans, setRecentScans] = useState<ScanListEntry[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -94,6 +116,13 @@ export default function App() {
   const [cleanupResult, setCleanupResult] = useState<QuarantineCleanupResult | null>(null);
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [quarantineSummary, setQuarantineSummary] = useState<QuarantineSummary | null>(null);
+  const [profileBundleBusy, setProfileBundleBusy] = useState(false);
+  const [profileBundleNotice, setProfileBundleNotice] = useState<string | null>(null);
+  const [profileBundleError, setProfileBundleError] = useState<string | null>(null);
+  const [storageOpen, setStorageOpen] = useState(false);
+  const [storageMount, setStorageMount] = useState<string | null>(null);
+  const [storageTab, setStorageTab] = useState<StorageTab>("categories");
   const [historyScans, setHistoryScans] = useState<ScanListEntry[]>([]);
   const [historyPlans, setHistoryPlans] = useState<PlanListEntry[]>([]);
   const [historyExecutions, setHistoryExecutions] = useState<ExecutionSummary[]>([]);
@@ -102,8 +131,97 @@ export default function App() {
   const [executionBusy, setExecutionBusy] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<
+    "appearance" | "scope" | "profile" | "execution" | "storage"
+  >("appearance");
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [activePane, setActivePane] = useState<ActivePane>("main");
+  const [vimBarOpen, setVimBarOpen] = useState(false);
+  const [vimBarPrefix, setVimBarPrefix] = useState<"/" | ":">("/");
+  const [consoleLogs, setConsoleLogs] = useState<ConsoleLogEntry[]>([]);
+  const [commandHistory, setCommandHistory] = useState<string[]>([]);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [pendingChord, setPendingChord] = useState<string | null>(null);
+  const [vimStatus, setVimStatus] = useState<{ text: string; ok: boolean } | null>(null);
+  const chordTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
+  const logIdRef = useRef(1);
   const [reloadToken, setReloadToken] = useState(0);
   const [backStack, setBackStack] = useState<SectionId[]>([]);
+  const [theme, setTheme] = useState<ThemeConfig>(() => loadTheme());
+
+  const showVimNotice = useCallback((message: string, ok = true) => {
+    setVimStatus({ text: message, ok });
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      setVimStatus(null);
+      noticeTimerRef.current = null;
+    }, 2400);
+  }, []);
+
+  const clearPendingChord = useCallback(() => {
+    setPendingChord(null);
+    if (chordTimerRef.current !== null) {
+      window.clearTimeout(chordTimerRef.current);
+      chordTimerRef.current = null;
+    }
+  }, []);
+
+  const openVimBar = useCallback(
+    (prefix: "/" | ":") => {
+      clearPendingChord();
+      setVimBarPrefix(prefix);
+      setVimBarOpen(true);
+    },
+    [clearPendingChord],
+  );
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!consoleOpen) {
+      setActivePane("main");
+    }
+  }, [consoleOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (chordTimerRef.current !== null) {
+        window.clearTimeout(chordTimerRef.current);
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  const persistAppearanceToBackend = (next: ThemeConfig) => {
+    void bridge
+      .setAppearance({
+        mode: next.mode,
+        fontSize: next.fontSize,
+        accent: next.accent,
+        wallpaperDataUrl: next.wallpaperDataUrl ?? "",
+        wallpaperName: next.wallpaperName ?? "",
+        wallpaperScrim: next.wallpaperScrim,
+        wallpaperBlur: next.wallpaperBlur,
+        persisted: true,
+      })
+      .catch(() => {
+        // Keep localStorage cache intact if backend write fails transiently.
+      });
+  };
+
+  const handleThemeChange = (next: ThemeConfig) => {
+    setTheme(next);
+    saveTheme(next);
+    persistAppearanceToBackend(next);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -111,15 +229,45 @@ export default function App() {
     setError(null);
     async function load() {
       try {
-        const [nextInfo, nextPresets, nextPolicy] = await Promise.all([
+        const [
+          nextInfo,
+          nextPresets,
+          nextPolicy,
+          nextVolumes,
+          nextScans,
+          nextOnline,
+          nextAppearance,
+          nextQuarantine,
+        ] = await Promise.all([
           bridge.info(),
           bridge.listPresets(),
           bridge.getPolicySettings(),
+          bridge.listVolumes().catch(() => [] as VolumeUsage[]),
+          bridge.listScans().catch(() => [] as ScanListEntry[]),
+          bridge.onlineStatus().catch(() => null),
+          bridge.getAppearance().catch(() => null),
+          bridge.quarantineSummary().catch(() => null),
         ]);
         if (!cancelled) {
           setInfo(nextInfo);
           setPresets(nextPresets ?? []);
           setPolicySettings(nextPolicy);
+          setVolumes(nextVolumes ?? []);
+          setRecentScans(nextScans ?? []);
+          setOnlineStatus(nextOnline);
+          setQuarantineSummary(nextQuarantine);
+          if (nextAppearance) {
+            if (nextAppearance.persisted) {
+              const synced = normalizeTheme(nextAppearance);
+              setTheme(synced);
+              saveTheme(synced);
+            } else {
+              const local = loadTheme();
+              if (!isDefaultTheme(local)) {
+                persistAppearanceToBackend(local);
+              }
+            }
+          }
         }
       } catch (cause) {
         if (!cancelled) {
@@ -139,26 +287,1231 @@ export default function App() {
 
   const sectionMeta = pageMeta[section];
 
-  const navigate = (next: SectionId, pushHistory = false) => {
-    if (next === section) {
-      return;
-    }
-    if (pushHistory) {
-      setBackStack((previous) => [...previous, section]);
-    } else {
-      setBackStack([]);
-    }
-    setSection(next);
-  };
+  const navigate = useCallback((next: SectionId, pushHistory = false) => {
+    setSection((current) => {
+      if (next === current) {
+        return current;
+      }
+      if (pushHistory) {
+        setBackStack((previous) => [...previous, current]);
+      } else {
+        setBackStack([]);
+      }
+      return next;
+    });
+  }, []);
 
-  const goBack = () => {
-    if (backStack.length === 0) {
-      return;
+  const goBack = useCallback(() => {
+    setBackStack((previous) => {
+      if (previous.length === 0) {
+        return previous;
+      }
+      const prevSection = previous[previous.length - 1];
+      setSection(prevSection);
+      return previous.slice(0, -1);
+    });
+  }, []);
+
+  const dispatchScanCommand = useCallback(
+    (action: string, value?: string): { ok: boolean; message: string } => {
+      if (section !== "scan") {
+        if (action === "start" || action === "preview") {
+          navigate("scan", true);
+          window.setTimeout(() => {
+            window.dispatchEvent(
+              new CustomEvent("kustos:scan-cmd", {
+                detail: { action, value: action === "preview" ? value || "on" : value },
+              }),
+            );
+          }, 80);
+          return {
+            ok: true,
+            message:
+              action === "start"
+                ? "Opened Scan and started a read-only scan."
+                : "Opened Scan and displayed included rules preview.",
+          };
+        }
+        return {
+          ok: false,
+          message: "Switch to Scan first ('scan') to use this command.",
+        };
+      }
+      let result = { ok: true, message: "Done." };
+      window.dispatchEvent(
+        new CustomEvent("kustos:scan-cmd", {
+          detail: {
+            action,
+            value,
+            reply: (msg: string, ok = true) => {
+              result = { ok, message: msg };
+            },
+          },
+        }),
+      );
+      return result;
+    },
+    [section, navigate],
+  );
+
+  const dispatchRulesCommand = useCallback(
+    (action: "tab" | "new", value?: string): { ok: boolean; message: string } => {
+      if (section !== "rules") {
+        navigate("rules");
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent("kustos:rules-cmd", { detail: { action, value } }),
+          );
+        }, 80);
+        return {
+          ok: true,
+          message:
+            action === "new"
+              ? "Opened Regelwerk → New Custom Rule editor."
+              : `Opened Regelwerk (${value || "builtin"}).`,
+        };
+      }
+      let result = { ok: true, message: "Done." };
+      window.dispatchEvent(
+        new CustomEvent("kustos:rules-cmd", {
+          detail: {
+            action,
+            value,
+            reply: (msg: string, ok = true) => {
+              result = { ok, message: msg };
+            },
+          },
+        }),
+      );
+      return result;
+    },
+    [section, navigate],
+  );
+
+  const openStorageAnalysis = useCallback(
+    (mountPoint?: string, tab: StorageTab = "categories") => {
+      if (mountPoint) {
+        setStorageMount(mountPoint);
+      }
+      setStorageTab(tab);
+      setStorageOpen(true);
+    },
+    [],
+  );
+
+  const handleScanFolder = useCallback(
+    (folderPath: string) => {
+      if (!scanId && recentScans[0]) {
+        setScanId(recentScans[0].scanId);
+      }
+      navigate("scan", true);
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent("kustos:scan-cmd", {
+            detail: { action: "filter-text", value: folderPath },
+          }),
+        );
+      }, 90);
+    },
+    [scanId, recentScans, navigate],
+  );
+
+  const handleCreateRuleForFolder = useCallback(
+    (folderPath: string) => {
+      navigate("rules");
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent("kustos:rules-cmd", {
+            detail: { action: "new-for-path", value: folderPath },
+          }),
+        );
+      }, 90);
+    },
+    [navigate],
+  );
+
+  const handleCreateRuleForFile = useCallback(
+    (folderPath: string, ext: string) => {
+      navigate("rules");
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent("kustos:rules-cmd", {
+            detail: {
+              action: "new-for-file",
+              value: JSON.stringify({ folder: folderPath, ext }),
+            },
+          }),
+        );
+      }, 90);
+    },
+    [navigate],
+  );
+
+  const handleExportProfile = useCallback(async () => {
+    setProfileBundleError(null);
+    setProfileBundleNotice(null);
+    setProfileBundleBusy(true);
+    try {
+      const destPath = await bridge.pickSaveFile(
+        "Export Kustos profile bundle",
+        "kustos-profile.json",
+        "JSON files",
+        "*.json",
+      );
+      if (!destPath) {
+        return;
+      }
+      const res = await bridge.exportProfileBundle(destPath);
+      setProfileBundleNotice(
+        `Exported profile (${res.profile}, ${res.customRules} custom rule${res.customRules === 1 ? "" : "s"}, ${res.ruleOverrides} override${res.ruleOverrides === 1 ? "" : "s"}) to ${res.path}.`,
+      );
+    } catch (cause) {
+      setProfileBundleError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setProfileBundleBusy(false);
     }
-    const previous = backStack[backStack.length - 1];
-    setBackStack(backStack.slice(0, -1));
-    setSection(previous);
-  };
+  }, []);
+
+  const handleImportProfile = useCallback(async () => {
+    setProfileBundleError(null);
+    setProfileBundleNotice(null);
+    setProfileBundleBusy(true);
+    try {
+      const srcPath = await bridge.pickFile(
+        "Import Kustos profile bundle",
+        "JSON files",
+        "*.json",
+      );
+      if (!srcPath) {
+        return;
+      }
+      const res = await bridge.importProfileBundle(srcPath);
+      const [nextInfo, nextPresets, nextPolicy, nextAppearance] = await Promise.all([
+        bridge.info(),
+        bridge.listPresets(),
+        bridge.getPolicySettings(),
+        bridge.getAppearance().catch(() => null),
+      ]);
+      setInfo(nextInfo);
+      setPresets(nextPresets ?? []);
+      setPolicySettings(nextPolicy);
+      setPlan(null);
+      if (nextAppearance) {
+        const synced = normalizeTheme(nextAppearance);
+        setTheme(synced);
+        saveTheme(synced);
+      }
+      setProfileBundleNotice(
+        `Imported profile (${res.profile}, ${res.customRules} custom rule${res.customRules === 1 ? "" : "s"}, theme: ${res.appearanceMode}).`,
+      );
+    } catch (cause) {
+      setProfileBundleError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setProfileBundleBusy(false);
+    }
+  }, []);
+
+  const dispatchOverviewCommand = useCallback(
+    (action: "analyse" | "relocations", value?: string): { ok: boolean; message: string } => {
+      if (action === "relocations") {
+        openStorageAnalysis(volumes[0]?.mountPoint, "relocations");
+        return { ok: true, message: "Opened Disk Storage Analysis → Relocation Advice." };
+      }
+      const raw = (value ?? "").trim().toUpperCase();
+      const target = raw
+        ? volumes.find(
+            (v) =>
+              v.mountPoint.toUpperCase() === raw ||
+              v.mountPoint.toUpperCase().startsWith(raw.replace(/[:\\]+$/, "") + ":"),
+          )
+        : volumes[0];
+      if (!target) {
+        return {
+          ok: false,
+          message: raw
+            ? `Drive '${value}' was not found.`
+            : "No fixed drives available to analyse.",
+        };
+      }
+      openStorageAnalysis(target.mountPoint, "categories");
+      return { ok: true, message: `Opened Disk Storage Analysis for ${target.mountPoint}.` };
+    },
+    [volumes, openStorageAnalysis],
+  );
+
+  const dispatchHistoryCommand = useCallback(
+    (action: "filter" | "status" | "strategy" | "clear", value?: string): { ok: boolean; message: string } => {
+      if (section !== "history") {
+        navigate("history");
+        window.setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent("kustos:history-cmd", { detail: { action, value } }),
+          );
+        }, 80);
+        return {
+          ok: true,
+          message: `Opened History and applied '${action}${value ? ` ${value}` : ""}'.`,
+        };
+      }
+      let result = { ok: true, message: "Done." };
+      window.dispatchEvent(
+        new CustomEvent("kustos:history-cmd", {
+          detail: {
+            action,
+            value,
+            reply: (msg: string, ok = true) => {
+              result = { ok, message: msg };
+            },
+          },
+        }),
+      );
+      return result;
+    },
+    [section, navigate],
+  );
+
+  const openFieldByName = useCallback(
+    (rawName: string): { ok: boolean; message: string } => {
+      const name = rawName.trim().toLowerCase();
+      if (!name) {
+        return {
+          ok: false,
+          message:
+            "Specify a field: scan-filter, history-search, scope-roots, scope-ext, rule-paths, or rule-name.",
+        };
+      }
+      const focusLater = (field: string) => {
+        window.setTimeout(() => {
+          focusCommandField(field);
+        }, 90);
+      };
+
+      switch (name) {
+        case "scan-filter":
+        case "scan":
+          if (section !== "scan") {
+            navigate("scan", true);
+          }
+          focusLater("scan-filter");
+          return { ok: true, message: "Focused Scan filter field." };
+        case "history-search":
+        case "history":
+          if (section !== "history") {
+            navigate("history");
+          }
+          focusLater("history-search");
+          return { ok: true, message: "Focused History execution search field." };
+        case "scope-roots":
+        case "roots":
+          setSettingsTab("scope");
+          setSettingsOpen(true);
+          focusLater("scope-roots");
+          return { ok: true, message: "Opened Settings → Scan scope and focused Scan roots." };
+        case "scope-ext":
+        case "extensions":
+          setSettingsTab("scope");
+          setSettingsOpen(true);
+          focusLater("scope-ext");
+          return { ok: true, message: "Opened Settings → Scan scope and focused Protected extensions." };
+        case "rule-paths":
+        case "rule-name":
+          dispatchRulesCommand("new");
+          window.setTimeout(() => {
+            focusCommandField(name);
+          }, 140);
+          return { ok: true, message: `Opened Custom Rule editor and focused ${name}.` };
+        default:
+          if (focusCommandField(name)) {
+            return { ok: true, message: `Focused field '${name}'.` };
+          }
+          return {
+            ok: false,
+            message: `Unknown field '${name}'. Try: scan-filter, history-search, scope-roots, scope-ext, rule-paths, rule-name.`,
+          };
+      }
+    },
+    [section, navigate, dispatchRulesCommand],
+  );
+
+  const paletteCommands = useMemo<PaletteCommand[]>(() => {
+    const switchThemeMode = (mode: ThemeConfig["mode"], label: string) => {
+      const next: ThemeConfig = { ...theme, mode };
+      setTheme(next);
+      saveTheme(next);
+      persistAppearanceToBackend(next);
+      return { ok: true, message: `Theme switched to ${label}.` };
+    };
+
+    const switchFontSize = (fontSize: ThemeConfig["fontSize"], label: string) => {
+      const next: ThemeConfig = { ...theme, fontSize };
+      setTheme(next);
+      saveTheme(next);
+      persistAppearanceToBackend(next);
+      return { ok: true, message: `Font size set to ${label}.` };
+    };
+
+    const list: PaletteCommand[] = [
+      {
+        id: "nav.overview",
+        syntax: "overview",
+        title: "Go to Overview",
+        category: "Navigation",
+        aliases: ["go overview", "home", "o"],
+        shortcut: ["g", "o"],
+        keywords: ["dashboard", "drives", "disks"],
+        run: () => {
+          navigate("overview");
+          return { ok: true, message: "Switched to Overview." };
+        },
+      },
+      {
+        id: "nav.scan",
+        syntax: "scan",
+        title: "Go to Scan",
+        category: "Navigation",
+        aliases: ["go scan", "s"],
+        shortcut: ["g", "s"],
+        keywords: ["read-only", "discover", "candidates"],
+        run: () => {
+          navigate("scan", true);
+          return { ok: true, message: "Switched to Scan." };
+        },
+      },
+      {
+        id: "nav.rules",
+        syntax: "rules <builtin|custom|packs>",
+        title: "Go to Regelwerk rules (or a specific sub-tab)",
+        category: "Navigation",
+        aliases: ["rules", "go rules", "regelwerk", "r"],
+        shortcut: ["g", "r"],
+        keywords: ["packs", "custom", "policy"],
+        run: (args) => {
+          const tab = args.trim().toLowerCase();
+          if (tab === "new") {
+            return dispatchRulesCommand("new");
+          }
+          if (tab) {
+            return dispatchRulesCommand("tab", tab);
+          }
+          navigate("rules");
+          return { ok: true, message: "Switched to Regelwerk rules." };
+        },
+      },
+      {
+        id: "rules.new",
+        syntax: "rules new",
+        title: "Open New Custom Rule editor",
+        category: "Navigation",
+        aliases: ["custom new", "new rule"],
+        run: () => dispatchRulesCommand("new"),
+      },
+      {
+        id: "nav.history",
+        syntax: "history",
+        title: "Go to History",
+        category: "Navigation",
+        aliases: ["go history", "h"],
+        shortcut: ["g", "h"],
+        keywords: ["executions", "plans", "scans", "undo", "quarantine"],
+        run: () => {
+          navigate("history");
+          return { ok: true, message: "Switched to History." };
+        },
+      },
+      {
+        id: "nav.review",
+        syntax: "review",
+        title: "Go to Review",
+        subtitle: plan ? "Active plan" : "No plan loaded",
+        category: "Navigation",
+        aliases: ["go review", "plan", "v"],
+        shortcut: ["g", "v"],
+        keywords: ["confirm", "execute"],
+        run: () => {
+          navigate("review", true);
+          return { ok: true, message: "Switched to Review." };
+        },
+      },
+      {
+        id: "nav.back",
+        syntax: "back",
+        title: "Go back to previous view",
+        category: "Navigation",
+        aliases: ["b"],
+        shortcut: ["H"],
+        disabled: backStack.length === 0,
+        run: () => {
+          goBack();
+          return { ok: true, message: "Navigated back." };
+        },
+      },
+      {
+        id: "scan.start",
+        syntax: "scan start",
+        title: "Start a read-only scan",
+        category: "Scan & Triage",
+        aliases: ["start scan"],
+        run: () => dispatchScanCommand("start"),
+      },
+      {
+        id: "scan.cancel",
+        syntax: "scan cancel",
+        title: "Cancel the currently running scan",
+        category: "Scan & Triage",
+        aliases: ["cancel scan"],
+        run: () => dispatchScanCommand("cancel"),
+      },
+      {
+        id: "scan.preview",
+        syntax: "scan preview",
+        title: "Toggle 'Preview included rules' on Scan",
+        category: "Scan & Triage",
+        aliases: ["preview rules", "preview"],
+        run: (args) => dispatchScanCommand("preview", args || "toggle"),
+      },
+      {
+        id: "scan.open",
+        syntax: "row open [row#]",
+        title: "Open details drawer for focused row (or row #N)",
+        category: "Scan & Triage",
+        aliases: ["scan open", "inspect"],
+        run: (args) => dispatchScanCommand("row-open", args),
+      },
+      {
+        id: "scan.row-close",
+        syntax: "row close",
+        title: "Close candidate details drawer",
+        category: "Scan & Triage",
+        run: () => dispatchScanCommand("row-close"),
+      },
+      {
+        id: "scan.row-toggle",
+        syntax: "row toggle [row#]",
+        title: "Toggle selection on focused row (or row #N)",
+        category: "Scan & Triage",
+        aliases: ["row select"],
+        run: (args) => dispatchScanCommand("row-toggle", args),
+      },
+      {
+        id: "scan.row-copy",
+        syntax: "row copy [row#]",
+        title: "Copy full path of focused row (or row #N)",
+        category: "Scan & Triage",
+        aliases: ["yank"],
+        run: (args) => dispatchScanCommand("row-copy", args),
+      },
+      {
+        id: "scan.row-reveal",
+        syntax: "row reveal [row#]",
+        title: "Reveal focused row (or row #N) in File Explorer",
+        category: "Scan & Triage",
+        aliases: ["explore"],
+        run: (args) => dispatchScanCommand("row-reveal", args),
+      },
+      {
+        id: "scan.filter-rule",
+        syntax: "filter rule <rule-id|all>",
+        title: "Filter scan results by rule ID",
+        category: "Scan & Triage",
+        run: (args) => dispatchScanCommand("filter-rule", args || "all"),
+      },
+      {
+        id: "scan.filter-size",
+        syntax: "filter size <0|1mb|10mb|100mb>",
+        title: "Filter scan results by minimum file size",
+        category: "Scan & Triage",
+        run: (args) => dispatchScanCommand("filter-size", args || "0"),
+      },
+      {
+        id: "scan.sort",
+        syntax: "sort <default|largest|smallest|path>",
+        title: "Sort scan candidates",
+        category: "Scan & Triage",
+        run: (args) => dispatchScanCommand("sort", args || "default"),
+      },
+      {
+        id: "scan.page-next",
+        syntax: "page next",
+        title: "Go to next page of scan results",
+        category: "Scan & Triage",
+        run: () => dispatchScanCommand("page-next"),
+      },
+      {
+        id: "scan.page-prev",
+        syntax: "page prev",
+        title: "Go to previous page of scan results",
+        category: "Scan & Triage",
+        run: () => dispatchScanCommand("page-prev"),
+      },
+      {
+        id: "scan.page-goto",
+        syntax: "page <num>",
+        title: "Jump to a specific scan results page",
+        category: "Scan & Triage",
+        run: (args) => dispatchScanCommand("page-goto", args || "1"),
+      },
+      {
+        id: "history.filter",
+        syntax: "history filter <text>",
+        title: "Filter History executions by execution or plan ID",
+        category: "Scan & Triage",
+        run: (args) => dispatchHistoryCommand("filter", args),
+      },
+      {
+        id: "history.status",
+        syntax: "history status <all|completed|failed|incomplete>",
+        title: "Filter History executions by status",
+        category: "Scan & Triage",
+        run: (args) => dispatchHistoryCommand("status", args || "all"),
+      },
+      {
+        id: "history.strategy",
+        syntax: "history strategy <all|quarantine|recycle-bin>",
+        title: "Filter History executions by strategy",
+        category: "Scan & Triage",
+        run: (args) => dispatchHistoryCommand("strategy", args || "all"),
+      },
+      {
+        id: "history.clear",
+        syntax: "history clear",
+        title: "Clear all History execution filters",
+        category: "Scan & Triage",
+        run: () => dispatchHistoryCommand("clear"),
+      },
+      {
+        id: "overview.analyse",
+        syntax: "analyse [drive]",
+        title: "Open floating Disk Storage Analysis (optionally for a drive)",
+        category: "Scan & Triage",
+        aliases: ["storage", "analyze", "overview analyse"],
+        run: (args) => dispatchOverviewCommand("analyse", args),
+      },
+      {
+        id: "overview.relocations",
+        syntax: "relocations",
+        title: "Open Disk Storage Analysis → Relocation Advice",
+        category: "Scan & Triage",
+        aliases: ["relocate"],
+        run: () => dispatchOverviewCommand("relocations"),
+      },
+      {
+        id: "profile.export",
+        syntax: "profile export",
+        title: "Export offline Kustos profile bundle (.json)",
+        category: "Workspace",
+        run: () => {
+          void handleExportProfile();
+          return { ok: true, message: "Opened profile export save dialogue." };
+        },
+      },
+      {
+        id: "profile.import",
+        syntax: "profile import",
+        title: "Import offline Kustos profile bundle (.json)",
+        category: "Workspace",
+        run: () => {
+          void handleImportProfile();
+          return { ok: true, message: "Opened profile import file picker." };
+        },
+      },
+      {
+        id: "scan.filter-risk",
+        syntax: "filter risk <safe|caution|dangerous|all>",
+        title: "Filter scan results by risk level",
+        category: "Scan & Triage",
+        aliases: ["risk"],
+        run: (args) => dispatchScanCommand("filter-risk", args || "all"),
+      },
+      {
+        id: "scan.filter-clear",
+        syntax: "filter clear",
+        title: "Clear all scan filters",
+        category: "Scan & Triage",
+        aliases: ["clear filters"],
+        run: () => dispatchScanCommand("filter-clear"),
+      },
+      {
+        id: "scan.filter",
+        syntax: "filter <text>",
+        title: "Filter scan candidates by path or rule ID",
+        category: "Scan & Triage",
+        aliases: ["find"],
+        run: (args) => dispatchScanCommand("filter-text", args),
+      },
+      {
+        id: "scan.select-safe",
+        syntax: "select safe",
+        title: "Select all safe candidates on current page",
+        category: "Scan & Triage",
+        run: () => dispatchScanCommand("select-safe"),
+      },
+      {
+        id: "scan.select-none",
+        syntax: "select none",
+        title: "Clear candidate selection",
+        category: "Scan & Triage",
+        aliases: ["deselect"],
+        run: () => dispatchScanCommand("select-none"),
+      },
+      {
+        id: "scan.plan-build",
+        syntax: "plan build",
+        title: "Build immutable plan from selected candidates",
+        category: "Scan & Triage",
+        aliases: ["build plan"],
+        run: () => dispatchScanCommand("plan-build"),
+      },
+      {
+        id: "action.settings",
+        syntax: "settings <appearance|scope|profile|execution|storage>",
+        title: "Open Settings (optionally straight to a tab)",
+        category: "Workspace",
+        aliases: ["settings", "prefs", "set"],
+        shortcut: ["Ctrl", ","],
+        keywords: ["appearance", "profile", "scope", "quarantine"],
+        run: (args) => {
+          const tab = args.trim().toLowerCase();
+          const validTabs = new Set(["appearance", "scope", "profile", "execution", "storage"]);
+          if (tab && !validTabs.has(tab)) {
+            return {
+              ok: false,
+              message: "Expected Settings tab: appearance, scope, profile, execution, or storage.",
+            };
+          }
+          if (tab) {
+            setSettingsTab(tab as "appearance" | "scope" | "profile" | "execution" | "storage");
+          }
+          setSettingsOpen(true);
+          return {
+            ok: true,
+            message: tab ? `Opened Settings → ${tab}.` : "Opened Settings.",
+          };
+        },
+      },
+      {
+        id: "action.focus",
+        syntax: "focus <field>",
+        title: "Jump to and focus a specific form field",
+        category: "Workspace",
+        aliases: ["field"],
+        keywords: ["scan-filter", "history-search", "scope-roots", "scope-ext", "rule-paths", "rule-name"],
+        run: (args) => openFieldByName(args),
+      },
+      {
+        id: "workspace.console",
+        syntax: "console",
+        title: "Toggle docked Command Console",
+        category: "Workspace",
+        aliases: ["palette", "drawer"],
+        shortcut: ["Ctrl", "K"],
+        run: () => {
+          setConsoleOpen((open) => !open);
+          return { ok: true, message: "Toggled Command Console." };
+        },
+      },
+      {
+        id: "workspace.status",
+        syntax: "status",
+        title: "Print current workspace status",
+        category: "Workspace",
+        aliases: ["stat"],
+        run: () => {
+          const enabledRules =
+            policySettings?.rules?.filter((r) => r.enabled).length ?? 0;
+          const totalRules = policySettings?.rules?.length ?? 0;
+          const lines = [
+            `View: ${pageMeta[section].label}`,
+            `Profile: ${policySettings?.profile ?? "—"} · Strategy: ${policySettings?.executionStrategy ?? "—"}`,
+            `Rules: ${enabledRules} enabled / ${totalRules} total · Theme: ${theme.mode}`,
+            `Quarantine: ${quarantineSummary ? `${quarantineSummary.items} items (${formatBytes(quarantineSummary.bytes)})` : "0 items"}`,
+            `Active scan: ${scanId ?? "none"} · Active plan: ${plan ? plan.id : "none"}`,
+          ];
+          return { ok: true, message: lines.join("\n") };
+        },
+      },
+      {
+        id: "workspace.reload",
+        syntax: "reload",
+        title: "Reload workspace data",
+        category: "Workspace",
+        aliases: ["refresh"],
+        shortcut: ["r"],
+        run: () => {
+          setReloadToken((value) => value + 1);
+          return { ok: true, message: "Reloaded workspace data." };
+        },
+      },
+      {
+        id: "workspace.data-folder",
+        syntax: "data",
+        title: "Open Kustos data folder in Explorer",
+        category: "Workspace",
+        aliases: ["folder"],
+        keywords: ["appdata", "settings.json", "quarantine"],
+        run: () => {
+          void bridge.openDataFolder().catch((cause) => {
+            setPolicyError(cause instanceof Error ? cause.message : String(cause));
+          });
+          return { ok: true, message: "Opened Kustos data folder." };
+        },
+      },
+      {
+        id: "appearance.light",
+        syntax: "theme light",
+        title: "Switch theme to Light",
+        category: "Appearance",
+        aliases: ["light"],
+        run: () => switchThemeMode("light", "Light"),
+      },
+      {
+        id: "appearance.blush",
+        syntax: "theme blush",
+        title: "Switch theme to Blush",
+        category: "Appearance",
+        aliases: ["blush"],
+        run: () => switchThemeMode("blush", "Blush"),
+      },
+      {
+        id: "appearance.dark",
+        syntax: "theme dark",
+        title: "Switch theme to Dark",
+        category: "Appearance",
+        aliases: ["dark"],
+        run: () => switchThemeMode("dark", "Dark"),
+      },
+      {
+        id: "appearance.font-compact",
+        syntax: "font compact",
+        title: "Font size: Compact",
+        category: "Appearance",
+        run: () => switchFontSize("compact", "Compact"),
+      },
+      {
+        id: "appearance.font-default",
+        syntax: "font default",
+        title: "Font size: Default",
+        category: "Appearance",
+        run: () => switchFontSize("default", "Default"),
+      },
+      {
+        id: "appearance.font-large",
+        syntax: "font large",
+        title: "Font size: Large",
+        category: "Appearance",
+        run: () => switchFontSize("large", "Large"),
+      },
+      {
+        id: "appearance.font-xlarge",
+        syntax: "font xlarge",
+        title: "Font size: Extra large",
+        category: "Appearance",
+        run: () => switchFontSize("xlarge", "Extra large"),
+      },
+      {
+        id: "help.shortcuts",
+        syntax: "shortcuts",
+        title: "Show keyboard shortcuts cheatsheet",
+        category: "Help",
+        aliases: ["keys"],
+        shortcut: ["?"],
+        run: () => {
+          setShortcutsOpen(true);
+          return { ok: true, message: "Opened keyboard reference." };
+        },
+      },
+      {
+        id: "help.clear",
+        syntax: "clear",
+        title: "Clear Command Console output",
+        category: "Help",
+        aliases: ["cls"],
+        run: () => {
+          setConsoleLogs([]);
+          return { ok: true, message: "" };
+        },
+      },
+      {
+        id: "help.close",
+        syntax: "q",
+        title: "Close Command Console",
+        category: "Help",
+        aliases: ["quit", "close"],
+        run: () => {
+          setConsoleOpen(false);
+          setVimBarOpen(false);
+          return { ok: true, message: "Closed console." };
+        },
+      },
+      {
+        id: "help.about",
+        syntax: "about",
+        title: "About Kustos",
+        category: "Help",
+        aliases: ["version"],
+        run: () => {
+          setAboutOpen(true);
+          return { ok: true, message: "Opened About Kustos." };
+        },
+      },
+      {
+        id: "help.list",
+        syntax: "help",
+        title: "List available commands",
+        category: "Help",
+        run: () => ({
+          ok: true,
+          message:
+            "Navigation: overview, scan, rules [builtin|custom|packs|new], history, review, back, settings [appearance|scope|profile|execution|storage]\n" +
+            "Scan rows: row open|close|toggle|copy|reveal [row#], page next|prev|<num>\n" +
+            "Scan filters: scan start|cancel|preview, filter <text>, filter risk <level>, filter rule <id|all>, filter size <0|1mb|10mb|100mb>, filter clear, sort <default|largest|smallest|path>, select safe|none, plan build\n" +
+            "History & Overview: history filter|status|strategy|clear, analyse <drive>, relocations\n" +
+            "Fields & Panes: focus <field>, Ctrl+W h/l/w (or g w) switch pane\n" +
+            "Appearance & Workspace: theme light|blush|dark, font compact|default|large|xlarge, status, reload, data, console, shortcuts, clear, q",
+        }),
+      },
+    ];
+    return list;
+  }, [
+    theme,
+    plan,
+    scanId,
+    section,
+    policySettings,
+    quarantineSummary,
+    backStack.length,
+    navigate,
+    goBack,
+    dispatchScanCommand,
+    dispatchRulesCommand,
+    dispatchOverviewCommand,
+    dispatchHistoryCommand,
+    openFieldByName,
+    handleExportProfile,
+    handleImportProfile,
+  ]);
+
+  const runConsoleCommand = useCallback(
+    (rawLine: string, source: "vimbar" | "console") => {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        return;
+      }
+      setCommandHistory((prev) =>
+        prev[prev.length - 1] === trimmed ? prev : [...prev.slice(-49), trimmed],
+      );
+      const result = executeCommandLine(paletteCommands, trimmed);
+      const now = new Date();
+      const timestamp = now.toTimeString().slice(0, 8);
+      if (trimmed.toLowerCase() !== "clear" && trimmed.toLowerCase() !== "cls") {
+        setConsoleLogs((prev) => [
+          ...prev.slice(-79),
+          {
+            id: logIdRef.current++,
+            command: trimmed,
+            message: result.message,
+            ok: result.ok,
+            timestamp,
+          },
+        ]);
+      }
+      if (source === "vimbar") {
+        if (result.message.includes("\n")) {
+          // Multi-line output (e.g. help or status) opens the docked console so it's readable.
+          setConsoleOpen(true);
+        } else if (result.message) {
+          showVimNotice(result.message, result.ok);
+        }
+      }
+    },
+    [paletteCommands, showVimNotice],
+  );
+
+  useEffect(() => {
+    const dispatchOrScroll = (action: "down" | "up" | "top" | "bottom") => {
+      if (findTopmostOverlayScroller()) {
+        scrollActiveTarget(activePane, action);
+        return;
+      }
+      const ev = new CustomEvent("kustos:vim-action", {
+        cancelable: true,
+        detail: { action, pane: activePane },
+      });
+      if (window.dispatchEvent(ev)) {
+        scrollActiveTarget(activePane, action);
+      }
+    };
+
+    const switchPane = (target: ActivePane | "cycle") => {
+      if (!consoleOpen) {
+        setActivePane("main");
+        showVimNotice("Pane: Main (open Console with Ctrl+K to split)");
+        return;
+      }
+      setActivePane((prev) => {
+        const next: ActivePane =
+          target === "cycle" ? (prev === "main" ? "console" : "main") : target;
+        showVimNotice(`Active pane: ${next === "console" ? "Command Console" : "Main"}`);
+        return next;
+      });
+    };
+
+    const startChord = (chord: "g" | "Ctrl+W") => {
+      setPendingChord(chord);
+      if (chordTimerRef.current !== null) {
+        window.clearTimeout(chordTimerRef.current);
+      }
+      chordTimerRef.current = window.setTimeout(() => {
+        setPendingChord(null);
+        chordTimerRef.current = null;
+      }, 900);
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey;
+
+      // Global shortcuts that work even from editable fields.
+      if (mod && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        clearPendingChord();
+        setVimBarOpen(false);
+        setConsoleOpen((open) => !open);
+        return;
+      }
+      if (mod && event.shiftKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        clearPendingChord();
+        setVimBarOpen(false);
+        setConsoleOpen(true);
+        return;
+      }
+      if (mod && event.key.toLowerCase() === "w") {
+        event.preventDefault();
+        if (!isEditableTarget(event.target) && !hasBlockingDialogOpen()) {
+          startChord("Ctrl+W");
+        }
+        return;
+      }
+      if (mod && event.key.toLowerCase() === "f") {
+        if (focusPageSearchInput()) {
+          event.preventDefault();
+          return;
+        }
+      }
+      if (mod && event.key === ",") {
+        event.preventDefault();
+        clearPendingChord();
+        setVimBarOpen(false);
+        setShortcutsOpen(false);
+        setSettingsOpen((open) => !open);
+        return;
+      }
+
+      if (event.key === "Escape") {
+        if (pendingChord) {
+          event.preventDefault();
+          clearPendingChord();
+          return;
+        }
+        if (vimBarOpen) {
+          event.preventDefault();
+          setVimBarOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          event.preventDefault();
+          setShortcutsOpen(false);
+          return;
+        }
+        if (storageOpen) {
+          event.preventDefault();
+          setStorageOpen(false);
+          return;
+        }
+        if (settingsOpen && !cleanupPreview) {
+          event.preventDefault();
+          setSettingsOpen(false);
+          return;
+        }
+        if (isEditableTarget(event.target)) {
+          (event.target as HTMLElement).blur();
+          showVimNotice("NORMAL");
+          return;
+        }
+        return;
+      }
+
+      // Pause Vim Normal-mode keys while typing inside an editable field or the Vim bar.
+      if (vimBarOpen || isEditableTarget(event.target)) {
+        return;
+      }
+
+      // When a modal overlay is open, still allow Vim scroll keys on the overlay body.
+      const overlayOpen =
+        shortcutsOpen || settingsOpen || storageOpen || aboutOpen || hasBlockingDialogOpen();
+      if (overlayOpen) {
+        if (event.ctrlKey && !event.altKey && !event.metaKey) {
+          const lower = event.key.toLowerCase();
+          if (lower === "d") {
+            event.preventDefault();
+            scrollActiveTarget(activePane, "half-down");
+          } else if (lower === "u") {
+            event.preventDefault();
+            scrollActiveTarget(activePane, "half-up");
+          }
+          return;
+        }
+        if (!event.altKey && !event.metaKey) {
+          if (event.key === "j") {
+            event.preventDefault();
+            scrollActiveTarget(activePane, "down");
+          } else if (event.key === "k") {
+            event.preventDefault();
+            scrollActiveTarget(activePane, "up");
+          } else if (event.key === "G") {
+            event.preventDefault();
+            scrollActiveTarget(activePane, "bottom");
+          }
+        }
+        return;
+      }
+
+      // Half-page scroll (Ctrl+D / Ctrl+U).
+      if (event.ctrlKey && !event.altKey && !event.metaKey) {
+        const lower = event.key.toLowerCase();
+        if (lower === "d") {
+          event.preventDefault();
+          scrollActiveTarget(activePane, "half-down");
+          return;
+        }
+        if (lower === "u") {
+          event.preventDefault();
+          scrollActiveTarget(activePane, "half-up");
+          return;
+        }
+        return;
+      }
+
+      if (event.altKey || event.metaKey) {
+        return;
+      }
+
+      // Complete pending 'Ctrl+W' pane-switching chord.
+      if (pendingChord === "Ctrl+W") {
+        event.preventDefault();
+        clearPendingChord();
+        const key = event.key.toLowerCase();
+        if (key === "h") {
+          switchPane("main");
+        } else if (key === "l") {
+          switchPane("console");
+        } else if (key === "w") {
+          switchPane("cycle");
+        } else {
+          showVimNotice(`Unknown Ctrl+W chord: ${event.key}`, false);
+        }
+        return;
+      }
+
+      // Complete pending 'g' leader chord.
+      if (pendingChord === "g") {
+        event.preventDefault();
+        clearPendingChord();
+        switch (event.key) {
+          case "o":
+            navigate("overview");
+            break;
+          case "s":
+            navigate("scan", true);
+            break;
+          case "r":
+            navigate("rules");
+            break;
+          case "h":
+            navigate("history");
+            break;
+          case "v":
+            navigate("review", true);
+            break;
+          case ",":
+            setSettingsOpen(true);
+            break;
+          case "w":
+            switchPane("cycle");
+            break;
+          case "g":
+            dispatchOrScroll("top");
+            break;
+          default:
+            showVimNotice(`Unknown chord: g ${event.key}`, false);
+            break;
+        }
+        return;
+      }
+
+      // Single-key Normal mode bindings.
+      switch (event.key) {
+        case "g":
+          event.preventDefault();
+          startChord("g");
+          return;
+        case "/":
+          event.preventDefault();
+          openVimBar("/");
+          return;
+        case ":":
+          event.preventDefault();
+          openVimBar(":");
+          return;
+        case "?":
+          event.preventDefault();
+          setShortcutsOpen((open) => !open);
+          return;
+        case "j":
+          event.preventDefault();
+          dispatchOrScroll("down");
+          return;
+        case "k":
+          event.preventDefault();
+          dispatchOrScroll("up");
+          return;
+        case "G":
+          event.preventDefault();
+          dispatchOrScroll("bottom");
+          return;
+        case "H":
+        case "[":
+          if (backStack.length > 0) {
+            event.preventDefault();
+            goBack();
+          }
+          return;
+        case "r":
+          event.preventDefault();
+          setReloadToken((value) => value + 1);
+          showVimNotice("Reloaded workspace");
+          return;
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    vimBarOpen,
+    consoleOpen,
+    activePane,
+    shortcutsOpen,
+    settingsOpen,
+    storageOpen,
+    aboutOpen,
+    cleanupPreview,
+    pendingChord,
+    backStack.length,
+    openVimBar,
+    clearPendingChord,
+    navigate,
+    goBack,
+    showVimNotice,
+  ]);
 
   useEffect(() => {
     if (section !== "history" || loading) {
@@ -232,6 +1585,24 @@ export default function App() {
         previous.map((entry) => (entry.id === executionID ? next : entry)),
       );
       setExecutionDetail(await bridge.getExecution(executionID));
+      setQuarantineSummary(await bridge.quarantineSummary().catch(() => null));
+    } catch (cause) {
+      setExecutionError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setExecutionBusy(false);
+    }
+  };
+
+  const handleUndoExecutionItem = async (executionID: string, candidateID: string) => {
+    setExecutionError(null);
+    setExecutionBusy(true);
+    try {
+      const detail = await bridge.undoExecutionItem(executionID, candidateID);
+      setExecutionDetail(detail);
+      setHistoryExecutions((previous) =>
+        previous.map((entry) => (entry.id === executionID ? detail.summary : entry)),
+      );
+      setQuarantineSummary(await bridge.quarantineSummary().catch(() => null));
     } catch (cause) {
       setExecutionError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -313,6 +1684,7 @@ export default function App() {
       const result = await bridge.purgeExpiredQuarantine(phrase);
       setCleanupResult(result);
       setCleanupPreview(null);
+      setQuarantineSummary(await bridge.quarantineSummary().catch(() => null));
     } catch (cause) {
       setCleanupError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -407,16 +1779,26 @@ export default function App() {
   };
 
   const options = [
-    { id: "settings", label: "Settings", onSelect: () => navigate("settings", true) },
     { id: "reload", label: "Reload workspace data", onSelect: () => setReloadToken((value) => value + 1) },
+    {
+      id: "data-folder",
+      label: "Open data folder",
+      onSelect: () => {
+        void bridge.openDataFolder().catch((cause) => {
+          setPolicyError(cause instanceof Error ? cause.message : String(cause));
+        });
+      },
+    },
     { id: "about", label: "About Kustos", onSelect: () => setAboutOpen(true) },
   ];
 
   return (
     <>
+      <div className="wallpaper-layer" aria-hidden="true" />
+      <div className="wallpaper-scrim" aria-hidden="true" />
       <div className="window-shell">
         <TitleBar options={options} />
-        <div className="app-shell">
+        <div className={`app-shell${consoleOpen ? " has-console" : ""}`}>
           <aside className="sidebar">
             <div className="sidebar-brand" aria-label="Kustos">
               <span className="sidebar-brand__mark" aria-hidden="true">K</span>
@@ -441,36 +1823,69 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="sidebar-foot">
-              <span className="status-dot" aria-hidden="true" />
-              <span>Local only</span>
-              <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
-            </div>
+        <div className="sidebar-bottom">
+          <button
+            type="button"
+            className={`nav-button nav-button--settings${settingsOpen ? " is-active" : ""}`}
+            title="Settings (Ctrl+,)"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <span className="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <circle cx="8" cy="8" r="2.2" />
+                <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
+              </svg>
+            </span>
+            <span>Settings</span>
+            <span className="nav-shortcut" aria-hidden="true">Ctrl+,</span>
+          </button>
+
+          <div className="sidebar-foot">
+            <span className="status-dot" aria-hidden="true" />
+            <span>Local only</span>
+            <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
+          </div>
+        </div>
           </aside>
 
-          <main className="main">
+          <main
+            className={`main${activePane === "main" ? " is-pane-active" : ""}`}
+            onMouseDown={() => setActivePane("main")}
+          >
         <header className="topbar">
           <div className="topbar-heading">
-            <button
-              type="button"
-              className="page-back"
-              aria-label="Back"
-              title={backStack.length === 0 ? "No previous page" : "Back"}
-              disabled={backStack.length === 0}
-              onClick={goBack}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M10 3 5 8l5 5" />
-              </svg>
-            </button>
+            {!settingsOpen ? (
+              <button
+                type="button"
+                className="page-back"
+                aria-label="Back"
+                title={backStack.length === 0 ? "No previous page" : "Back"}
+                disabled={backStack.length === 0}
+                onClick={goBack}
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M10 3 5 8l5 5" />
+                </svg>
+              </button>
+            ) : null}
             <div>
-              <p className="eyebrow">{sectionMeta.index} / Kustos</p>
               <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
             </div>
           </div>
           <div className="topbar-meta">
+            <button
+              type="button"
+              className={`topbar-cmd-trigger${consoleOpen ? " is-active" : ""}`}
+              title="Toggle Command Console (Ctrl+K) · Press / for bottom Vim command line"
+              onClick={() => setConsoleOpen((open) => !open)}
+            >
+              <span>Console</span>
+              <span className="kbd-seq" aria-hidden="true">
+                <kbd className="kbd-key">Ctrl</kbd>
+                <kbd className="kbd-key">K</kbd>
+              </span>
+            </button>
             {isTask ? <span className="pill">Task</span> : null}
-            <span className="pill">Preview build</span>
             <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
           </div>
         </header>
@@ -498,18 +1913,31 @@ export default function App() {
                 <OverviewPage
                   info={info}
                   presets={presets}
+                  policy={policySettings}
+                  quarantineSummary={quarantineSummary}
+                  volumes={volumes}
+                  recentScans={recentScans}
                   plan={plan}
+                  executionStrategy={policySettings?.executionStrategy}
                   onOpenScan={() => navigate("scan", true)}
+                  onOpenHistoryScan={handleOpenHistoryScan}
                   onOpenReview={() => navigate("review", true)}
                   onOpenRules={() => navigate("rules", true)}
+                  onOpenSettingsExecution={() => {
+                    setSettingsTab("execution");
+                    setSettingsOpen(true);
+                  }}
+                  onOpenStorageAnalysis={openStorageAnalysis}
                 />
               )}
               {section === "scan" && (
                 <ScanPage
                   presets={presets}
+                  policyRules={policySettings?.rules}
                   initialScanId={scanId}
                   defaultPresetIds={policySettings?.defaultPresetIds}
                   onScanStarted={setScanId}
+                  onOpenRules={() => navigate("rules", true)}
                   onPlanBuilt={(nextPlan) => {
                     setPlan(nextPlan);
                     navigate("review", true);
@@ -539,6 +1967,7 @@ export default function App() {
                   onOpenExecution={handleOpenExecution}
                   onCloseExecution={handleCloseExecution}
                   onUndoExecution={handleUndoExecution}
+                  onUndoExecutionItem={handleUndoExecutionItem}
                 />
               )}
               {section === "rules" && (
@@ -551,35 +1980,115 @@ export default function App() {
                   onRuleRisk={handleRuleRisk}
                   onPackToggle={handlePackToggle}
                   onResetRules={handleResetRules}
-                />
-              )}
-              {section === "community" && <CommunityPage onImported={handlePresetImported} />}
-              {section === "settings" && (
-                <SettingsPage
-                  info={info}
-                  policy={policySettings}
-                  busy={policyBusy}
-                  error={policyError}
-                  cleanupPreview={cleanupPreview}
-                  cleanupResult={cleanupResult}
-                  cleanupBusy={cleanupBusy}
-                  cleanupError={cleanupError}
-                  onProfileChange={handleProfileChange}
-                  onConfirmationLevelChange={handleConfirmationLevelChange}
-                  onExecutionStrategyChange={handleExecutionStrategyChange}
-                  onRetentionChange={handleRetentionChange}
-                  onPreviewCleanup={handlePreviewCleanup}
-                  onCloseCleanup={handleCloseCleanup}
-                  onPurgeCleanup={handlePurgeCleanup}
-                  onScopeChange={handleScopeChange}
+                  onPresetImported={handlePresetImported}
                 />
               )}
             </>
           )}
             </div>
           </main>
+          <CommandConsole
+            open={consoleOpen}
+            active={activePane === "console"}
+            commands={paletteCommands}
+            logs={consoleLogs}
+            history={commandHistory}
+            onActivate={() => setActivePane("console")}
+            onExecute={(line) => runConsoleCommand(line, "console")}
+            onClearLogs={() => setConsoleLogs([])}
+            onClose={() => setConsoleOpen(false)}
+          />
         </div>
+        <VimCommandBar
+          open={vimBarOpen}
+          prefix={vimBarPrefix}
+          commands={paletteCommands}
+          history={commandHistory}
+          statusMessage={vimStatus}
+          pendingChord={pendingChord}
+          onExecute={(line) => runConsoleCommand(line, "vimbar")}
+          onClose={() => setVimBarOpen(false)}
+        />
       </div>
+
+      {settingsOpen && info ? (
+        <div
+          className="settings-window-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !cleanupPreview) {
+              setSettingsOpen(false);
+            }
+          }}
+        >
+          <div
+            className="settings-window"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-window-heading"
+          >
+            <header className="settings-window__bar">
+              <div className="settings-window__title">
+                <button
+                  type="button"
+                  className="page-back"
+                  aria-label="Back"
+                  title="Close settings"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  <svg viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M10 3 5 8l5 5" />
+                  </svg>
+                </button>
+                <h1 id="settings-window-heading">Settings</h1>
+              </div>
+              <Button size="sm" onClick={() => setSettingsOpen(false)}>
+                Done
+              </Button>
+            </header>
+            <SettingsPage
+              info={info}
+              policy={policySettings}
+              onlineStatus={onlineStatus}
+              theme={theme}
+              initialTab={settingsTab}
+              onThemeChange={handleThemeChange}
+              busy={policyBusy}
+              error={policyError}
+              cleanupPreview={cleanupPreview}
+              cleanupResult={cleanupResult}
+              cleanupBusy={cleanupBusy}
+              cleanupError={cleanupError}
+              onProfileChange={handleProfileChange}
+              onConfirmationLevelChange={handleConfirmationLevelChange}
+              onExecutionStrategyChange={handleExecutionStrategyChange}
+              onRetentionChange={handleRetentionChange}
+              onPreviewCleanup={handlePreviewCleanup}
+              onCloseCleanup={handleCloseCleanup}
+              onPurgeCleanup={handlePurgeCleanup}
+              onScopeChange={handleScopeChange}
+              quarantineSummary={quarantineSummary}
+              onExportProfile={handleExportProfile}
+              onImportProfile={handleImportProfile}
+              profileBundleBusy={profileBundleBusy}
+              profileBundleNotice={profileBundleNotice}
+              profileBundleError={profileBundleError}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <StorageAnalysisWindow
+        open={storageOpen}
+        volumes={volumes}
+        initialMountPoint={storageMount}
+        initialTab={storageTab}
+        onClose={() => setStorageOpen(false)}
+        onScanFolder={handleScanFolder}
+        onCreateRuleForFolder={handleCreateRuleForFolder}
+        onCreateRuleForFile={handleCreateRuleForFile}
+      />
+
+      <ShortcutsHelpDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       <Dialog
         open={aboutOpen}

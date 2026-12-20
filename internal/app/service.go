@@ -14,6 +14,7 @@ import (
 	"kustos/internal/engine/policy"
 	"kustos/internal/engine/protect"
 	scanengine "kustos/internal/engine/scan"
+	"kustos/internal/kernel"
 	"kustos/internal/platform/local"
 	windowsplatform "kustos/internal/platform/windows"
 	"kustos/internal/store"
@@ -68,8 +69,14 @@ type Service struct {
 	settingsMu      sync.RWMutex
 	policySignature string
 
-	journal  ExecutionJournal
-	executor *QuarantineExecutor
+	journal    ExecutionJournal
+	executor   *QuarantineExecutor
+	cancels    *kernel.CancelHub
+	events     kernel.EventSink
+	eventsMu   sync.RWMutex
+	diskWalker kernel.DiskWalker
+	online     OnlineProvider
+	onlineMu   sync.RWMutex
 }
 
 // New loads the embedded Regelwerk presets and resolves the default policy.
@@ -129,6 +136,10 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 		settingsStore:   settingsStore,
 		settings:        settings,
 		policySignature: signature,
+		cancels:         kernel.NewCancelHub(),
+		events:          kernel.NoopEventSink{},
+		diskWalker:      kernel.LocalDiskWalker{},
+		online:          OfflineProvider{},
 	}
 	if settingsStore != nil {
 		service.plans = NewFilePlanStore(settingsStore, service.currentPolicySignature)
@@ -303,4 +314,89 @@ func (s *Service) ListPresets() []PresetSummary {
 	}
 	sort.Slice(summaries, func(i, j int) bool { return summaries[i].ID < summaries[j].ID })
 	return summaries
+}
+
+// VolumeUsage describes storage capacity for one mounted drive.
+type VolumeUsage = windowsplatform.VolumeUsage
+
+// ListVolumes returns capacity statistics for mounted drives.
+func (s *Service) ListVolumes() ([]VolumeUsage, error) {
+	return windowsplatform.ListVolumeUsage()
+}
+
+// OpenDataFolder opens the local Kustos data directory in Windows Explorer.
+func (s *Service) OpenDataFolder() error {
+	if s.settingsStore == nil || s.settingsStore.Dir() == "" {
+		return errors.New("no local data folder is configured for this session")
+	}
+	return windowsplatform.OpenFolder(s.settingsStore.Dir())
+}
+
+// RevealPath selects a local file or folder in Windows Explorer.
+func (s *Service) RevealPath(path string) error {
+	return windowsplatform.RevealPath(path)
+}
+
+// SetOnlineProvider replaces the optional online adapter. Passing nil resets
+// Kustos to the default local-only OfflineProvider.
+func (s *Service) SetOnlineProvider(provider OnlineProvider) {
+	s.onlineMu.Lock()
+	defer s.onlineMu.Unlock()
+	if provider == nil {
+		s.online = OfflineProvider{}
+		return
+	}
+	s.online = provider
+}
+
+// OnlineStatus returns the current status of the optional online extension.
+func (s *Service) OnlineStatus() OnlineStatus {
+	s.onlineMu.RLock()
+	provider := s.online
+	s.onlineMu.RUnlock()
+	if provider == nil {
+		return OfflineProvider{}.Status(context.Background())
+	}
+	return provider.Status(context.Background())
+}
+
+// SetEventSink registers the host-agnostic kernel EventSink used to stream
+// scan, disk analysis, and execution progress events to desktop, CLI, or test hosts.
+func (s *Service) SetEventSink(sink kernel.EventSink) {
+	s.eventsMu.Lock()
+	if sink == nil {
+		sink = kernel.NoopEventSink{}
+	}
+	s.events = sink
+	s.eventsMu.Unlock()
+	if s.scans != nil {
+		s.scans.SetProgressHook(func(ev ScanProgressEvent) {
+			s.emitEvent("kustos:scan-progress", ev)
+		})
+	}
+}
+
+func (s *Service) emitEvent(topic string, payload any) {
+	s.eventsMu.RLock()
+	sink := s.events
+	s.eventsMu.RUnlock()
+	if sink != nil {
+		sink.Emit(topic, payload)
+	}
+}
+
+// SetDiskWalker replaces the read-only DiskWalker port used by Disk Storage
+// Analysis (for example to plug in an elevated NTFS $MFT or fake test walker).
+func (s *Service) SetDiskWalker(walker kernel.DiskWalker) {
+	if walker == nil {
+		walker = kernel.LocalDiskWalker{}
+	}
+	s.diskWalker = walker
+}
+
+// SetScanProgressHook forwards throttled scan progress events to desktop hosts.
+func (s *Service) SetScanProgressHook(fn func(ScanProgressEvent)) {
+	if s.scans != nil {
+		s.scans.SetProgressHook(fn)
+	}
 }

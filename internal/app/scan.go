@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,11 +45,36 @@ type ScanStartResult struct {
 	Status ScanStatus `json:"status"`
 }
 
-// ScanPageRequest asks for one bounded page of scan candidates.
+// ScanPageRequest asks for one bounded, optionally filtered and sorted page of
+// scan candidates.
 type ScanPageRequest struct {
-	ScanID string `json:"scanId"`
-	Offset int    `json:"offset"`
-	Limit  int    `json:"limit"`
+	ScanID   string `json:"scanId"`
+	Offset   int    `json:"offset"`
+	Limit    int    `json:"limit"`
+	Query    string `json:"query,omitempty"`
+	Risk     string `json:"risk,omitempty"`
+	RuleID   string `json:"ruleId,omitempty"`
+	MinBytes int64  `json:"minBytes,omitempty"`
+	SortBy   string `json:"sortBy,omitempty"`
+}
+
+// RuleBreakdown summarises matched candidates and bytes for one rule across the
+// entire scan.
+type RuleBreakdown struct {
+	RuleID     string      `json:"ruleId"`
+	Candidates int         `json:"candidates"`
+	Bytes      int64       `json:"bytes"`
+	Risk       domain.Risk `json:"risk"`
+}
+
+// ScanBreakdown describes what a scan's candidates consist of across the whole
+// session, independent of pagination or active filters.
+type ScanBreakdown struct {
+	ByRule             []RuleBreakdown `json:"byRule,omitempty"`
+	RiskSafeBytes      int64           `json:"riskSafeBytes"`
+	RiskCautionBytes   int64           `json:"riskCautionBytes"`
+	RiskDangerousBytes int64           `json:"riskDangerousBytes"`
+	RiskProtectedBytes int64           `json:"riskProtectedBytes"`
 }
 
 // CandidateSummary aggregates the whole scan, independent of the current page.
@@ -99,6 +125,7 @@ type ScanPage struct {
 	Total            int                    `json:"total"`
 	Candidates       []domain.Candidate     `json:"candidates"`
 	CandidateSummary CandidateSummary       `json:"candidateSummary"`
+	Breakdown        ScanBreakdown          `json:"breakdown"`
 	Summary          engine.ScanSummary     `json:"summary"`
 	Progress         engine.ScanProgress    `json:"progress"`
 	PolicyVersions   []domain.PresetVersion `json:"policyVersions,omitempty"`
@@ -125,6 +152,16 @@ type scanSession struct {
 	completedAt      time.Time
 }
 
+// ScanProgressEvent is streamed to desktop hosts during and at the end of a scan.
+type ScanProgressEvent struct {
+	ScanID     string     `json:"scanId"`
+	Status     ScanStatus `json:"status"`
+	Files      int        `json:"files"`
+	Dirs       int        `json:"dirs"`
+	Bytes      int64      `json:"bytes"`
+	Candidates int        `json:"candidates"`
+}
+
 // ScanManager owns read-only scan sessions. It never exposes a destructive
 // operation. Candidate results are held in memory for this P0 iteration; a
 // persistent store and streaming scanner sink will replace this later.
@@ -138,6 +175,15 @@ type ScanManager struct {
 	policyVersions  []domain.PresetVersion
 	policySignature string
 	archive         scanArchive
+	progressHook    func(ScanProgressEvent)
+}
+
+// SetProgressHook registers an optional callback invoked on throttled scan
+// progress and on terminal completion/cancellation/failure.
+func (m *ScanManager) SetProgressHook(fn func(ScanProgressEvent)) {
+	m.mu.Lock()
+	m.progressHook = fn
+	m.mu.Unlock()
 }
 
 // NewScanManager creates a manager around an injected Scanner and Clock.
@@ -246,12 +292,29 @@ func (m *ScanManager) Start(request ScanStartRequest) (ScanStartResult, error) {
 }
 
 func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner engine.Scanner) {
+	m.mu.RLock()
+	hook := m.progressHook
+	m.mu.RUnlock()
+
+	var lastEmit time.Time
 	summary, err := scanner.Scan(ctx, engine.ScanRequest{
 		PresetIDs: session.presetIDs,
 		Progress: func(progress engine.ScanProgress) {
 			m.mu.Lock()
 			session.progress = progress
+			candCount := len(session.candidates)
 			m.mu.Unlock()
+			if hook != nil && time.Since(lastEmit) >= 150*time.Millisecond {
+				lastEmit = time.Now()
+				hook(ScanProgressEvent{
+					ScanID:     session.id,
+					Status:     ScanStatusRunning,
+					Files:      progress.Files,
+					Dirs:       progress.Dirs,
+					Bytes:      progress.Bytes,
+					Candidates: candCount,
+				})
+			}
 		},
 	}, func(candidate domain.Candidate) error {
 		m.mu.Lock()
@@ -275,6 +338,11 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 	}
 	record := scanRecordFromSession(session)
 	archive := m.archive
+	finalStatus := session.status
+	finalFiles := session.summary.Files
+	finalDirs := session.summary.Dirs
+	finalBytes := session.summary.Bytes
+	finalCands := len(session.candidates)
 	m.mu.Unlock()
 
 	if archive != nil {
@@ -285,6 +353,17 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 		}
 	}
 	close(session.done)
+
+	if hook != nil {
+		hook(ScanProgressEvent{
+			ScanID:     session.id,
+			Status:     finalStatus,
+			Files:      finalFiles,
+			Dirs:       finalDirs,
+			Bytes:      finalBytes,
+			Candidates: finalCands,
+		})
+	}
 }
 
 // GetPage returns a bounded slice of a session. Unknown scans return
@@ -309,16 +388,17 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 		return ScanPage{}, ErrScanNotFound
 	}
 
+	filtered := filterAndSortCandidates(session.candidates, request)
 	start := request.Offset
-	if start > len(session.candidates) {
-		start = len(session.candidates)
+	if start > len(filtered) {
+		start = len(filtered)
 	}
 	end := start + limit
-	if end > len(session.candidates) {
-		end = len(session.candidates)
+	if end > len(filtered) {
+		end = len(filtered)
 	}
 	candidates := make([]domain.Candidate, 0, end-start)
-	for _, candidate := range session.candidates[start:end] {
+	for _, candidate := range filtered[start:end] {
 		candidates = append(candidates, cloneCandidate(candidate))
 	}
 	summary := session.summary
@@ -329,9 +409,10 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 		Status:           session.status,
 		Offset:           request.Offset,
 		Limit:            limit,
-		Total:            len(session.candidates),
+		Total:            len(filtered),
 		Candidates:       candidates,
 		CandidateSummary: session.candidateSummary,
+		Breakdown:        computeScanBreakdown(session.candidates),
 		Summary:          summary,
 		Progress:         session.progress,
 		PolicyVersions:   append([]domain.PresetVersion(nil), session.policyVersions...),
@@ -424,6 +505,138 @@ func (m *ScanManager) Wait(ctx context.Context, scanID string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func filterAndSortCandidates(all []domain.Candidate, req ScanPageRequest) []domain.Candidate {
+	query := strings.ToLower(strings.TrimSpace(req.Query))
+	risk := strings.TrimSpace(req.Risk)
+	if risk == "all" {
+		risk = ""
+	}
+	ruleID := strings.TrimSpace(req.RuleID)
+	if ruleID == "all" {
+		ruleID = ""
+	}
+	needsFilter := query != "" || risk != "" || ruleID != "" || req.MinBytes > 0
+
+	var out []domain.Candidate
+	if !needsFilter && (req.SortBy == "" || req.SortBy == "default") {
+		return all
+	}
+	if !needsFilter {
+		out = append([]domain.Candidate(nil), all...)
+	} else {
+		out = make([]domain.Candidate, 0, len(all))
+		for _, c := range all {
+			if risk != "" && string(c.Risk) != risk {
+				continue
+			}
+			if req.MinBytes > 0 && c.Size < req.MinBytes {
+				continue
+			}
+			if ruleID != "" && !containsString(c.RuleIDs, ruleID) {
+				continue
+			}
+			if query != "" {
+				matched := strings.Contains(strings.ToLower(c.Path), query)
+				if !matched {
+					for _, id := range c.RuleIDs {
+						if strings.Contains(strings.ToLower(id), query) {
+							matched = true
+							break
+						}
+					}
+				}
+				if !matched {
+					continue
+				}
+			}
+			out = append(out, c)
+		}
+	}
+
+	switch req.SortBy {
+	case "size-desc":
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Size > out[j].Size })
+	case "size-asc":
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Size < out[j].Size })
+	case "path-asc":
+		sort.SliceStable(out, func(i, j int) bool {
+			return strings.ToLower(out[i].Path) < strings.ToLower(out[j].Path)
+		})
+	}
+	return out
+}
+
+func containsString(list []string, target string) bool {
+	for _, item := range list {
+		if item == target {
+			return true
+		}
+	}
+	return false
+}
+
+func riskRank(r domain.Risk) int {
+	switch r {
+	case domain.RiskSafe:
+		return 1
+	case domain.RiskCaution:
+		return 2
+	case domain.RiskDangerous:
+		return 3
+	case domain.RiskProtected:
+		return 4
+	default:
+		return 0
+	}
+}
+
+func computeScanBreakdown(all []domain.Candidate) ScanBreakdown {
+	var breakdown ScanBreakdown
+	byRule := make(map[string]*RuleBreakdown)
+
+	for _, c := range all {
+		switch c.Risk {
+		case domain.RiskSafe:
+			breakdown.RiskSafeBytes += c.Size
+		case domain.RiskCaution:
+			breakdown.RiskCautionBytes += c.Size
+		case domain.RiskDangerous:
+			breakdown.RiskDangerousBytes += c.Size
+		case domain.RiskProtected:
+			breakdown.RiskProtectedBytes += c.Size
+		}
+
+		primaryRule := "unclassified"
+		if len(c.RuleIDs) > 0 && c.RuleIDs[0] != "" {
+			primaryRule = c.RuleIDs[0]
+		}
+		entry, ok := byRule[primaryRule]
+		if !ok {
+			entry = &RuleBreakdown{RuleID: primaryRule, Risk: c.Risk}
+			byRule[primaryRule] = entry
+		}
+		entry.Candidates++
+		entry.Bytes += c.Size
+		if riskRank(c.Risk) > riskRank(entry.Risk) {
+			entry.Risk = c.Risk
+		}
+	}
+
+	if len(byRule) > 0 {
+		breakdown.ByRule = make([]RuleBreakdown, 0, len(byRule))
+		for _, entry := range byRule {
+			breakdown.ByRule = append(breakdown.ByRule, *entry)
+		}
+		sort.Slice(breakdown.ByRule, func(i, j int) bool {
+			if breakdown.ByRule[i].Bytes != breakdown.ByRule[j].Bytes {
+				return breakdown.ByRule[i].Bytes > breakdown.ByRule[j].Bytes
+			}
+			return breakdown.ByRule[i].RuleID < breakdown.ByRule[j].RuleID
+		})
+	}
+	return breakdown
 }
 
 func addToCandidateSummary(summary *CandidateSummary, candidate domain.Candidate) {

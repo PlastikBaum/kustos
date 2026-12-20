@@ -74,6 +74,59 @@
       "suggestedAction": "recycle",
       "enabledByDefault": true,
       "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.crash-dumps",
+      "revision": 1,
+      "name": "User crash dumps",
+      "description": "Windows user-mode crash dump files older than 7 days.",
+      "category": "diagnostics",
+      "scope": "file",
+      "paths": ["%LOCALAPPDATA%\\CrashDumps"],
+      "conditions": { "minAge": "7d" },
+      "risk": "safe",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.wer-reports",
+      "revision": 1,
+      "name": "Windows Error Reporting archives",
+      "description": "Local Windows Error Reporting diagnostic archives and queues.",
+      "category": "diagnostics",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+        "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportQueue"
+      ],
+      "conditions": {},
+      "risk": "safe",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "core.gpu-shader-cache",
+      "revision": 1,
+      "name": "GPU & DirectX shader caches",
+      "description": "Re-creatable DirectX, NVIDIA and AMD shader caches. Shaders rebuild on next launch; disabled by default.",
+      "category": "cache",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\D3DSCache",
+        "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+        "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+        "%LOCALAPPDATA%\\AMD\\DxCache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": false,
+      "source": { "kind": "builtin", "reviewed": true }
     }
   ]
 }

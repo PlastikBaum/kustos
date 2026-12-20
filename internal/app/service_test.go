@@ -16,8 +16,8 @@ func TestServiceResolvesDefaultPolicy(t *testing.T) {
 	for _, preset := range service.policySnapshot.Presets {
 		enabled += len(preset.Rules)
 	}
-	if enabled != 15 {
-		t.Fatalf("enabled rule count = %d, want 15", enabled)
+	if enabled != 22 {
+		t.Fatalf("enabled rule count = %d, want 22", enabled)
 	}
 	if service.policyResolver == nil {
 		t.Fatal("service did not keep its policy resolver")

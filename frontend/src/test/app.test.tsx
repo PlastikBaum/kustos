@@ -12,11 +12,12 @@ describe("Kustos shell", () => {
     expect(
       await screen.findByRole("heading", { name: "Local cleanup workspace" }),
     ).toBeTruthy();
-    expect(screen.getByText("Core")).toBeTruthy();
-    expect(screen.getByText("builtin.core")).toBeTruthy();
+    expect(screen.getByText("Storage free")).toBeTruthy();
+    expect(screen.getByText("Active rules")).toBeTruthy();
+    expect(screen.getByText("Held in quarantine")).toBeTruthy();
   });
 
-  it("opens Settings from the topbar Options menu", async () => {
+  it("opens Settings from the sidebar button and supports Ctrl+, shortcut", async () => {
     const user = userEvent.setup();
     const {
       profileSpy,
@@ -26,19 +27,37 @@ describe("Kustos shell", () => {
       previewCleanupSpy,
       purgeCleanupSpy,
       scopeSpy,
+      openDataFolderSpy,
+      analyseVolumeSpy,
     } = installMockBridge();
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
+    expect(screen.getByText("Disk storage")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Analyse" }));
+    expect(analyseVolumeSpy).toHaveBeenCalledWith("C:\\");
+    expect(await screen.findByRole("heading", { name: "Disk Storage Analysis" })).toBeTruthy();
+    expect(await screen.findByText("Executables & Libraries")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Extension" }));
+    expect(await screen.findByText(".dll")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Domain" }));
+    expect(await screen.findByText("Apps & Programmes")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Done" }));
 
     await user.click(screen.getByRole("button", { name: "Options" }));
-    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
+    await user.click(screen.getByRole("menuitem", { name: "Open data folder" }));
+    expect(openDataFolderSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Settings" }));
 
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
 
+    await user.click(screen.getByRole("tab", { name: "Profile" }));
     await user.selectOptions(screen.getByLabelText("Default scan profile"), "office");
     expect(profileSpy).toHaveBeenCalledWith("office");
 
+    await user.click(screen.getByRole("tab", { name: "Execution" }));
     await user.selectOptions(screen.getByLabelText("Confirmation level"), "strict");
     expect(confirmationSpy).toHaveBeenCalledWith("strict");
 
@@ -59,6 +78,7 @@ describe("Kustos shell", () => {
     expect(purgeCleanupSpy).toHaveBeenCalledWith("DELETE QUARANTINE 1 abcdef012345");
     expect(await screen.findByText("Quarantine cleanup complete")).toBeTruthy();
 
+    await user.click(screen.getByRole("tab", { name: "Scan scope" }));
     await user.type(screen.getByLabelText("Scan roots"), "%TEMP%");
     await user.type(screen.getByLabelText("Protected extensions"), ".docx");
     await user.click(screen.getByRole("button", { name: "Save scope" }));

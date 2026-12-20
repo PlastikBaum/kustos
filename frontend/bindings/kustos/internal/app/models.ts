@@ -7,6 +7,25 @@ import * as domain$0 from "../domain/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as engine$0 from "../engine/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as windows$0 from "../platform/windows/models.js";
+
+/**
+ * AppearanceDTO is the frontend-facing representation of persisted appearance
+ * preferences, including an optional base64 data URL loaded from the local
+ * wallpaper file under the Kustos data directory.
+ */
+export interface AppearanceDTO {
+    "mode": string;
+    "fontSize": string;
+    "accent": string;
+    "wallpaperDataUrl"?: string;
+    "wallpaperName"?: string;
+    "wallpaperScrim": number;
+    "wallpaperBlur": number;
+    "persisted": boolean;
+}
 
 /**
  * CandidateSummary aggregates the whole scan, independent of the current page.
@@ -20,6 +39,107 @@ export interface CandidateSummary {
     "riskCaution": number;
     "riskDangerous": number;
     "riskProtected": number;
+}
+
+/**
+ * CustomRuleInput is the UI-facing form payload for creating or editing a
+ * declarative user-defined Regelwerk rule.
+ */
+export interface CustomRuleInput {
+    "id": string;
+    "name": string;
+    "description"?: string;
+    "category"?: string;
+    "scope": domain$0.Scope;
+    "paths": string[] | null;
+    "exclude"?: string[] | null;
+    "minAge"?: string;
+    "minSize"?: number;
+    "extensions"?: string[] | null;
+    "risk": domain$0.Risk;
+    "appClosed"?: string[] | null;
+    "elevation"?: boolean;
+    "enabled": boolean;
+    "autoTags"?: string[] | null;
+}
+
+/**
+ * CustomRuleTestResult summarises a bounded, strictly read-only dry-run of a
+ * draft custom rule before the user saves it.
+ */
+export interface CustomRuleTestResult {
+    "matchedCount": number;
+    "matchedBytes": number;
+    "samplePaths": string[] | null;
+    "warnings"?: string[] | null;
+    "truncated": boolean;
+    "durationMs": number;
+}
+
+/**
+ * DiskAnalysis is a read-only breakdown for one volume or subfolder, computing
+ * universal technical types, exact extensions, and conservative high-level
+ * domains in a single deterministic pass.
+ */
+export interface DiskAnalysis {
+    "mountPoint": string;
+    "categories": DiskCategoryUsage[] | null;
+    "contentTypes"?: DiskCategoryUsage[] | null;
+    "topExtensions"?: DiskExtensionUsage[] | null;
+    "topFolders"?: DiskFolderUsage[] | null;
+    "largestFiles"?: DiskFileUsage[] | null;
+    "scannedBytes": number;
+    "scannedFiles": number;
+    "skippedDirs": number;
+    "partial": boolean;
+    "cancelled"?: boolean;
+    "durationMs": number;
+}
+
+/**
+ * DiskCategoryUsage summarises disk space consumed by one logical file category
+ * or universal technical file type.
+ */
+export interface DiskCategoryUsage {
+    "id": string;
+    "label": string;
+    "bytes": number;
+    "files": number;
+    "percent": number;
+}
+
+/**
+ * DiskExtensionUsage summarises disk space consumed by one exact file extension
+ * (for example ".blk", ".mp4", or "(no extension)").
+ */
+export interface DiskExtensionUsage {
+    "ext": string;
+    "bytes": number;
+    "files": number;
+    "percent": number;
+}
+
+/**
+ * DiskFileUsage represents one large file discovered during volume/folder analysis.
+ */
+export interface DiskFileUsage {
+    "path": string;
+    "name": string;
+    "category": string;
+    "contentType"?: string;
+    "extension"?: string;
+    "bytes": number;
+    "modified": string;
+}
+
+/**
+ * DiskFolderUsage represents a direct child folder inside an analysed path.
+ */
+export interface DiskFolderUsage {
+    "path": string;
+    "name": string;
+    "bytes": number;
+    "files": number;
 }
 
 /**
@@ -77,6 +197,20 @@ export interface ExecutionSummary {
     "restored": number;
     "rollbackFailed": number;
     "purged": number;
+    "estimatedBytes"?: number;
+    "reclaimedBytes"?: number;
+}
+
+/**
+ * GeneratedRuleDraft is the completed rule returned by the built-in Rule
+ * Generator Helper along with explicit tags and notes indicating which parts
+ * were auto-inferred.
+ */
+export interface GeneratedRuleDraft {
+    "rule": CustomRuleInput;
+    "rawJson": string;
+    "autoTags": string[] | null;
+    "notes"?: string[] | null;
 }
 
 /**
@@ -95,6 +229,34 @@ export interface Info {
     "presetCount": number;
     "ruleCount": number;
     "elevated": boolean;
+}
+
+/**
+ * OnlineMode describes the current state of the optional online extension.
+ */
+export enum OnlineMode {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    OnlineModeOffline = "offline",
+    OnlineModeSignedOut = "signed-out",
+    OnlineModeSignedIn = "signed-in",
+};
+
+/**
+ * OnlineStatus is the UI-facing status of optional online capabilities.
+ */
+export interface OnlineStatus {
+    "available": boolean;
+    "mode": OnlineMode;
+    "providerName": string;
+    "accountLabel"?: string;
+    "lastSyncedAt"?: string;
+    "supportsSync": boolean;
+    "supportsPackHub": boolean;
+    "offlineNotice"?: string;
 }
 
 /**
@@ -161,6 +323,19 @@ export interface PresetSummary {
 }
 
 /**
+ * ProfileBundleSummary reports the result of exporting or importing a bundle.
+ */
+export interface ProfileBundleSummary {
+    "path": string;
+    "profile": string;
+    "ruleOverrides": number;
+    "customRules": number;
+    "scanRoots": number;
+    "protectedExts": number;
+    "appearanceMode": string;
+}
+
+/**
  * QuarantineCleanupItem is one expired Kustos quarantine item.
  */
 export interface QuarantineCleanupItem {
@@ -195,6 +370,56 @@ export interface QuarantineCleanupResult {
 }
 
 /**
+ * QuarantineSummary reports how much disk space and how many active items are
+ * currently held inside Kustos quarantine across all executions.
+ */
+export interface QuarantineSummary {
+    "items": number;
+    "bytes": number;
+    "executions": number;
+    "oldestAt"?: string;
+}
+
+/**
+ * RelocationSuggestion describes a heavy cache or package store currently on
+ * the system drive along with a safe, user-controlled way to relocate it.
+ */
+export interface RelocationSuggestion {
+    "id": string;
+    "name": string;
+    "currentPath": string;
+    "bytes": number;
+    "files": number;
+    "suggestedTarget"?: string;
+    "envVar"?: string;
+    "command": string;
+    "rationale": string;
+}
+
+/**
+ * RuleBreakdown summarises matched candidates and bytes for one rule across the
+ * entire scan.
+ */
+export interface RuleBreakdown {
+    "ruleId": string;
+    "candidates": number;
+    "bytes": number;
+    "risk": domain$0.Risk;
+}
+
+/**
+ * ScanBreakdown describes what a scan's candidates consist of across the whole
+ * session, independent of pagination or active filters.
+ */
+export interface ScanBreakdown {
+    "byRule"?: RuleBreakdown[] | null;
+    "riskSafeBytes": number;
+    "riskCautionBytes": number;
+    "riskDangerousBytes": number;
+    "riskProtectedBytes": number;
+}
+
+/**
  * ScanListEntry is a bounded summary of one scan session for history views.
  */
 export interface ScanListEntry {
@@ -220,6 +445,7 @@ export interface ScanPage {
     "total": number;
     "candidates": domain$0.Candidate[] | null;
     "candidateSummary": CandidateSummary;
+    "breakdown": ScanBreakdown;
     "summary": engine$0.ScanSummary;
     "progress": engine$0.ScanProgress;
     "policyVersions"?: domain$0.PresetVersion[] | null;
@@ -230,12 +456,18 @@ export interface ScanPage {
 }
 
 /**
- * ScanPageRequest asks for one bounded page of scan candidates.
+ * ScanPageRequest asks for one bounded, optionally filtered and sorted page of
+ * scan candidates.
  */
 export interface ScanPageRequest {
     "scanId": string;
     "offset": number;
     "limit": number;
+    "query"?: string;
+    "risk"?: string;
+    "ruleId"?: string;
+    "minBytes"?: number;
+    "sortBy"?: string;
 }
 
 /**
@@ -353,3 +585,8 @@ export interface UserPackVersion {
     "pinned": boolean;
     "ruleCount": number;
 }
+
+/**
+ * VolumeUsage describes storage capacity for one mounted drive.
+ */
+export type VolumeUsage = windows$0.VolumeUsage;

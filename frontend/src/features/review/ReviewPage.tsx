@@ -98,7 +98,7 @@ export default function ReviewPage({
   if (!plan) {
     return (
       <EmptyState
-        eyebrow="The gate"
+        eyebrow="Review"
         title="No plan is awaiting review."
         description="Build a plan from scan candidates first. Plans are immutable; changing the selection creates a new plan instead of editing this one."
       >
@@ -428,6 +428,18 @@ export default function ReviewPage({
                 <dd>{execution.failed}</dd>
               </div>
               <div>
+                <dt>Moved size</dt>
+                <dd>{formatBytes(execution.estimatedBytes ?? 0)}</dd>
+              </div>
+              <div>
+                <dt>Free-space delta</dt>
+                <dd>
+                  {execution.reclaimedBytes && execution.reclaimedBytes > 0
+                    ? `+${formatBytes(execution.reclaimedBytes)}`
+                    : "Unchanged (quarantined on volume)"}
+                </dd>
+              </div>
+              <div>
                 <dt>Started</dt>
                 <dd>{formatDateTime(execution.startedAt)}</dd>
               </div>
@@ -478,9 +490,18 @@ export default function ReviewPage({
         description={`${titleCase(plan.risk)} risk · Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
         footer={
           <>
-            <Button disabled={executing || elevationBusy} onClick={() => setConfirmOpen(false)}>
-              Close
-            </Button>
+            {executing ? (
+              <Button
+                variant="danger"
+                onClick={() => void bridge.cancelExecution()}
+              >
+                Cancel execution
+              </Button>
+            ) : (
+              <Button disabled={elevationBusy} onClick={() => setConfirmOpen(false)}>
+                Close
+              </Button>
+            )}
             {token ? (
               needsElevation ? (
                 <Button

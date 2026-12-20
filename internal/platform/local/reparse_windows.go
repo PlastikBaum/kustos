@@ -14,7 +14,7 @@ func isReparsePath(path string, mode fs.FileMode) bool {
 	if mode&fs.ModeSymlink != 0 {
 		return true
 	}
-	name, err := windows.UTF16PtrFromString(path)
+	name, err := windows.UTF16PtrFromString(toExtendedPath(path))
 	if err != nil {
 		return false
 	}

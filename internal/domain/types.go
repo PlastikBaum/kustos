@@ -126,9 +126,10 @@ type Requires struct {
 
 // RuleSource records where a rule came from.
 type RuleSource struct {
-	Kind     string `json:"kind"`
-	URL      string `json:"url,omitempty"`
-	Reviewed bool   `json:"reviewed"`
+	Kind     string   `json:"kind"`
+	URL      string   `json:"url,omitempty"`
+	Reviewed bool     `json:"reviewed"`
+	AutoTags []string `json:"autoTags,omitempty"`
 }
 
 // FileEntry is a filesystem entry read through a platform port.

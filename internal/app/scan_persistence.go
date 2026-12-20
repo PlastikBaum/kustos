@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -11,7 +13,10 @@ import (
 	"kustos/internal/store"
 )
 
-const scanFileVersion = 1
+const (
+	scanFileVersion  = 1
+	maxRetainedScans = 30
+)
 
 type scanRecord struct {
 	Version          int                    `json:"version"`
@@ -50,7 +55,18 @@ func (a *fileScanArchive) Save(record scanRecord) error {
 	if err := a.store.WriteJSON(scanPath(record.ScanID), record); err != nil {
 		return fmt.Errorf("save scan %s: %w", record.ScanID, err)
 	}
+	a.pruneOldScans()
 	return nil
+}
+
+func (a *fileScanArchive) pruneOldScans() {
+	records, err := a.LoadAll()
+	if err != nil || len(records) <= maxRetainedScans {
+		return
+	}
+	for _, old := range records[maxRetainedScans:] {
+		_ = os.Remove(filepath.Join(a.store.Dir(), "scans", old.ScanID+".json"))
+	}
 }
 
 func (a *fileScanArchive) LoadAll() ([]scanRecord, error) {

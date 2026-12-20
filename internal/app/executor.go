@@ -299,7 +299,7 @@ func (e *QuarantineExecutor) processCandidate(ctx context.Context, executionID s
 		}
 		return "recycled", nil
 	}
-	destination := filepath.Join(e.quarantineRoot, executionID, candidate.ID)
+	destination := filepath.Join(e.quarantineRootForSource(candidate.Path), executionID, candidate.ID)
 	entry := e.entry(executionID, plan, candidate, precondition, destination, JournalIntent, "")
 	if err := e.append(entry); err != nil {
 		return "", err
@@ -443,6 +443,55 @@ func (e *QuarantineExecutor) verifyMoved(ctx context.Context, candidate domain.C
 	return nil
 }
 
+// UndoItem restores a single applied Kustos quarantine item from an execution
+// journal, using the same collision check, move, and verification guarantees as
+// full Undo.
+func (e *QuarantineExecutor) UndoItem(ctx context.Context, executionID, candidateID string) error {
+	if !validStoredID(executionID) {
+		return fmt.Errorf("invalid execution id %q", executionID)
+	}
+	if !validStoredID(candidateID) {
+		return fmt.Errorf("invalid candidate id %q", candidateID)
+	}
+	entries, err := e.journal.Read(executionID)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return fmt.Errorf("%w: %s", ErrExecutionNotFound, executionID)
+	}
+	var last JournalEntry
+	var application JournalEntry
+	var foundApp bool
+	for _, entry := range entries {
+		if entry.CandidateID != candidateID {
+			continue
+		}
+		last = entry
+		if entry.Status == JournalApplied && entry.Action == store.ExecutionStrategyQuarantine {
+			application = entry
+			foundApp = true
+		}
+	}
+	if !foundApp {
+		return errors.New("candidate is not a restorable Kustos quarantine item")
+	}
+	if last.Status == JournalRolledBack {
+		return nil
+	}
+	if last.Status == JournalPurged {
+		return errors.New("quarantined item has already been permanently purged")
+	}
+	status, err := e.restoreCandidate(ctx, application)
+	if err != nil {
+		return err
+	}
+	if status != "restored" {
+		return errors.New("item could not be restored; check the execution audit log for details")
+	}
+	return nil
+}
+
 func (e *QuarantineExecutor) restoreCandidate(ctx context.Context, application JournalEntry) (string, error) {
 	if application.Source == "" || application.Destination == "" {
 		if err := e.recordRollback(application, JournalRollbackFailed, "application journal lacks source/destination"); err != nil {
@@ -450,7 +499,7 @@ func (e *QuarantineExecutor) restoreCandidate(ctx context.Context, application J
 		}
 		return "failed", nil
 	}
-	if !pathWithin(e.quarantineRoot, application.Destination) {
+	if !e.isQuarantinePath(application.Source, application.Destination) {
 		if err := e.recordRollback(application, JournalRollbackFailed, "quarantined path is outside the quarantine root"); err != nil {
 			return "", err
 		}
@@ -524,6 +573,33 @@ func (e *QuarantineExecutor) recordRollback(application JournalEntry, status, er
 	entry.Error = errText
 	entry.Timestamp = e.clock.Now()
 	return e.append(entry)
+}
+
+// quarantineRootForSource keeps quarantine on the same volume as source so
+// os.Rename stays atomic across C:, D:, E:, etc.
+func (e *QuarantineExecutor) quarantineRootForSource(source string) string {
+	srcVol := filepath.VolumeName(filepath.Clean(source))
+	rootVol := filepath.VolumeName(e.quarantineRoot)
+	if srcVol != "" && !strings.EqualFold(srcVol, rootVol) {
+		return filepath.Join(srcVol+string(os.PathSeparator), ".kustos-quarantine")
+	}
+	return e.quarantineRoot
+}
+
+func (e *QuarantineExecutor) isQuarantinePath(source, destination string) bool {
+	if destination == "" {
+		return false
+	}
+	if pathWithin(e.quarantineRoot, destination) {
+		return true
+	}
+	if source != "" {
+		volRoot := e.quarantineRootForSource(source)
+		if volRoot != e.quarantineRoot && pathWithin(volRoot, destination) {
+			return true
+		}
+	}
+	return false
 }
 
 func pathWithin(parent, child string) bool {

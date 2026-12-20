@@ -1,40 +1,25 @@
 # Kustos
 
+[![CI](https://github.com/PlastikBaum/kustos/actions/workflows/ci.yml/badge.svg)](https://github.com/PlastikBaum/kustos/actions/workflows/ci.yml)
+
 **A careful custodian for your disk.**
 
-Kustos is a Windows-first, local-only disk cleanup tool for people who work with
-office suites and developer tooling. It is built around a simple safety contract:
-identify candidates, build an immutable plan, ask the user to approve it, execute
-only that plan, verify the result and support undo where the chosen strategy
-allows it.
+Kustos is a Windows-first, local-only disk cleanup and storage-inspection desktop app for power users, office workers, and developers. Built on top of the zero-dependency [**Lichtjahr**](https://github.com/PlastikBaum/lichtjahr) Go atomic kernel, it enforces a strict safety contract: identify candidates, build an immutable plan, ask the user to approve it explicitly, execute only that plan, verify the result, and support undo where the chosen strategy allows it.
 
-**Status: 0.1.0 foundation tag plus scan, plan and execution work in `[Unreleased]`.**
-The desktop shell, Regelwerk preset layer, CLI validation, a read-only scan
-engine, local rule-policy settings and a durable local plan/authorization
-framework are in place. The UI flow from scan → select → build plan → review →
-confirm → execute is wired with Kustos quarantine and Windows Recycle Bin
-strategies; History lists persisted scans, plans and executions, filters and
-audits execution journals, and supports restoring Kustos quarantine items. The
-Community is local-only: validated user packs can be previewed/imported and
-local publisher keys trusted from the Community page or `dmctl presets`.
-Community also lists pack versions, supports pin/unpin and explicit rollback,
-and can remove a trusted publisher key with confirmation;
-Regelwerk can toggle individual rules or all rules in one pack; imported rules
-remain disabled until explicitly enabled. Permanent deletion of normal plan items,
-audit retention, packaging and full settings remain incomplete. Plans needing elevation can request a job-scoped helper
-through a UAC prompt from Review or the CLI. Confirmation can be risk-based or strict,
-and Settings exposes both plus execution strategy and explicit cleanup of
-expired Kustos quarantine items. The CLI can list valid plans and execute one
-after typing its exact confirmation phrase; `--elevate` writes a job-scoped
-request and launches the helper through UAC. The CLI still cannot execute an
-arbitrary path or bypass the plan/token chain.
+## Highlights
+
+- **Read-only scanning & immutable plans:** Scanning never modifies files; cleanup executes strictly against a policy-pinned, user-confirmed plan token (Kustos Quarantine or Windows Recycle Bin, with optional job-scoped UAC helper for elevated items).
+- **Floating Disk Storage Analysis:** Parallel multi-drive analyser (`min(NumCPU, 8)` workers, bounded `30 s / 1,000,000 files` safety budget, live progress & cancellation) with a 3-mode deterministic breakdown (`Type` · `Extension` · `Domain`), `Largest Files` single-file inspector, and direct `Scan` / `Create rule` handoffs.
+- **Regelwerk & Dry-Run Rule Tester:** Built-in Core, Developer, and Office packs plus a custom rule builder with live read-only dry-run previews (`Test rule`), auto-fill transparency badges, and signed local community pack verification.
+- **Vim-inspired keyboard controls & Command Console:** Slim bottom Vim command bar (`/` or `:`), global Normal-mode navigation (`g o/s/r/h/v/,`, `j`/`k`, `Ctrl+W`), and a Chrome DevTools-style docked right-side Command Console (`Ctrl+K`) that drives scans, filters, sorting, row inspection, and settings.
+- **Quarantine management & offline profiles:** Live quarantine storage summary, single-file quarantine restore from History Execution Detail, and offline JSON Profile Export / Import without any server or account.
+- **Zero telemetry, local-only:** All state persists atomically under `%LOCALAPPDATA%\Kustos` with bounded scan retention and persisted appearance/window geometry.
 
 ## Stack
 
-- **Go 1.27** — application service, Regelwerk loader, CLI and future engine.
-- **Wails v3.1.x** — desktop shell and generated TypeScript bindings.
-- **React 18 + TypeScript + Vite** — local UI.
-- **npm** — package manager; `frontend/package-lock.json` is authoritative.
+- **Go 1.27** + [**Lichtjahr**](https://github.com/PlastikBaum/lichtjahr) — atomic kernel, application service, Regelwerk engine, and headless `dmctl` CLI.
+- **Wails v3.1.x** — native desktop shell and generated TypeScript bindings.
+- **React 18 + TypeScript + Vite** — local UI (`frontend/`).
 - **WebView2** — Windows webview runtime.
 
 ## Safety contract
@@ -55,15 +40,16 @@ risk levels, source metadata and validation tests.
 
 ```text
 cmd/dmctl/                 headless CLI
+internal/kernel/           Lichtjahr kernel re-exports + import-boundary architecture tests
 internal/domain/           pure models and enums
-internal/app/              application use cases and DTOs
-internal/engine/           future scan, rules, plan, execute and verify packages
-internal/platform/         Windows/fake platform adapters (placeholders)
+internal/app/              application use cases, disk analysis, custom rules, profile bundles
+internal/engine/           scan, rules, policy, protection, and path matching packages
+internal/platform/         Windows, local FS, and fake test platform adapters
 internal/store/            local persistence (settings, plans, scans)
 internal/version/          version/build metadata
 presets/                   embedded Regelwerk presets + loader/validator
-frontend/                  React + TypeScript UI
-docs/                      architecture, conventions, versioning and ADRs
+frontend/                  React + TypeScript UI (Overview, Scan, Storage Analysis, Console)
+docs/                      architecture, conventions, issues log, versioning and ADRs
 build/                     Wails platform build assets
 ```
 

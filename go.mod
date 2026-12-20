@@ -3,6 +3,7 @@ module kustos
 go 1.27.0
 
 require (
+	github.com/PlastikBaum/lichtjahr v0.1.0
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/sys v0.48.0
 )

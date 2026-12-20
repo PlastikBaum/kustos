@@ -340,13 +340,29 @@ export default function CommunityPage({ onImported }: Props) {
             htmlFor="community-preset-path"
             hint="A single preset.json file. Licenses are required; the builtin.* namespace is reserved."
           >
-            <Input
-              id="community-preset-path"
-              value={path}
-              disabled={previewBusy || importing}
-              placeholder="D:\\packs\\community\\preset.json"
-              onChange={(event) => setPath(event.target.value)}
-            />
+            <div className="input-with-browse">
+              <Input
+                id="community-preset-path"
+                value={path}
+                disabled={previewBusy || importing}
+                placeholder="D:\\packs\\community\\preset.json"
+                onChange={(event) => setPath(event.target.value)}
+              />
+              <Button
+                disabled={previewBusy || importing}
+                onClick={() => {
+                  void bridge
+                    .pickFile("Choose Regelwerk preset file", "JSON files (*.json)", "*.json")
+                    .then((picked) => {
+                      if (picked) {
+                        setPath(picked);
+                      }
+                    });
+                }}
+              >
+                Browse…
+              </Button>
+            </div>
           </Field>
           <div className="settings-scope__actions">
             <Button
@@ -473,13 +489,29 @@ export default function CommunityPage({ onImported }: Props) {
             htmlFor="community-key-file"
             hint="A base64-encoded 32-byte Ed25519 public key."
           >
-            <Input
-              id="community-key-file"
-              value={publicKeyPath}
-              disabled={trusting}
-              placeholder="D:\\packs\\publisher.pub"
-              onChange={(event) => setPublicKeyPath(event.target.value)}
-            />
+            <div className="input-with-browse">
+              <Input
+                id="community-key-file"
+                value={publicKeyPath}
+                disabled={trusting}
+                placeholder="D:\\packs\\publisher.pub"
+                onChange={(event) => setPublicKeyPath(event.target.value)}
+              />
+              <Button
+                disabled={trusting}
+                onClick={() => {
+                  void bridge
+                    .pickFile("Choose Ed25519 public key file", "Public key files (*.pub;*.txt)", "*.pub;*.txt")
+                    .then((picked) => {
+                      if (picked) {
+                        setPublicKeyPath(picked);
+                      }
+                    });
+                }}
+              >
+                Browse…
+              </Button>
+            </div>
           </Field>
           <div className="settings-scope__actions">
             <Button

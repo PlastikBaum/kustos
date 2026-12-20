@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"kustos/internal/domain"
 	"kustos/internal/engine"
+	windowsplatform "kustos/internal/platform/windows"
 	"kustos/internal/store"
 )
 
@@ -46,6 +49,8 @@ type ExecutionSummary struct {
 	Restored       int         `json:"restored"`
 	RollbackFailed int         `json:"rollbackFailed"`
 	Purged         int         `json:"purged"`
+	EstimatedBytes int64       `json:"estimatedBytes,omitempty"`
+	ReclaimedBytes int64       `json:"reclaimedBytes,omitempty"`
 }
 
 // ExecutionItem is the current state of one candidate in an execution.
@@ -81,6 +86,15 @@ func (s *Service) ExecutePlan(planID, token string) (ExecutionSummary, error) {
 	return s.ExecutePlanWithProgress(planID, token, nil)
 }
 
+// CancelExecution requests cooperative cancellation of the currently running
+// plan execution, if any. In-flight atomic moves finish cleanly before stopping.
+func (s *Service) CancelExecution() error {
+	if s.cancels != nil {
+		s.cancels.Cancel("execution")
+	}
+	return nil
+}
+
 // ExecutePlanWithProgress is ExecutePlan plus per-candidate progress callbacks
 // for hosts that can stream progress to their UI.
 func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(engine.ExecutionProgress)) (ExecutionSummary, error) {
@@ -91,16 +105,67 @@ func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(en
 	if err != nil {
 		return ExecutionSummary{}, err
 	}
-	executionID, err := s.executor.ExecuteWithID(context.Background(), plan, token, progress)
+
+	beforeFree := samplePlanVolumesFree(plan.Candidates)
+
+	ctx, cleanup := s.cancels.Register(context.Background(), "execution")
+	defer cleanup()
+
+	wrappedProgress := func(p engine.ExecutionProgress) {
+		s.emitEvent("kustos:execution-progress", p)
+		if progress != nil {
+			progress(p)
+		}
+	}
+
+	executionID, err := s.executor.ExecuteWithID(ctx, plan, token, wrappedProgress)
+	afterFree := samplePlanVolumesFree(plan.Candidates)
+	reclaimedDelta := computeReclaimedDelta(beforeFree, afterFree)
+
 	if err != nil {
 		if executionID != "" {
 			if summary, summaryErr := s.executionSummary(executionID); summaryErr == nil {
+				summary.ReclaimedBytes = reclaimedDelta
 				return summary, err
 			}
 		}
 		return ExecutionSummary{}, err
 	}
-	return s.executionSummary(executionID)
+	summary, sumErr := s.executionSummary(executionID)
+	if sumErr != nil {
+		return ExecutionSummary{}, sumErr
+	}
+	summary.ReclaimedBytes = reclaimedDelta
+	return summary, nil
+}
+
+func samplePlanVolumesFree(candidates []domain.Candidate) map[string]uint64 {
+	result := make(map[string]uint64)
+	for _, c := range candidates {
+		vol := strings.ToUpper(filepath.VolumeName(filepath.Clean(c.Path)))
+		if vol == "" {
+			continue
+		}
+		if _, seen := result[vol]; seen {
+			continue
+		}
+		if free, err := windowsplatform.VolumeFreeBytes(c.Path); err == nil {
+			result[vol] = free
+		}
+	}
+	return result
+}
+
+func computeReclaimedDelta(before, after map[string]uint64) int64 {
+	var total int64
+	for vol, beforeBytes := range before {
+		afterBytes, ok := after[vol]
+		if !ok || afterBytes <= beforeBytes {
+			continue
+		}
+		total += int64(afterBytes - beforeBytes)
+	}
+	return total
 }
 
 // PreviewQuarantineCleanup lists quarantine items older than the configured
@@ -165,6 +230,27 @@ func (s *Service) ListExecutions() ([]ExecutionSummary, error) {
 		return summaries[i].StartedAt.After(summaries[j].StartedAt)
 	})
 	return summaries, nil
+}
+
+// QuarantineSummary returns live counts and total bytes currently held inside
+// Kustos quarantine across all executions.
+func (s *Service) QuarantineSummary() (QuarantineSummary, error) {
+	if s.executor == nil || s.journal == nil {
+		return QuarantineSummary{}, nil
+	}
+	return s.executor.QuarantineSummary()
+}
+
+// UndoExecutionItem restores a single quarantined candidate from an execution
+// and returns the refreshed ExecutionDetail.
+func (s *Service) UndoExecutionItem(executionID, candidateID string) (ExecutionDetail, error) {
+	if s.executor == nil || s.journal == nil {
+		return ExecutionDetail{}, ErrExecutionUnavailable
+	}
+	if err := s.executor.UndoItem(context.Background(), executionID, candidateID); err != nil {
+		return ExecutionDetail{}, err
+	}
+	return s.GetExecution(executionID)
 }
 
 // GetExecution returns the summary and current candidate results.
@@ -274,6 +360,7 @@ func summarizeExecution(entries []JournalEntry) (ExecutionSummary, []ExecutionIt
 		switch last.Status {
 		case JournalApplied:
 			summary.Applied++
+			summary.EstimatedBytes += last.Size
 			if last.Action == store.ExecutionStrategyRecycleBin {
 				summary.Recycled++
 			} else {

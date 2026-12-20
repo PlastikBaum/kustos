@@ -122,6 +122,13 @@ export function sampleScanPage(overrides: Partial<ScanPageModel> = {}): ScanPage
       riskDangerous: 0,
       riskProtected: 0,
     },
+    breakdown: {
+      byRule: [{ ruleId: "core.temp", candidates: 1, bytes: 1024, risk: Risk.RiskSafe }],
+      riskSafeBytes: 1024,
+      riskCautionBytes: 0,
+      riskDangerousBytes: 0,
+      riskProtectedBytes: 0,
+    },
     summary: {
       files: 1,
       dirs: 0,
@@ -432,6 +439,165 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     .mockResolvedValue(sampleUserPackDiff());
   const scopeSpy = vi.spyOn(bridge, "setScanScope").mockResolvedValue(samplePolicySettings());
   const riskSpy = vi.spyOn(bridge, "setRuleRisk").mockResolvedValue(samplePolicySettings());
+  const listVolumesSpy = vi.spyOn(bridge, "listVolumes").mockResolvedValue([
+    {
+      mountPoint: "C:\\",
+      label: "Windows",
+      fileSystem: "NTFS",
+      driveType: "Fixed",
+      totalBytes: 512 * 1024 * 1024 * 1024,
+      usedBytes: 320 * 1024 * 1024 * 1024,
+      freeBytes: 192 * 1024 * 1024 * 1024,
+      usedPercent: 62.5,
+    },
+  ]);
+  const analyseVolumeSpy = vi.spyOn(bridge, "analyseVolume").mockResolvedValue({
+    mountPoint: "C:\\",
+    categories: [
+      { id: "apps", label: "Apps & Programmes", bytes: 120 * 1024 * 1024 * 1024, files: 12000, percent: 50 },
+      { id: "dev", label: "Developer & Caches", bytes: 60 * 1024 * 1024 * 1024, files: 45000, percent: 25 },
+      { id: "media", label: "Media (Photos, Video, Audio)", bytes: 60 * 1024 * 1024 * 1024, files: 4000, percent: 25 },
+    ],
+    contentTypes: [
+      { id: "binaries", label: "Executables & Libraries", bytes: 120 * 1024 * 1024 * 1024, files: 12000, percent: 50 },
+      { id: "caches", label: "Caches, Logs & Temp", bytes: 60 * 1024 * 1024 * 1024, files: 45000, percent: 25 },
+      { id: "video", label: "Video & Animation", bytes: 60 * 1024 * 1024 * 1024, files: 4000, percent: 25 },
+    ],
+    topExtensions: [
+      { ext: ".dll", bytes: 120 * 1024 * 1024 * 1024, files: 12000, percent: 50 },
+      { ext: ".mp4", bytes: 60 * 1024 * 1024 * 1024, files: 4000, percent: 25 },
+    ],
+    topFolders: [
+      { path: "C:\\Program Files", name: "Program Files", bytes: 95 * 1024 * 1024 * 1024, files: 11000 },
+    ],
+    largestFiles: [
+      {
+        path: "C:\\Users\\alice\\Videos\\recording.mp4",
+        name: "recording.mp4",
+        category: "media",
+        contentType: "video",
+        extension: ".mp4",
+        bytes: 8 * 1024 * 1024 * 1024,
+        modified: "2026-12-18T12:00:00.000Z",
+      },
+    ],
+    scannedBytes: 240 * 1024 * 1024 * 1024,
+    scannedFiles: 61000,
+    skippedDirs: 2,
+    partial: false,
+    durationMs: 420,
+  });
+  const relocationSuggestionsSpy = vi.spyOn(bridge, "relocationSuggestions").mockResolvedValue([
+    {
+      id: "reloc.npm",
+      name: "npm cache",
+      currentPath: "C:\\Users\\alice\\AppData\\Local\\npm-cache",
+      bytes: 1200 * 1024 * 1024,
+      files: 14000,
+      suggestedTarget: "D:\\Caches\\npm-cache",
+      envVar: "NPM_CONFIG_CACHE",
+      command: 'npm config set cache "D:\\Caches\\npm-cache"',
+      rationale: "Moves future npm downloads off Drive C without breaking installed projects.",
+    },
+  ]);
+  const openDataFolderSpy = vi.spyOn(bridge, "openDataFolder").mockResolvedValue(undefined);
+  const revealPathSpy = vi.spyOn(bridge, "revealPath").mockResolvedValue(undefined);
+  const pickFileSpy = vi.spyOn(bridge, "pickFile").mockResolvedValue("");
+  const pickDirectorySpy = vi.spyOn(bridge, "pickDirectory").mockResolvedValue("");
+  const pickSaveFileSpy = vi.spyOn(bridge, "pickSaveFile").mockResolvedValue("");
+  const cancelExecutionSpy = vi.spyOn(bridge, "cancelExecution").mockResolvedValue(undefined);
+  const cancelDiskAnalysisSpy = vi.spyOn(bridge, "cancelDiskAnalysis").mockResolvedValue(undefined);
+  const onDiskAnalysisProgressSpy = vi
+    .spyOn(bridge, "onDiskAnalysisProgress")
+    .mockReturnValue(() => {});
+  const onScanProgressSpy = vi
+    .spyOn(bridge, "onScanProgress")
+    .mockReturnValue(() => {});
+  const undoExecutionItemSpy = vi
+    .spyOn(bridge, "undoExecutionItem")
+    .mockResolvedValue(sampleExecutionDetail({ applied: 0, restorable: 0, restored: 1 }));
+  const quarantineSummarySpy = vi.spyOn(bridge, "quarantineSummary").mockResolvedValue({
+    items: 2,
+    bytes: 2048,
+    executions: 1,
+    oldestAt: "2026-12-18T10:00:00.000Z",
+  });
+  const exportProfileBundleSpy = vi.spyOn(bridge, "exportProfileBundle").mockResolvedValue({
+    path: "C:\\Users\\test\\kustos-profile.json",
+    profile: "both",
+    ruleOverrides: 0,
+    customRules: 1,
+    scanRoots: 0,
+    protectedExts: 0,
+    appearanceMode: "light",
+  });
+  const importProfileBundleSpy = vi.spyOn(bridge, "importProfileBundle").mockResolvedValue({
+    path: "C:\\Users\\test\\kustos-profile.json",
+    profile: "developer",
+    ruleOverrides: 1,
+    customRules: 1,
+    scanRoots: 0,
+    protectedExts: 0,
+    appearanceMode: "blush",
+  });
+  const testCustomRuleSpy = vi.spyOn(bridge, "testCustomRule").mockResolvedValue({
+    matchedCount: 3,
+    matchedBytes: 4096,
+    samplePaths: ["D:\\Projects\\MyApp\\logs\\old.log"],
+    warnings: [],
+    truncated: false,
+    durationMs: 12,
+  });
+  const listCustomRulesSpy = vi.spyOn(bridge, "listCustomRules").mockResolvedValue([]);
+  const saveCustomRuleSpy = vi.spyOn(bridge, "saveCustomRule").mockResolvedValue(samplePolicySettings());
+  const deleteCustomRuleSpy = vi.spyOn(bridge, "deleteCustomRule").mockResolvedValue(samplePolicySettings());
+  const generateCustomRuleDraftSpy = vi
+    .spyOn(bridge, "generateCustomRuleDraft")
+    .mockResolvedValue({
+      rule: {
+        id: "",
+        name: "MyApp logs",
+        description: "Matches .log files older than 14d under D:\\Projects\\MyApp\\logs.",
+        category: "diagnostics",
+        scope: Scope.ScopeFile,
+        paths: ["D:\\Projects\\MyApp\\logs"],
+        minAge: "14d",
+        extensions: [".log"],
+        risk: Risk.RiskSafe,
+        enabled: true,
+      },
+      rawJson: '{\n  "id": "custom.myapp-logs"\n}',
+      autoTags: ["name", "scope", "risk", "minAge", "extensions", "description"],
+      notes: ["Inferred file scope, .log extension, 14d age and safe risk from logs directory."],
+    });
+  const onlineStatusSpy = vi.spyOn(bridge, "onlineStatus").mockResolvedValue({
+    available: false,
+    mode: "offline" as never,
+    providerName: "Local only",
+    supportsSync: false,
+    supportsPackHub: false,
+    offlineNotice: "No online provider is configured. Kustos runs entirely offline on this device.",
+  });
+  const getAppearanceSpy = vi.spyOn(bridge, "getAppearance").mockResolvedValue({
+    mode: "light",
+    fontSize: "default",
+    accent: "#2563eb",
+    wallpaperDataUrl: "",
+    wallpaperName: "",
+    wallpaperScrim: 0.72,
+    wallpaperBlur: 0,
+    persisted: true,
+  });
+  const setAppearanceSpy = vi.spyOn(bridge, "setAppearance").mockResolvedValue({
+    mode: "light",
+    fontSize: "default",
+    accent: "#2563eb",
+    wallpaperDataUrl: "",
+    wallpaperName: "",
+    wallpaperScrim: 0.72,
+    wallpaperBlur: 0,
+    persisted: true,
+  });
   return {
     infoSpy,
     presetsSpy,
@@ -462,5 +628,29 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     diffUserPackVersionsSpy,
     scopeSpy,
     riskSpy,
+    listVolumesSpy,
+    analyseVolumeSpy,
+    relocationSuggestionsSpy,
+    openDataFolderSpy,
+    revealPathSpy,
+    pickFileSpy,
+    pickDirectorySpy,
+    pickSaveFileSpy,
+    cancelExecutionSpy,
+    cancelDiskAnalysisSpy,
+    onDiskAnalysisProgressSpy,
+    onScanProgressSpy,
+    undoExecutionItemSpy,
+    quarantineSummarySpy,
+    exportProfileBundleSpy,
+    importProfileBundleSpy,
+    testCustomRuleSpy,
+    listCustomRulesSpy,
+    saveCustomRuleSpy,
+    deleteCustomRuleSpy,
+    generateCustomRuleDraftSpy,
+    onlineStatusSpy,
+    getAppearanceSpy,
+    setAppearanceSpy,
   };
 }

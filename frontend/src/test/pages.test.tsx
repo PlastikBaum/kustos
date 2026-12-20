@@ -38,6 +38,57 @@ describe("application pages", () => {
     expect(onPlanBuilt).toHaveBeenCalledWith(plan);
   });
 
+  it("filters scan result items by search query, risk, rule and size", async () => {
+    const user = userEvent.setup();
+    const basePage = sampleScanPage();
+    const first = basePage.candidates![0];
+    const second = {
+      ...first,
+      id: "cand_test_2",
+      path: "C:\\Users\\alice\\AppData\\Local\\npm-cache\\large.tgz",
+      risk: Risk.RiskCaution,
+      size: 15 * 1024 * 1024,
+      ruleIds: ["dev.npm-cache"],
+    };
+    vi.spyOn(bridge, "getScanPage").mockResolvedValue({
+      ...basePage,
+      total: 2,
+      candidates: [first, second],
+      breakdown: {
+        byRule: [
+          { ruleId: "dev.npm-cache", candidates: 1, bytes: 15 * 1024 * 1024, risk: Risk.RiskCaution },
+          { ruleId: "core.temp", candidates: 1, bytes: 1024, risk: Risk.RiskSafe },
+        ],
+        riskSafeBytes: 1024,
+        riskCautionBytes: 15 * 1024 * 1024,
+        riskDangerousBytes: 0,
+        riskProtectedBytes: 0,
+      },
+    });
+
+    render(<ScanPage presets={samplePresets()} initialScanId="scan_ui" onPlanBuilt={vi.fn()} />);
+    expect(await screen.findByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText("Filter by risk"), Risk.RiskSafe);
+    expect(screen.getByRole("checkbox", { name: /cache\.bin/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /large\.tgz/ })).toBeNull();
+
+    // Clicking a Caution rule in composition automatically clears the conflicting Safe risk filter.
+    await user.click(screen.getByRole("button", { name: /dev\.npm-cache/ }));
+    expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /cache\.bin/ })).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Minimum size"), String(100 * 1024 * 1024));
+    expect(screen.getByText("No items match these filters.")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Remove minimum size filter" }));
+    expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
+
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
+    expect(screen.getByRole("checkbox", { name: /cache\.bin/ })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
+  });
+
   it("confirms the exact phrase and quarantines the plan", async () => {
     const user = userEvent.setup();
     const plan = samplePlan();

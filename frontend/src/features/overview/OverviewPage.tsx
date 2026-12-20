@@ -1,16 +1,34 @@
-import { Button } from "../../components/ui";
-import type { Info, Plan, PresetSummary } from "../../lib/bridge";
-import { shortHash } from "../../lib/format";
+import { useState } from "react";
+import { Badge, Button } from "../../components/ui";
+import {
+  type Info,
+  type Plan,
+  type PolicySettings,
+  type PresetSummary,
+  type QuarantineSummary,
+  type ScanListEntry,
+  type VolumeUsage,
+} from "../../lib/bridge";
+import { formatBytes, formatDateTime, shortHash } from "../../lib/format";
+import type { StorageTab } from "../storage/StorageAnalysisWindow";
 
 type WorkflowTone = "success" | "info" | "warning";
 
 type Props = {
   info: Info;
   presets: PresetSummary[];
+  policy?: PolicySettings | null;
+  quarantineSummary?: QuarantineSummary | null;
+  volumes?: VolumeUsage[];
+  recentScans?: ScanListEntry[];
   plan: Plan | null;
+  executionStrategy?: string;
   onOpenScan: () => void;
+  onOpenHistoryScan?: (scanID: string) => void;
   onOpenReview: () => void;
   onOpenRules: () => void;
+  onOpenSettingsExecution?: () => void;
+  onOpenStorageAnalysis?: (mountPoint?: string, tab?: StorageTab) => void;
 };
 
 const workflow: { step: string; title: string; detail: string; status: string; tone: WorkflowTone }[] = [
@@ -38,33 +56,54 @@ const workflow: { step: string; title: string; detail: string; status: string; t
   {
     step: "04",
     title: "Execute and verify",
-    detail: "Journaled file actions, verification and undo are not implemented yet.",
-    status: "Not available",
-    tone: "warning",
+    detail: "Move confirmed items to Kustos quarantine or Windows Recycle Bin with audit logging.",
+    status: "Available",
+    tone: "success",
   },
 ];
 
 export default function OverviewPage({
   info,
   presets,
+  policy = null,
+  quarantineSummary = null,
+  volumes = [],
+  recentScans = [],
   plan,
+  executionStrategy = "quarantine",
   onOpenScan,
+  onOpenHistoryScan,
   onOpenReview,
   onOpenRules,
+  onOpenSettingsExecution,
+  onOpenStorageAnalysis,
 }: Props) {
+  const [showWorkflow, setShowWorkflow] = useState(false);
+
+  const recycleBin = executionStrategy === "recycle-bin";
+  const latestScan = recentScans[0] ?? null;
+  const totalFree = volumes.reduce((sum, v) => sum + v.freeBytes, 0);
+  const totalCapacity = volumes.reduce((sum, v) => sum + v.totalBytes, 0);
+  const driveC = volumes.find((v) => v.mountPoint.toUpperCase().startsWith("C:"));
+
+  const allRules = policy?.rules ?? [];
+  const enabledRuleCount = allRules.filter((r) => r.enabled).length;
+  const totalRuleCount = allRules.length || info.ruleCount;
+
   return (
     <>
       <section className="section overview-head">
         <div>
-          <p className="eyebrow">Workspace</p>
           <h2>Local cleanup workspace</h2>
           <p className="muted overview-lede">
-            Read-only discovery and explicit plan confirmation for this Windows user. No file
-            changes are possible in this build.
+            Read-only scanning, immutable plans, and explicit confirmation for this Windows user.
+            Files are never changed without a confirmed plan.
           </p>
         </div>
         <div className="hero-actions">
-          <Button variant="primary" onClick={onOpenScan}>Open scan</Button>
+          <Button variant="primary" onClick={onOpenScan}>
+            Open scan
+          </Button>
         </div>
       </section>
 
@@ -76,89 +115,227 @@ export default function OverviewPage({
               <h3>Plan {shortHash(plan.hash, 16)} is waiting for review</h3>
               <p className="muted">
                 The frozen selection is ready. Open it as a separate task to inspect preconditions
-                and confirmation without mixing it into the Overview.
+                and confirmation.
               </p>
             </div>
-            <Button variant="primary" onClick={onOpenReview}>Open review</Button>
+            <Button variant="primary" onClick={onOpenReview}>
+              Open review
+            </Button>
           </div>
         </section>
       ) : null}
 
       <section className="metric-band" aria-label="Workspace summary">
-        <article className="metric">
-          <span className="metric-label">Build</span>
-          <strong>{info.version}</strong>
-          <span className="metric-note">local desktop build</span>
-        </article>
-        <article className="metric">
-          <span className="metric-label">Rule packs</span>
-          <strong>{info.presetCount}</strong>
-          <span className="metric-note">{info.presetCount === 1 ? "embedded preset" : "embedded presets"}</span>
-        </article>
-        <article className="metric">
-          <span className="metric-label">Rules</span>
-          <strong>{info.ruleCount}</strong>
-          <span className="metric-note">declarative Regelwerk rules</span>
-        </article>
-        <article className="metric">
-          <span className="metric-label">Execution</span>
-          <strong>Off</strong>
-          <span className="metric-note">review only in this build</span>
-        </article>
+        <button
+          type="button"
+          className="metric metric--interactive"
+          onClick={() => onOpenStorageAnalysis?.(driveC?.mountPoint ?? volumes[0]?.mountPoint, "categories")}
+        >
+          <span className="metric-label">Storage free</span>
+          <strong>{totalCapacity > 0 ? formatBytes(totalFree) : "—"}</strong>
+          <span className="metric-note">
+            {driveC
+              ? `Drive C: ${formatBytes(driveC.freeBytes)} free`
+              : `${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"}`}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="metric metric--interactive"
+          onClick={() => {
+            if (latestScan && onOpenHistoryScan) {
+              onOpenHistoryScan(latestScan.scanId);
+            } else {
+              onOpenScan();
+            }
+          }}
+        >
+          <span className="metric-label">Last scan matched</span>
+          <strong>
+            {latestScan ? formatBytes(latestScan.candidateSummary.bytes) : "No scan yet"}
+          </strong>
+          <span className="metric-note">
+            {latestScan
+              ? `${latestScan.candidateSummary.candidates} items · reopen scan`
+              : "run a read-only scan"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="metric metric--interactive"
+          onClick={() => onOpenSettingsExecution?.()}
+        >
+          <span className="metric-label">
+            {recycleBin ? "Execution mode" : "Held in quarantine"}
+          </span>
+          <strong>
+            {recycleBin
+              ? "Recycle Bin"
+              : quarantineSummary && quarantineSummary.items > 0
+                ? formatBytes(quarantineSummary.bytes)
+                : "Empty"}
+          </strong>
+          <span className="metric-note">
+            {recycleBin
+              ? "restorable in Explorer"
+              : quarantineSummary && quarantineSummary.items > 0
+                ? `${quarantineSummary.items} item${quarantineSummary.items === 1 ? "" : "s"} · manage in Settings`
+                : "0 quarantined items"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="metric metric--interactive"
+          onClick={onOpenRules}
+        >
+          <span className="metric-label">Active rules</span>
+          <strong>
+            {enabledRuleCount} / {totalRuleCount}
+          </strong>
+          <span className="metric-note">
+            across {presets.length || info.presetCount} Regelwerk packs
+          </span>
+        </button>
       </section>
 
-      <section className="section">
-        <div className="panel-head">
-          <div>
-            <p className="eyebrow">Pipeline</p>
-            <h3>Available path</h3>
-          </div>
-        </div>
-        <div className="workflow-list">
-          {workflow.map((item) => (
-            <div className="workflow-row" key={item.step}>
-              <span className="workflow-step">{item.step}</span>
-              <div className="workflow-detail">
-                <strong>{item.title}</strong>
-                <p>{item.detail}</p>
-              </div>
-              <span className={`workflow-status workflow-status--${item.tone}`}>
-                <span className="workflow-status__dot" aria-hidden="true" />
-                {item.status}
-              </span>
+      {volumes.length > 0 ? (
+        <section className="section" aria-label="Disk storage">
+          <div className="panel-head">
+            <div>
+              <h3>Disk storage</h3>
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="panel-head">
-          <div>
-            <p className="eyebrow">Regelwerk</p>
-            <h3>Installed presets</h3>
+            <div className="overview-disk-head-actions">
+              <span className="muted volume-summary-meta">
+                {formatBytes(totalFree)} free of {formatBytes(totalCapacity)} across{" "}
+                {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}
+              </span>
+              {onOpenStorageAnalysis ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpenStorageAnalysis(driveC?.mountPoint ?? volumes[0].mountPoint, "relocations")}
+                >
+                  Relocation advice
+                </Button>
+              ) : null}
+            </div>
           </div>
+          <div className="volume-list">
+            {volumes.map((volume) => {
+              const pct = Math.max(0, Math.min(100, volume.usedPercent));
+              const fillTone =
+                pct >= 92
+                  ? "volume-bar__fill--danger"
+                  : pct >= 80
+                    ? "volume-bar__fill--warning"
+                    : "";
+
+              return (
+                <div className="volume-row" key={volume.mountPoint}>
+                  <div className="volume-row__head">
+                    <div className="volume-row__identity">
+                      <strong className="mono">{volume.mountPoint}</strong>
+                      {volume.label ? <span>{volume.label}</span> : null}
+                      {volume.fileSystem ? <span className="pill">{volume.fileSystem}</span> : null}
+                    </div>
+                    <div className="volume-row__stats">
+                      <strong>{formatBytes(volume.freeBytes)} free</strong>
+                      <span className="muted">
+                        {formatBytes(volume.usedBytes)} / {formatBytes(volume.totalBytes)} (
+                        {pct.toFixed(1)}%)
+                      </span>
+                      {onOpenStorageAnalysis ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onOpenStorageAnalysis(volume.mountPoint, "categories")}
+                        >
+                          Analyse
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="volume-bar" aria-hidden="true">
+                    <span
+                      className={`volume-bar__fill ${fillTone}`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      {recentScans.length > 0 ? (
+        <section className="section" aria-label="Recent scans">
+          <div className="panel-head">
+            <h3>Recent scans</h3>
+            <Button variant="ghost" size="sm" onClick={onOpenScan}>
+              New scan
+            </Button>
+          </div>
+          <div className="history-list">
+            {recentScans.slice(0, 3).map((scan) => (
+              <div key={scan.scanId} className="history-row">
+                <div className="history-row__identity">
+                  <span className="mono">{scan.scanId}</span>
+                  <span className="muted">{formatDateTime(scan.startedAt)}</span>
+                </div>
+                <div className="history-row__meta">
+                  <Badge tone="neutral">
+                    {scan.candidateSummary.candidates} items ·{" "}
+                    {formatBytes(scan.candidateSummary.bytes)}
+                  </Badge>
+                  {onOpenHistoryScan ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onOpenHistoryScan(scan.scanId)}
+                    >
+                      Reopen
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="section overview-workflow-disclosure">
+        <div className="panel-head">
+          <button
+            type="button"
+            className="overview-disclosure-btn"
+            aria-expanded={showWorkflow}
+            onClick={() => setShowWorkflow((open) => !open)}
+          >
+            <span>{showWorkflow ? "▾" : "▸"} How Kustos works (4-step safety pipeline)</span>
+          </button>
           <Button variant="ghost" size="sm" onClick={onOpenRules}>
             Manage Regelwerk
           </Button>
         </div>
-        {presets.length === 0 ? (
-          <p className="muted">No presets are loaded.</p>
-        ) : (
-          <ul className="preset-snapshot" aria-label="Installed presets">
-            {presets.map((preset) => (
-              <li key={preset.id} className="preset-snapshot__row">
-                <div className="preset-snapshot__identity">
-                  <strong>{preset.name}</strong>
-                  <span className="mono">{preset.id}</span>
+        {showWorkflow ? (
+          <div className="steps">
+            {workflow.map((item) => (
+              <div className="step" key={item.step}>
+                <div className="step__head">
+                  <span className="step__index">{item.step}</span>
+                  <strong>{item.title}</strong>
+                  <span className={`step__dot step__dot--${item.tone}`} aria-hidden="true" />
                 </div>
-                <span className="muted">v{preset.version}</span>
-                <span className="muted">{preset.ruleCount} rules</span>
-              </li>
+                <p className="muted">{item.detail}</p>
+              </div>
             ))}
-          </ul>
-        )}
+          </div>
+        ) : null}
       </section>
     </>
   );
 }
-

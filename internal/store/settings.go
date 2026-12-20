@@ -13,7 +13,7 @@ import (
 
 const (
 	// SettingsVersion is the current on-disk settings schema version.
-	SettingsVersion = 6
+	SettingsVersion = 7
 	settingsFile    = "settings.json"
 	dataDirName     = "Kustos"
 
@@ -38,6 +38,47 @@ const (
 // ErrSettingsCorrupt marks a settings file that cannot be parsed or validated.
 var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 
+// AppearanceSettings persists user theme, font scale, accent colour, and
+// optional local wallpaper metadata. The wallpaper image bytes live in a
+// sibling file under the Kustos data directory rather than inside settings.json.
+type AppearanceSettings struct {
+	Mode           string  `json:"mode,omitempty"`
+	FontSize       string  `json:"fontSize,omitempty"`
+	Accent         string  `json:"accent,omitempty"`
+	WallpaperFile  string  `json:"wallpaperFile,omitempty"`
+	WallpaperName  string  `json:"wallpaperName,omitempty"`
+	WallpaperScrim float64 `json:"wallpaperScrim,omitempty"`
+	WallpaperBlur  int     `json:"wallpaperBlur,omitempty"`
+}
+
+// WindowSettings persists desktop window dimensions and maximised state.
+type WindowSettings struct {
+	Width     int  `json:"width,omitempty"`
+	Height    int  `json:"height,omitempty"`
+	Maximised bool `json:"maximised,omitempty"`
+}
+
+// DefaultAppearanceSettings returns the default refreshing Light theme.
+func DefaultAppearanceSettings() AppearanceSettings {
+	return AppearanceSettings{
+		Mode:           "light",
+		FontSize:       "default",
+		Accent:         "#2563eb",
+		WallpaperScrim: 0.72,
+		WallpaperBlur:  0,
+	}
+}
+
+// ValidThemeMode reports whether mode is a supported surface theme.
+func ValidThemeMode(mode string) bool {
+	return mode == "light" || mode == "blush" || mode == "dark"
+}
+
+// ValidFontSize reports whether size is a supported UI text scale preset.
+func ValidFontSize(size string) bool {
+	return size == "compact" || size == "default" || size == "large" || size == "xlarge"
+}
+
 // Settings is the local, user-owned configuration. RuleOverrides are the
 // complete policy overrides; unknown targets and risk lowers are validated by
 // the policy resolver before SaveSettings is called.
@@ -50,6 +91,8 @@ type Settings struct {
 	ScanRoots               []string              `json:"scanRoots,omitempty"`
 	ProtectedExtensions     []string              `json:"protectedExtensions,omitempty"`
 	RuleOverrides           []domain.RuleOverride `json:"ruleOverrides,omitempty"`
+	Appearance              *AppearanceSettings   `json:"appearance,omitempty"`
+	Window                  *WindowSettings       `json:"window,omitempty"`
 }
 
 // DefaultSettings returns an empty user settings document.
@@ -86,6 +129,14 @@ func (s Settings) Clone() Settings {
 	cloned.RuleOverrides = make([]domain.RuleOverride, len(s.RuleOverrides))
 	for index, override := range s.RuleOverrides {
 		cloned.RuleOverrides[index] = cloneOverride(override)
+	}
+	if s.Appearance != nil {
+		cp := *s.Appearance
+		cloned.Appearance = &cp
+	}
+	if s.Window != nil {
+		cp := *s.Window
+		cloned.Window = &cp
 	}
 	return cloned
 }
@@ -138,6 +189,17 @@ func (s Settings) Validate() error {
 		seen[key] = true
 		if override.Risk != nil && !override.Risk.Valid() {
 			return fmt.Errorf("rule override for %s has invalid risk %q", key, *override.Risk)
+		}
+	}
+	if s.Appearance != nil {
+		if s.Appearance.Mode != "" && !ValidThemeMode(s.Appearance.Mode) {
+			return fmt.Errorf("invalid appearance mode %q", s.Appearance.Mode)
+		}
+		if s.Appearance.FontSize != "" && !ValidFontSize(s.Appearance.FontSize) {
+			return fmt.Errorf("invalid appearance fontSize %q", s.Appearance.FontSize)
+		}
+		if s.Appearance.WallpaperFile != "" && (strings.ContainsAny(s.Appearance.WallpaperFile, `/\`) || s.Appearance.WallpaperFile == "..") {
+			return fmt.Errorf("invalid wallpaper file name %q", s.Appearance.WallpaperFile)
 		}
 	}
 	return nil
@@ -235,7 +297,7 @@ func (s *Store) SaveSettings(settings Settings) error {
 // NormalizeSettings fills defaults, migrates older versions and normalizes
 // user-entered roots/extensions without discarding meaningful data.
 func NormalizeSettings(settings Settings) Settings {
-	if settings.Version <= 5 {
+	if settings.Version <= 6 {
 		settings.Version = SettingsVersion
 	}
 	if settings.Profile == "" {

@@ -50,6 +50,73 @@ type QuarantineCleanupResult struct {
 	Bytes  int64 `json:"bytes"`
 }
 
+// QuarantineSummary reports how much disk space and how many active items are
+// currently held inside Kustos quarantine across all executions.
+type QuarantineSummary struct {
+	Items      int       `json:"items"`
+	Bytes      int64     `json:"bytes"`
+	Executions int       `json:"executions"`
+	OldestAt   time.Time `json:"oldestAt,omitempty"`
+}
+
+// QuarantineSummary scans append-only execution journals to count active
+// (applied, non-restored, non-purged) Kustos quarantine items.
+func (e *QuarantineExecutor) QuarantineSummary() (QuarantineSummary, error) {
+	summary := QuarantineSummary{}
+	entries, err := e.journal.List()
+	if err != nil {
+		return summary, err
+	}
+	seenExecution := make(map[string]bool)
+	for _, listed := range entries {
+		if seenExecution[listed.ExecutionID] {
+			continue
+		}
+		seenExecution[listed.ExecutionID] = true
+		executionEntries, err := e.journal.Read(listed.ExecutionID)
+		if err != nil {
+			return QuarantineSummary{}, err
+		}
+		lastByCandidate := make(map[string]JournalEntry)
+		applicationByCandidate := make(map[string]JournalEntry)
+		for _, entry := range executionEntries {
+			if entry.CandidateID == "" {
+				continue
+			}
+			lastByCandidate[entry.CandidateID] = entry
+			if entry.Status == JournalApplied && entry.Action == store.ExecutionStrategyQuarantine {
+				applicationByCandidate[entry.CandidateID] = entry
+			}
+		}
+		execHasActive := false
+		for candidateID, last := range lastByCandidate {
+			if last.Status == JournalRolledBack || last.Status == JournalPurged {
+				continue
+			}
+			application, ok := applicationByCandidate[candidateID]
+			if !ok || application.Destination == "" {
+				continue
+			}
+			if !e.isQuarantinePath(application.Source, application.Destination) {
+				continue
+			}
+			if _, statErr := e.fs.Stat(context.Background(), application.Destination); statErr != nil {
+				continue
+			}
+			execHasActive = true
+			summary.Items++
+			summary.Bytes += application.Size
+			if summary.OldestAt.IsZero() || application.Timestamp.Before(summary.OldestAt) {
+				summary.OldestAt = application.Timestamp
+			}
+		}
+		if execHasActive {
+			summary.Executions++
+		}
+	}
+	return summary, nil
+}
+
 // PreviewQuarantineCleanup finds applied quarantine items older than the
 // configured retention window. It is pure: no file or journal is modified.
 func (e *QuarantineExecutor) PreviewQuarantineCleanup(retentionDays int) (QuarantineCleanupPreview, error) {
@@ -111,7 +178,7 @@ func (e *QuarantineExecutor) previewCleanup(retentionDays int, now time.Time) (Q
 			if last.Status != JournalApplied || last.Action != store.ExecutionStrategyQuarantine {
 				continue
 			}
-			if application.Destination == "" || !pathWithin(e.quarantineRoot, application.Destination) {
+			if application.Destination == "" || !e.isQuarantinePath(application.Source, application.Destination) {
 				continue
 			}
 			if application.Timestamp.After(preview.Cutoff) {
@@ -177,7 +244,7 @@ func (e *QuarantineExecutor) PurgeExpiredQuarantine(ctx context.Context, phrase 
 		if err := e.append(entry); err != nil {
 			return result, err
 		}
-		if !pathWithin(e.quarantineRoot, application.Destination) {
+		if !e.isQuarantinePath(application.Source, application.Destination) {
 			result.Failed++
 			if err := e.append(e.purgeEntry(application, JournalPurgeFailed, "quarantine path is outside the quarantine root")); err != nil {
 				return result, err

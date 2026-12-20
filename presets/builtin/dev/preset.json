@@ -130,6 +130,84 @@
       "suggestedAction": "recycle",
       "enabledByDefault": true,
       "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "dev.cargo-registry-cache",
+      "revision": 1,
+      "name": "Cargo registry cache",
+      "description": "Downloaded Rust crate archives and extracted registry sources.",
+      "category": "dev",
+      "scope": "tree",
+      "paths": [
+        "%USERPROFILE%\\.cargo\\registry\\cache",
+        "%USERPROFILE%\\.cargo\\registry\\src"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "dev.gradle-caches",
+      "revision": 1,
+      "name": "Gradle caches",
+      "description": "Gradle dependency and build caches. Re-downloaded on the next Gradle build.",
+      "category": "dev",
+      "scope": "tree",
+      "paths": ["%USERPROFILE%\\.gradle\\caches"],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "dev.go-mod-cache",
+      "revision": 1,
+      "name": "Go module download cache",
+      "description": "Go module zip download cache only; extracted module sources are left untouched.",
+      "category": "dev",
+      "scope": "tree",
+      "paths": ["%USERPROFILE%\\go\\pkg\\mod\\cache"],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "dev.pnpm-store",
+      "revision": 1,
+      "name": "pnpm global store",
+      "description": "pnpm content-addressable package store. Disabled by default; projects may require pnpm install afterwards.",
+      "category": "dev",
+      "scope": "tree",
+      "paths": ["%LOCALAPPDATA%\\pnpm\\store"],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": false,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "dev.huggingface-cache",
+      "revision": 1,
+      "name": "Hugging Face model cache",
+      "description": "Downloaded AI model weights in the Hugging Face hub cache. Large downloads; disabled by default.",
+      "category": "dev",
+      "scope": "tree",
+      "paths": ["%USERPROFILE%\\.cache\\huggingface\\hub"],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false },
+      "suggestedAction": "recycle",
+      "enabledByDefault": false,
+      "source": { "kind": "builtin", "reviewed": true }
     }
   ]
 }

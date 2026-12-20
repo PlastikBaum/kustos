@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	appcore "kustos/internal/app"
 )
@@ -55,30 +56,59 @@ func main() {
 		Windows: windowsOptions,
 	})
 
-	applicationInstance.Window.NewWithOptions(application.WebviewWindowOptions{
+	appearance := service.GetAppearance()
+	winState := service.GetWindowState()
+
+	bgColour := application.NewRGB(255, 255, 255)
+	winTheme := application.Light
+	switch appearance.Mode {
+	case "blush":
+		bgColour = application.NewRGB(255, 251, 252)
+		winTheme = application.Light
+	case "dark":
+		bgColour = application.NewRGB(20, 21, 23)
+		winTheme = application.Dark
+	}
+
+	startState := application.WindowStateNormal
+	if winState.Maximised {
+		startState = application.WindowStateMaximised
+	}
+
+	mainWindow := applicationInstance.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Kustos",
-		Width:            1280,
-		Height:           820,
+		Width:            winState.Width,
+		Height:           winState.Height,
 		MinWidth:         960,
 		MinHeight:        640,
+		StartState:       startState,
 		Frameless:        true,
-		BackgroundColour: application.NewRGB(13, 16, 20),
+		BackgroundColour: bgColour,
 		URL:              "/",
 		Windows: application.WindowsWindow{
-			Theme: application.Dark,
+			Theme: winTheme,
 			CustomTheme: application.ThemeSettings{
 				DarkModeActive: &application.WindowTheme{
-					TitleBarColour:  colorRef(11, 14, 18),
-					TitleTextColour: colorRef(238, 242, 246),
-					BorderColour:    colorRef(26, 32, 41),
+					TitleBarColour:  colorRef(16, 17, 19),
+					TitleTextColour: colorRef(236, 238, 241),
+					BorderColour:    colorRef(40, 44, 52),
 				},
 				DarkModeInactive: &application.WindowTheme{
-					TitleBarColour:  colorRef(11, 14, 18),
-					TitleTextColour: colorRef(154, 165, 180),
-					BorderColour:    colorRef(26, 32, 41),
+					TitleBarColour:  colorRef(16, 17, 19),
+					TitleTextColour: colorRef(152, 160, 170),
+					BorderColour:    colorRef(40, 44, 52),
 				},
 			},
 		},
+	})
+
+	mainWindow.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) {
+		maximised := mainWindow.IsMaximised()
+		w, h := mainWindow.Size()
+		if maximised {
+			w, h = winState.Width, winState.Height
+		}
+		_ = service.SaveWindowState(w, h, maximised)
 	})
 
 	if err := applicationInstance.Run(); err != nil {

@@ -5,20 +5,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 7px 14px;
-  border: 0;
+  gap: 6px;
+  min-height: 2.2rem;
+  padding: 0.42rem 0.85rem;
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
   background: var(--ui-bg);
   color: var(--text);
-  font: 600 12px/1.2 var(--font-sans);
+  font: 500 0.9rem/1.25 var(--font-sans);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease, color var(--motion-fast) ease;
 }
 
 .k-button:hover:not(:disabled) {
   background: var(--ui-bg-hover);
+  border-color: var(--ui-border-strong);
 }
 
 .k-button:active:not(:disabled) {
@@ -27,7 +28,7 @@
 
 .k-button:focus-visible {
   outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .k-button:disabled {
@@ -36,37 +37,43 @@
 }
 
 .k-button--sm {
-  min-height: 30px;
-  padding: 5px 10px;
-  font-size: 11px;
+  min-height: 1.85rem;
+  padding: 0.28rem 0.65rem;
+  font-size: 0.82rem;
 }
 
 .k-button--primary {
+  border-color: transparent;
   background: var(--accent);
-  color: #15181c;
+  color: var(--accent-on);
 }
 
 .k-button--primary:hover:not(:disabled) {
-  background: #efc784;
+  border-color: transparent;
+  background: var(--accent-hover);
 }
 
 .k-button--ghost {
+  border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
 
 .k-button--ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.045);
+  border-color: transparent;
+  background: var(--surface-hover);
   color: var(--text);
 }
 
 .k-button--danger {
+  border-color: rgba(224, 108, 108, 0.3);
   background: var(--ui-danger-bg);
   color: var(--danger);
 }
 
 .k-button--danger:hover:not(:disabled) {
-  background: rgba(224, 141, 141, 0.2);
+  border-color: rgba(224, 108, 108, 0.48);
+  background: rgba(224, 108, 108, 0.2);
 }
 
 .k-button.is-loading {
@@ -85,20 +92,21 @@
 .k-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
-  padding: 3px 9px;
+  min-height: 1.4rem;
+  padding: 0.14rem 0.5rem;
   border: 1px solid var(--ui-border);
-  border-radius: 999px;
+  border-radius: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 0.78rem;
+  font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .k-badge--accent {
-  border-color: rgba(228, 182, 109, 0.35);
+  border-color: rgba(59, 118, 225, 0.35);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .k-badge--info {
@@ -107,27 +115,27 @@
 
 .k-badge--success,
 .k-badge--safe {
-  border-color: rgba(143, 201, 165, 0.35);
+  border-color: rgba(91, 185, 139, 0.32);
   background: var(--ui-success-bg);
   color: var(--safe);
 }
 
 .k-badge--warning,
 .k-badge--caution {
-  border-color: rgba(225, 182, 109, 0.35);
+  border-color: rgba(217, 164, 65, 0.32);
   background: var(--ui-warning-bg);
   color: var(--caution);
 }
 
 .k-badge--danger,
 .k-badge--dangerous {
-  border-color: rgba(224, 141, 141, 0.4);
+  border-color: rgba(224, 108, 108, 0.36);
   background: var(--ui-danger-bg);
   color: var(--danger);
 }
 
 .k-badge--protected {
-  border-color: rgba(169, 182, 199, 0.35);
+  border-color: rgba(143, 157, 178, 0.32);
   color: var(--protected);
 }
 
@@ -151,11 +159,11 @@
    when a candidate checkbox near the viewport edge was clicked. */
 .k-checkbox__input {
   position: absolute;
-  top: 1px;
+  top: 2px;
   left: 0;
   z-index: 1;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   margin: 0;
   opacity: 0;
   cursor: pointer;
@@ -169,25 +177,25 @@
   display: grid;
   place-items: center;
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 5px;
-  background: var(--ui-bg);
-  transition: background 140ms ease, border-color 140ms ease;
+  border-radius: 4px;
+  background: var(--ui-input-bg);
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
 }
 
 .k-checkbox__box svg {
-  width: 13px;
-  height: 13px;
+  width: 11px;
+  height: 11px;
   fill: none;
-  stroke: #15181c;
+  stroke: var(--accent-on);
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 2.2;
+  stroke-width: 2.3;
   opacity: 0;
-  transition: opacity 100ms ease;
+  transition: opacity 90ms ease;
 }
 
 .k-checkbox__input:checked + .k-checkbox__box {
@@ -212,13 +220,13 @@
 }
 
 .k-checkbox__label {
-  font-size: 13px;
+  font-size: 0.94rem;
 }
 
 .k-checkbox__description {
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 0.82rem;
+  line-height: 1.45;
 }
 
 .k-field {
@@ -228,8 +236,8 @@
 }
 
 .k-field__label {
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 0.88rem;
   font-weight: 600;
 }
 
@@ -240,8 +248,8 @@
 .k-field__hint,
 .k-field__error {
   margin: 0;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 0.82rem;
+  line-height: 1.45;
 }
 
 .k-field__hint {
@@ -254,13 +262,13 @@
 
 .k-input {
   width: 100%;
-  min-height: 36px;
-  padding: 8px 11px;
+  min-height: 2.25rem;
+  padding: 0.42rem 0.7rem;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
-  background: var(--ui-bg);
+  background: var(--ui-input-bg);
   color: var(--text);
-  font: 13px/1.4 var(--font-sans);
+  font: 0.92rem/1.4 var(--font-sans);
 }
 
 .k-input::placeholder {
@@ -269,8 +277,8 @@
 
 .k-input:focus-visible {
   outline: 2px solid var(--ui-focus);
-  outline-offset: 1px;
-  border-color: var(--ui-border-strong);
+  outline-offset: 0;
+  border-color: var(--accent);
 }
 
 .k-input.is-invalid {
@@ -278,19 +286,19 @@
 }
 
 .k-select {
-  min-height: 34px;
-  padding: 6px 10px;
+  min-height: 2.2rem;
+  padding: 0.36rem 0.68rem;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
-  background: var(--ui-bg);
+  background: var(--ui-input-bg);
   color: var(--text);
-  font: 12px/1.3 var(--font-sans);
+  font: 0.9rem/1.3 var(--font-sans);
 }
 
 .k-select:focus-visible {
   outline: 2px solid var(--ui-focus);
-  outline-offset: 1px;
-  border-color: var(--ui-border-strong);
+  outline-offset: 0;
+  border-color: var(--accent);
 }
 
 .k-select:disabled {
@@ -300,28 +308,28 @@
 
 .k-textarea {
   width: 100%;
-  min-height: 84px;
-  padding: 9px 11px;
+  min-height: 76px;
+  padding: 0.52rem 0.7rem;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm);
-  background: var(--ui-bg);
+  background: var(--ui-input-bg);
   color: var(--text);
-  font: 13px/1.5 var(--font-sans);
+  font: 0.88rem/1.5 var(--font-mono);
   resize: vertical;
 }
 
 .k-textarea:focus-visible {
   outline: 2px solid var(--ui-focus);
-  outline-offset: 1px;
-  border-color: var(--ui-border-strong);
+  outline-offset: 0;
+  border-color: var(--accent);
 }
 
 .k-progress {
   width: 100%;
-  height: 8px;
+  height: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.07);
+  border-radius: 3px;
+  background: var(--surface-active);
 }
 
 .k-progress__bar {
@@ -329,7 +337,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width 180ms ease;
+  transition: width 160ms ease;
 }
 
 .k-progress.is-indeterminate .k-progress__bar {
@@ -338,73 +346,80 @@
 }
 
 .k-empty-state {
-  padding: 42px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: linear-gradient(145deg, rgba(23, 29, 38, 0.92), rgba(14, 18, 24, 0.92));
+  padding: 24px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: transparent;
 }
 
 .k-empty-state__eyebrow {
   margin: 0;
   color: var(--faint);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.82rem;
+  font-weight: 500;
 }
 
 .k-empty-state h2 {
-  margin: 8px 0 10px;
-  font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 400;
+  margin: 4px 0 8px;
+  font-family: var(--font-sans);
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .k-empty-state__description {
-  max-width: 680px;
+  max-width: 640px;
   margin: 0;
   color: var(--muted);
+  font-size: 0.94rem;
 }
 
 .k-empty-state__actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 22px;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .k-alert {
-  padding: 13px 15px;
-  border: 1px solid var(--ui-border);
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
   border-radius: var(--radius-sm);
   background: var(--ui-info-bg);
 }
 
 .k-alert__title {
   display: block;
-  margin-bottom: 4px;
-  font-size: 12px;
+  margin-bottom: 3px;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .k-alert__body {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 0.86rem;
+  line-height: 1.5;
 }
 
 .k-alert--success {
-  border-color: rgba(143, 201, 165, 0.3);
-  background: var(--ui-success-bg);
+  border-color: rgba(91, 185, 139, 0.25);
+  border-left-color: var(--safe);
+  background: rgba(91, 185, 139, 0.08);
 }
 
 .k-alert--warning {
-  border-color: rgba(225, 182, 109, 0.3);
-  background: var(--ui-warning-bg);
+  border-color: rgba(217, 164, 65, 0.28);
+  border-left-color: var(--caution);
+  background: rgba(217, 164, 65, 0.08);
 }
 
 .k-alert--danger {
-  border-color: rgba(224, 141, 141, 0.35);
-  background: var(--ui-danger-bg);
+  border-color: rgba(224, 108, 108, 0.3);
+  border-left-color: var(--danger);
+  background: rgba(224, 108, 108, 0.09);
 }
 
 .k-kbd {
@@ -426,7 +441,7 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--muted);
-  font: 11px/1.5 var(--font-mono);
+  font: 0.84rem/1.5 var(--font-mono);
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
@@ -458,13 +473,13 @@
 .k-menu__panel {
   position: absolute;
   z-index: 60;
-  top: calc(100% + 6px);
+  top: calc(100% + 4px);
   right: 0;
-  min-width: 190px;
-  padding: 5px;
+  min-width: 192px;
+  padding: 4px;
   border: 1px solid var(--ui-border-strong);
-  border-radius: var(--radius-sm);
-  background: #12171e;
+  border-radius: var(--radius-md);
+  background: var(--panel);
   box-shadow: var(--ui-shadow);
 }
 
@@ -476,13 +491,13 @@
 .k-menu__item {
   display: block;
   width: 100%;
-  padding: 7px 10px;
+  padding: 0.45rem 0.65rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: 4px;
   background: transparent;
   color: var(--text);
   text-align: left;
-  font: 12px/1.4 var(--font-sans);
+  font: 0.88rem/1.4 var(--font-sans);
   cursor: pointer;
 }
 
@@ -506,14 +521,14 @@
 .k-tooltip__content {
   position: absolute;
   z-index: 20;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   left: 50%;
   width: max-content;
   max-width: 260px;
-  padding: 6px 9px;
+  padding: 5px 8px;
   border: 1px solid var(--ui-border-strong);
-  border-radius: 6px;
-  background: #20262f;
+  border-radius: 5px;
+  background: var(--panel-strong);
   color: var(--text);
   font-size: 11px;
   font-weight: 400;
@@ -530,23 +545,22 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(3, 5, 8, 0.7);
-  backdrop-filter: blur(6px);
+  background: var(--ui-backdrop);
 }
 
 .k-dialog {
-  width: min(100%, 560px);
-  max-height: min(84vh, 760px);
+  width: min(100%, 580px);
+  max-height: min(86vh, 780px);
   overflow: auto;
-  border: 1px solid var(--ui-border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius);
-  background: #12171e;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
+  background: var(--panel);
+  box-shadow: var(--ui-shadow);
   color: var(--text);
 }
 
 .k-dialog--sm { width: min(100%, 400px); }
-.k-dialog--lg { width: min(100%, 820px); }
+.k-dialog--lg { width: min(100%, 860px); }
 
 .k-dialog__header,
 .k-drawer__header {
@@ -554,55 +568,67 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 24px 14px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
 }
 
 .k-dialog__header h2,
 .k-drawer__header h2 {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 400;
+  font-family: var(--font-sans);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 .k-dialog__header p,
 .k-drawer__header p {
-  margin: 7px 0 0;
+  margin: 3px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.86rem;
 }
 
 .k-dialog__body,
 .k-drawer__body {
-  padding: 8px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 0.94rem;
+}
+
+.k-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .k-dialog__footer,
 .k-drawer__footer {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 15px 24px;
+  gap: 8px;
+  padding: 12px 20px;
   border-top: 1px solid var(--border);
+  background: var(--bg-deep);
 }
 
 .k-drawer-backdrop {
   place-items: stretch;
   padding: 0;
-  background: rgba(3, 5, 8, 0.55);
+  background: var(--ui-backdrop);
 }
 
 .k-drawer {
   display: flex;
   flex-direction: column;
-  width: min(100%, 520px);
+  width: min(100%, 480px);
   height: 100vh;
-  overflow: auto;
+  overflow: hidden;
   border-left: 1px solid var(--ui-border-strong);
-  background: #12171e;
-  box-shadow: -18px 0 60px rgba(0, 0, 0, 0.32);
+  background: var(--panel);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.42);
   color: var(--text);
 }
 
@@ -610,7 +636,7 @@
   justify-self: start;
   border-right: 1px solid var(--ui-border-strong);
   border-left: 0;
-  box-shadow: 18px 0 60px rgba(0, 0, 0, 0.32);
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.42);
 }
 
 .k-drawer--right {

@@ -6,6 +6,62 @@ All notable changes to Kustos are documented here. The format follows
 
 ## [Unreleased]
 
+### Atomic Operations Kernel & Windows Adapter Hardening (2026-12-21)
+
+- Introduced domain-agnostic `internal/kernel` atomic core: typed OS error classification (`ErrFileInUse`, `ErrPermissionDenied`, `ErrPathTooLong`, `ErrReparsePoint`, `ErrCrossVolume`, `ErrBoundaryViolation`), unified `EventSink` telemetry bus, `CancelHub` cooperative cancellation manager, and pluggable `DiskWalker` port.
+- Applied `internal/kernel` across `internal/app` and `app.go` so scan, disk analysis, and execution progress/cancellation all flow through one host-agnostic `EventSink` and `CancelHub`, and Disk Storage Analysis enumerates through the swappable `DiskWalker` port.
+- Hardened `internal/platform/local` Windows adapters: made `fileIdentity` lazy in `Stat` (removing per-file `CreateFileW` handles from `Walk` for faster Windows scans), applied `\\?\` extended-length path wrapping consistently in `Move`, `PermanentDelete`, and `Stat`, and mapped raw OS errors to typed kernel sentinels.
+- Extracted the standalone, zero-dependency **`Lichtjahr`** kernel (`github.com/PlastikBaum/lichtjahr`) at `D:\Projects\lichtjahr` and wired `Kustos` (`go.mod` + `internal/kernel/lichtjahr.go`) to consume it directly as its canonical atomic foundation.
+- Added automated Go import-boundary tests (`internal/kernel/architecture_test.go`) enforcing strict inward-only dependencies across `kernel`, `domain`, `engine`, and `app`.
+
+### Floating Disk Storage Analysis, Dry-Run Rule Tester, Quarantine Restore & Offline Profiles (2026-12-20)
+
+- Upgraded Disk Storage Analysis to a parallel worker pool (`min(NumCPU, 8)` workers) with higher safety limits (`30 s / 1,000,000 files`, top `50` largest files), live Wails progress streaming (`kustos:disk-analysis-progress`), and cooperative `CancelDiskAnalysis`; Scan now also streams `kustos:scan-progress` events.
+- Enhanced `Disk Storage Analysis → Largest Files` with filename/size filters plus per-file `Inspect` (inline properties), `Scan`, and `Rule` (pre-filling parent folder and extension in Regelwerk) actions, and removed the duplicate `Disk analysis` button from Overview's hero header.
+- Extracted Disk Storage Analysis into a standalone floating window (`StorageAnalysisWindow`) with drive switcher pills, extensible tabs (`Categories & Folders`, `Largest Files`, `Relocation Advice`), a sticky 3-mode deterministic breakdown (`Type` · `Extension` · `Domain`, computed in one pass with `Partial scan` signalling), cached per-drive state, and direct `Scan` / `Create rule` handoffs into Scan and Regelwerk.
+- Upgraded `Overview` with live clickable workspace health metrics (Storage free, Last scan matched, Held in quarantine, Active rules), compact drive bars with one-click `Analyse`, and a collapsible `'How Kustos works'` pipeline disclosure.
+- Added strictly read-only **`Test rule (read-only)`** dry-run preview (`TestCustomRule`) inside the Regelwerk Custom Rule editor showing match count, total size, up to 15 sample paths, and warnings before saving.
+- Added live **Quarantine storage summary** (`QuarantineSummary`, shown on Overview, Settings → Execution, and console `status`) and **single-file quarantine restore** (`UndoExecutionItem`) inside History Execution Detail.
+- Added offline **Profile Export / Import** (`ExportProfileBundle` / `ImportProfileBundle` + native `PickSaveFile`) in Settings → Profile and console (`profile export`, `profile import`) to back up and transfer theme, scan scope, rule overrides, and custom rules without a server.
+
+### Power-user keyboard controls & Command Console (2026-12-20)
+
+- Added a slim Vim-style bottom command bar (`/` or `:` in Normal mode) with `Tab` autocomplete, `↑`/`↓` history, and single-line status/chord feedback that never obscures main content.
+- Added a Chrome DevTools-style docked right-side Command Console (`Ctrl+K`, `Ctrl+Shift+P`, or topbar `Console` button) with a scrollable timestamped output log and a categorised clickable `Commands` tab.
+- Added live UI-controlling console commands for navigation (`overview`, `scan`, `rules [builtin|custom|packs|new]`, `history`, `review`, `back`, `settings [appearance|scope|profile|execution|storage]`), scan & overview actions (`scan start`, `scan cancel`, `scan preview`, `row open|close|toggle|copy|reveal [row#]`, `page next|prev|<num>`, `filter <text>`, `filter risk <level>`, `filter rule <id|all>`, `filter size <0|1mb|10mb|100mb>`, `filter clear`, `sort <default|largest|smallest|path>`, `select safe`, `select none`, `plan build`, `analyse <drive>`, `relocations`), history execution filters (`history filter|status|strategy|clear`), named field jumping (`focus <scan-filter|history-search|scope-roots|scope-ext|rule-paths|rule-name>`), appearance (`theme light|blush|dark`, `font compact|default|large|xlarge`), and workspace utilities (`status`, `reload`, `data`, `shortcuts`, `clear`, `help`, `q`).
+- Added visible page-local row numbers (`#`) and focused-row readout (`Row #N`) to the Scan results table, plus multi-pane & topmost-overlay Vim scroll routing (`Ctrl+W h/l/w`, `g w`, and click-to-focus between Main and Command Console).
+- Added global Vim Normal-mode bindings (`g o/s/r/h/v/,/g`, `j`/`k`, `Ctrl+D`/`Ctrl+U`, `G`, `H`, `r`, `?` cheatsheet, `Ctrl+F` filter focus) and Scan candidate row cursor controls (`j`/`k`, `x`/`Space`, `Enter`/`o`, `y` yank path, `e` reveal in Explorer, `n`/`p` paging). Safety gates and typed confirmation remain mandatory.
+- Fixed a DPI-triggered CSS breakpoint conflict (`max-width: 980px` vs `1080px`) that collapsed the sidebar into a topbar and destabilised console tabs on Windows scaled displays.
+
+### System persistence v7, window geometry & scan retention (2026-12-20)
+
+- Bumped `SettingsVersion` from `6` to `7` (`internal/store/settings.go`, backwards-compatible with v1–v6) to persist appearance preferences (`mode`, `fontSize`, `accent`, `wallpaperScrim`, `wallpaperBlur`, `wallpaperName`, `wallpaperFile`) and window geometry (`width`, `height`, `maximised`) in `%LOCALAPPDATA%\Kustos\settings.json`.
+- Stored custom wallpaper images atomically as sibling files (`wallpaper.<ext>`) under `%LOCALAPPDATA%\Kustos` with automatic one-time migration from WebView2 `localStorage`; appearance and window changes never alter `policySignature` or invalidate plans.
+- Restored saved window dimensions, maximised state, and theme-matched startup `BackgroundColour` / `Windows.Theme` in `main.go` to eliminate the dark startup flash.
+- Added automatic 30-scan bounded retention under `%LOCALAPPDATA%\Kustos\scans` without touching execution journals, quarantine items, or user rule packs.
+
+### Custom Regelwerk rules & Rule Generator Helper (2026-12-20)
+
+- Added a visual Custom Rules editor inside Regelwerk for creating, editing, enabling, and deleting user-authored rules without hand-writing JSON.
+- Added a deterministic backend Rule Generator Helper (`GenerateCustomRuleDraft`) that infers rule metadata from entered paths and records persisted `source.autoTags` so power users can distinguish auto-generated fields from manual edits.
+
+### Built-in pack expansion, disk analysis & execution polish (2026-12-19)
+
+- Expanded built-in Regelwerk packs from 15 to 25 rules (22 enabled by default) covering Windows, developer caches, and multi-drive scenarios.
+- Added per-drive Disk Storage Analysis (`AnalyseVolume`) on Overview with ranked category bars, interactive folder drill-down, largest-files tracer, and Drive C cache relocation advice (`RelocationSuggestions`).
+- Added per-volume quarantine handling, native Windows file/folder pickers (`PickFile`, `PickDirectory`), execution cancellation (`CancelExecution`), and post-execution volume free-space delta verification.
+- Added an offline-first `OnlineProvider` interface (`internal/app/online.go`, `docs/online-interface.md`) with `OfflineProvider` as the active default.
+
+### Native desktop UI overhaul & Settings redesign (2026-12-19)
+
+- Replaced the dark card-heavy theme with flat Light (default), Blush, and Dark themes, scalable `rem` font-size presets, custom accent colours, and local wallpaper support with adaptive frosted scrims.
+- Simplified the sidebar to `Overview`, `History`, and `Regelwerk` (merging Community into Regelwerk), added a compact Settings (`⚙`) button at the bottom of the sidebar (`Ctrl+,`), and moved Settings into a standalone tabbed dialogue.
+- Added whole-scan filtering, sorting, composition breakdown, smart Risk × Rule filter conflict resolution, and a collapsible `'Preview included rules'` section on Scan.
+
+### Documentation (2026-12-20)
+
+- Added continuously maintained issues & pitfalls log at `docs/issues-log.md`.
+
 ### MIT license and public release
 
 - Added the MIT `LICENSE` (Copyright 2026 Kustos).

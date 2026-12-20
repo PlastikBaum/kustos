@@ -60,6 +60,46 @@
       "suggestedAction": "recycle",
       "enabledByDefault": true,
       "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "office.teams-new-cache",
+      "revision": 1,
+      "name": "New Teams WebView cache",
+      "description": "WebView2 cache directories for New Microsoft Teams; sign-in and account state are not matched.",
+      "category": "office",
+      "scope": "tree",
+      "paths": [
+        "%LOCALAPPDATA%\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\Default\\Cache\\Cache_Data",
+        "%LOCALAPPDATA%\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\\EBWebView\\Default\\Code Cache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["ms-teams.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
+    },
+    {
+      "id": "office.electron-collab-caches",
+      "revision": 1,
+      "name": "Discord, Slack & Notion caches",
+      "description": "Electron cache and code-cache directories only; accounts, tokens and local databases are never matched.",
+      "category": "office",
+      "scope": "tree",
+      "paths": [
+        "%APPDATA%\\discord\\Cache\\Cache_Data",
+        "%APPDATA%\\discord\\Code Cache",
+        "%APPDATA%\\Slack\\Cache\\Cache_Data",
+        "%APPDATA%\\Slack\\Code Cache",
+        "%APPDATA%\\Notion\\Cache\\Cache_Data",
+        "%APPDATA%\\Notion\\Code Cache"
+      ],
+      "conditions": {},
+      "risk": "caution",
+      "requires": { "elevation": false, "appClosed": ["Discord.exe", "slack.exe", "Notion.exe"] },
+      "suggestedAction": "recycle",
+      "enabledByDefault": true,
+      "source": { "kind": "builtin", "reviewed": true }
     }
   ]
 }
