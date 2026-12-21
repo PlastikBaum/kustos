@@ -46,6 +46,15 @@ import StorageAnalysisWindow, {
 } from "../features/storage/StorageAnalysisWindow";
 import { formatBytes } from "../lib/format";
 import {
+  I18nProvider,
+  LOCALE_OPTIONS,
+  isValidLocaleInput,
+  localeDisplayName,
+  normalizeLocale,
+  translate,
+  type Locale,
+} from "../lib/i18n";
+import {
   applyTheme,
   isDefaultTheme,
   loadTheme,
@@ -61,6 +70,55 @@ const navSections: { id: SectionId; label: string }[] = [
   { id: "history", label: "History" },
   { id: "rules", label: "Regelwerk" },
 ];
+
+function KustosBrandMark() {
+  return (
+    <svg
+      className="sidebar-brand__svg"
+      viewBox="0 0 1024 1024"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="kustos-stem" x1="0" y1="0" x2="0.2" y2="1">
+          <stop offset="0%" stopColor="#3B6EA5" />
+          <stop offset="52%" stopColor="#274C77" />
+          <stop offset="100%" stopColor="#1E3A5F" />
+        </linearGradient>
+        <linearGradient id="kustos-lower" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#2563EB" />
+          <stop offset="100%" stopColor="#4F46E5" />
+        </linearGradient>
+        <linearGradient id="kustos-ribbon" x1="0" y1="0.85" x2="1" y2="0.05">
+          <stop offset="0%" stopColor="#0284C7" />
+          <stop offset="52%" stopColor="#0EA5E9" />
+          <stop offset="100%" stopColor="#38BDF8" />
+        </linearGradient>
+        <linearGradient id="kustos-shadow" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0B1120" stopOpacity="0.26" />
+          <stop offset="100%" stopColor="#0B1120" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id="kustos-under">
+          <rect x="208" y="136" width="168" height="752" rx="44" ry="44" />
+          <path d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z" />
+        </clipPath>
+      </defs>
+      <rect x="208" y="136" width="168" height="752" rx="44" ry="44" fill="url(#kustos-stem)" />
+      <path
+        d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z"
+        fill="url(#kustos-lower)"
+      />
+      <path
+        clipPath="url(#kustos-under)"
+        d="M 208 614 C 278 552, 366 520, 466 490 L 568 520 C 472 560, 354 604, 208 688 Z"
+        fill="url(#kustos-shadow)"
+      />
+      <path
+        d="M 208 648 C 208 556, 266 488, 376 446 C 464 412, 526 364, 594 276 L 664 184 C 684 156, 712 136, 748 136 L 818 136 C 844 136, 856 168, 838 192 L 664 418 C 582 524, 494 570, 384 604 C 296 632, 240 682, 208 748 Z"
+        fill="url(#kustos-ribbon)"
+      />
+    </svg>
+  );
+}
 
 function NavIcon({ id }: { id: SectionId }) {
   if (id === "history") {
@@ -206,6 +264,7 @@ export default function App() {
         mode: next.mode,
         fontSize: next.fontSize,
         accent: next.accent,
+        language: next.language,
         wallpaperDataUrl: next.wallpaperDataUrl ?? "",
         wallpaperName: next.wallpaperName ?? "",
         wallpaperScrim: next.wallpaperScrim,
@@ -284,8 +343,6 @@ export default function App() {
       cancelled = true;
     };
   }, [reloadToken]);
-
-  const sectionMeta = pageMeta[section];
 
   const navigate = useCallback((next: SectionId, pushHistory = false) => {
     setSection((current) => {
@@ -1108,6 +1165,53 @@ export default function App() {
         run: () => switchFontSize("xlarge", "Extra large"),
       },
       {
+        id: "appearance.lang",
+        syntax: "lang",
+        title: "Switch UI language (en-gb | en-us | zh-cn | de-de | ja-jp)",
+        category: "Appearance",
+        aliases: ["language", "locale"],
+        keywords: ["i18n", "uk", "us", "zh", "de", "ja", "chinese", "german", "japanese"],
+        run: (args) => {
+          const clean = args.trim();
+          if (!clean) {
+            return {
+              ok: true,
+              message: `Current language: ${localeDisplayName(theme.language)} (${theme.language}). Available: ${LOCALE_OPTIONS.map((o) => o.id).join(", ")}`,
+            };
+          }
+          if (!isValidLocaleInput(clean)) {
+            return {
+              ok: false,
+              message: `Unknown language '${clean}'. Available: ${LOCALE_OPTIONS.map((o) => o.id).join(", ")}`,
+            };
+          }
+          const nextLocale: Locale = normalizeLocale(clean);
+          handleThemeChange({ ...theme, language: nextLocale });
+          return {
+            ok: true,
+            message: translate(nextLocale, "msg.languageChanged", {
+              lang: `${localeDisplayName(nextLocale)} (${nextLocale})`,
+            }),
+          };
+        },
+      },
+      ...LOCALE_OPTIONS.map((opt) => ({
+        id: `appearance.lang-${opt.id.toLowerCase()}`,
+        syntax: `lang ${opt.id.toLowerCase()}`,
+        title: `Language: ${opt.nativeLabel}`,
+        category: "Appearance" as const,
+        keywords: [opt.label, opt.nativeLabel, ...opt.shortAliases],
+        run: () => {
+          handleThemeChange({ ...theme, language: opt.id });
+          return {
+            ok: true,
+            message: translate(opt.id, "msg.languageChanged", {
+              lang: `${opt.nativeLabel} (${opt.id})`,
+            }),
+          };
+        },
+      })),
+      {
         id: "help.shortcuts",
         syntax: "shortcuts",
         title: "Show keyboard shortcuts cheatsheet",
@@ -1166,7 +1270,7 @@ export default function App() {
             "Scan filters: scan start|cancel|preview, filter <text>, filter risk <level>, filter rule <id|all>, filter size <0|1mb|10mb|100mb>, filter clear, sort <default|largest|smallest|path>, select safe|none, plan build\n" +
             "History & Overview: history filter|status|strategy|clear, analyse <drive>, relocations\n" +
             "Fields & Panes: focus <field>, Ctrl+W h/l/w (or g w) switch pane\n" +
-            "Appearance & Workspace: theme light|blush|dark, font compact|default|large|xlarge, status, reload, data, console, shortcuts, clear, q",
+            "Appearance & Workspace: theme light|blush|dark, font compact|default|large|xlarge, lang en-gb|en-us|zh-cn|de-de|ja-jp, status, reload, data, console, shortcuts, clear, q",
         }),
       },
     ];
@@ -1778,22 +1882,46 @@ export default function App() {
     }
   };
 
+  const t = useCallback(
+    (key: Parameters<typeof translate>[1], vars?: Record<string, string | number>) =>
+      translate(theme.language, key, vars),
+    [theme.language],
+  );
+
   const options = [
-    { id: "reload", label: "Reload workspace data", onSelect: () => setReloadToken((value) => value + 1) },
+    { id: "reload", label: t("menu.reload"), onSelect: () => setReloadToken((value) => value + 1) },
     {
       id: "data-folder",
-      label: "Open data folder",
+      label: t("menu.openDataFolder"),
       onSelect: () => {
         void bridge.openDataFolder().catch((cause) => {
           setPolicyError(cause instanceof Error ? cause.message : String(cause));
         });
       },
     },
-    { id: "about", label: "About Kustos", onSelect: () => setAboutOpen(true) },
+    { id: "about", label: t("nav.about"), onSelect: () => setAboutOpen(true) },
   ];
 
+  const navLabel = (id: SectionId) => {
+    switch (id) {
+      case "overview":
+        return t("nav.overview");
+      case "scan":
+        return t("nav.scan");
+      case "review":
+        return t("nav.review");
+      case "history":
+        return t("nav.history");
+      case "rules":
+        return t("nav.rules");
+    }
+  };
+
   return (
-    <>
+    <I18nProvider
+      locale={theme.language}
+      onLocaleChange={(language) => handleThemeChange({ ...theme, language })}
+    >
       <div className="wallpaper-layer" aria-hidden="true" />
       <div className="wallpaper-scrim" aria-hidden="true" />
       <div className="window-shell">
@@ -1801,7 +1929,9 @@ export default function App() {
         <div className={`app-shell${consoleOpen ? " has-console" : ""}`}>
           <aside className="sidebar">
             <div className="sidebar-brand" aria-label="Kustos">
-              <span className="sidebar-brand__mark" aria-hidden="true">K</span>
+              <span className="sidebar-brand__mark" aria-hidden="true">
+                <KustosBrandMark />
+              </span>
               <span className="sidebar-brand__text">
                 <span className="sidebar-brand__name">Kustos</span>
                 <span className="sidebar-brand__sub">Regelwerk</span>
@@ -1818,7 +1948,7 @@ export default function App() {
               onClick={() => navigate(entry.id)}
             >
               <span className="nav-icon"><NavIcon id={entry.id} /></span>
-              <span>{entry.label}</span>
+              <span>{navLabel(entry.id)}</span>
             </button>
           ))}
         </nav>
@@ -1827,7 +1957,7 @@ export default function App() {
           <button
             type="button"
             className={`nav-button nav-button--settings${settingsOpen ? " is-active" : ""}`}
-            title="Settings (Ctrl+,)"
+            title={`${t("nav.settings")} (Ctrl+,)`}
             onClick={() => setSettingsOpen(true)}
           >
             <span className="nav-icon" aria-hidden="true">
@@ -1836,13 +1966,13 @@ export default function App() {
                 <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
               </svg>
             </span>
-            <span>Settings</span>
+            <span>{t("nav.settings")}</span>
             <span className="nav-shortcut" aria-hidden="true">Ctrl+,</span>
           </button>
 
           <div className="sidebar-foot">
             <span className="status-dot" aria-hidden="true" />
-            <span>Local only</span>
+            <span>{t("status.localOnly")}</span>
             <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
           </div>
         </div>
@@ -1869,17 +1999,17 @@ export default function App() {
               </button>
             ) : null}
             <div>
-              <h1>{sectionMeta.label === "Regelwerk" ? "Regelwerk rules" : sectionMeta.label}</h1>
+              <h1>{section === "rules" && theme.language === "en-GB" ? "Regelwerk rules" : navLabel(section)}</h1>
             </div>
           </div>
           <div className="topbar-meta">
             <button
               type="button"
               className={`topbar-cmd-trigger${consoleOpen ? " is-active" : ""}`}
-              title="Toggle Command Console (Ctrl+K) · Press / for bottom Vim command line"
+              title={`${t("console.title")} (Ctrl+K)`}
               onClick={() => setConsoleOpen((open) => !open)}
             >
-              <span>Console</span>
+              <span>{t("nav.console")}</span>
               <span className="kbd-seq" aria-hidden="true">
                 <kbd className="kbd-key">Ctrl</kbd>
                 <kbd className="kbd-key">K</kbd>
@@ -2039,10 +2169,10 @@ export default function App() {
                     <path d="M10 3 5 8l5 5" />
                   </svg>
                 </button>
-                <h1 id="settings-window-heading">Settings</h1>
+                <h1 id="settings-window-heading">{t("settings.title")}</h1>
               </div>
               <Button size="sm" onClick={() => setSettingsOpen(false)}>
-                Done
+                {t("action.done")}
               </Button>
             </header>
             <SettingsPage
@@ -2120,6 +2250,6 @@ export default function App() {
           </div>
         </dl>
       </Dialog>
-    </>
+    </I18nProvider>
   );
 }

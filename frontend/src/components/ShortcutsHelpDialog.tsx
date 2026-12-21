@@ -1,4 +1,5 @@
 import { Button, Dialog } from "./ui";
+import { useI18n } from "../lib/i18n";
 
 type Props = {
   open: boolean;
@@ -58,13 +59,14 @@ const GROUPS: ShortcutGroup[] = [
 ];
 
 export default function ShortcutsHelpDialog({ open, onOpenChange }: Props) {
+  const { t } = useI18n();
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Keyboard controls"
-      description="Vim-inspired Normal mode bindings. Single-key shortcuts pause automatically while typing in an input; press Esc to return to Normal mode."
-      footer={<Button onClick={() => onOpenChange(false)}>Close</Button>}
+      title={t("shortcuts.title")}
+      description={t("shortcuts.desc")}
+      footer={<Button onClick={() => onOpenChange(false)}>{t("action.close")}</Button>}
     >
       <div className="shortcuts-grid">
         {GROUPS.map((group) => (

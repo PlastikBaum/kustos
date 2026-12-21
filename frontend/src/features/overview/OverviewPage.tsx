@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Badge, Button } from "../../components/ui";
+import { useI18n } from "../../lib/i18n";
 import {
   type Info,
   type Plan,
@@ -78,6 +79,7 @@ export default function OverviewPage({
   onOpenSettingsExecution,
   onOpenStorageAnalysis,
 }: Props) {
+  const { t } = useI18n();
   const [showWorkflow, setShowWorkflow] = useState(false);
 
   const recycleBin = executionStrategy === "recycle-bin";
@@ -94,15 +96,14 @@ export default function OverviewPage({
     <>
       <section className="section overview-head">
         <div>
-          <h2>Local cleanup workspace</h2>
+          <h2>{t("overview.title")}</h2>
           <p className="muted overview-lede">
-            Read-only scanning, immutable plans, and explicit confirmation for this Windows user.
-            Files are never changed without a confirmed plan.
+            {t("overview.subtitle")}
           </p>
         </div>
         <div className="hero-actions">
           <Button variant="primary" onClick={onOpenScan}>
-            Open scan
+            {t("action.startScan")}
           </Button>
         </div>
       </section>
@@ -111,7 +112,7 @@ export default function OverviewPage({
         <section className="section pending-plan" aria-label="Pending plan">
           <div className="pending-plan__body">
             <div>
-              <p className="eyebrow">Pending review</p>
+              <p className="eyebrow">{t("overview.pendingReview")}</p>
               <h3>Plan {shortHash(plan.hash, 16)} is waiting for review</h3>
               <p className="muted">
                 The frozen selection is ready. Open it as a separate task to inspect preconditions
@@ -119,7 +120,7 @@ export default function OverviewPage({
               </p>
             </div>
             <Button variant="primary" onClick={onOpenReview}>
-              Open review
+              {t("overview.openReview")}
             </Button>
           </div>
         </section>
@@ -131,7 +132,7 @@ export default function OverviewPage({
           className="metric metric--interactive"
           onClick={() => onOpenStorageAnalysis?.(driveC?.mountPoint ?? volumes[0]?.mountPoint, "categories")}
         >
-          <span className="metric-label">Storage free</span>
+          <span className="metric-label">{t("overview.metric.free")}</span>
           <strong>{totalCapacity > 0 ? formatBytes(totalFree) : "—"}</strong>
           <span className="metric-note">
             {driveC
@@ -151,14 +152,14 @@ export default function OverviewPage({
             }
           }}
         >
-          <span className="metric-label">Last scan matched</span>
+          <span className="metric-label">{t("overview.metric.lastScan")}</span>
           <strong>
-            {latestScan ? formatBytes(latestScan.candidateSummary.bytes) : "No scan yet"}
+            {latestScan ? formatBytes(latestScan.candidateSummary.bytes) : t("overview.metric.noScanYet")}
           </strong>
           <span className="metric-note">
             {latestScan
               ? `${latestScan.candidateSummary.candidates} items · reopen scan`
-              : "run a read-only scan"}
+              : t("overview.metric.runScanHint")}
           </span>
         </button>
 
@@ -168,14 +169,14 @@ export default function OverviewPage({
           onClick={() => onOpenSettingsExecution?.()}
         >
           <span className="metric-label">
-            {recycleBin ? "Execution mode" : "Held in quarantine"}
+            {recycleBin ? t("overview.metric.executionMode") : t("overview.metric.quarantine")}
           </span>
           <strong>
             {recycleBin
-              ? "Recycle Bin"
+              ? t("overview.metric.recycleBin")
               : quarantineSummary && quarantineSummary.items > 0
                 ? formatBytes(quarantineSummary.bytes)
-                : "Empty"}
+                : t("overview.metric.empty")}
           </strong>
           <span className="metric-note">
             {recycleBin
@@ -191,7 +192,7 @@ export default function OverviewPage({
           className="metric metric--interactive"
           onClick={onOpenRules}
         >
-          <span className="metric-label">Active rules</span>
+          <span className="metric-label">{t("overview.metric.rules")}</span>
           <strong>
             {enabledRuleCount} / {totalRuleCount}
           </strong>
@@ -205,12 +206,11 @@ export default function OverviewPage({
         <section className="section" aria-label="Disk storage">
           <div className="panel-head">
             <div>
-              <h3>Disk storage</h3>
+              <h3>{t("overview.drives.title")}</h3>
             </div>
             <div className="overview-disk-head-actions">
               <span className="muted volume-summary-meta">
-                {formatBytes(totalFree)} free of {formatBytes(totalCapacity)} across{" "}
-                {volumes.length} {volumes.length === 1 ? "volume" : "volumes"}
+                {formatBytes(totalFree)} {t("overview.drives.free")} / {formatBytes(totalCapacity)} ({volumes.length})
               </span>
               {onOpenStorageAnalysis ? (
                 <Button
@@ -218,7 +218,7 @@ export default function OverviewPage({
                   size="sm"
                   onClick={() => onOpenStorageAnalysis(driveC?.mountPoint ?? volumes[0].mountPoint, "relocations")}
                 >
-                  Relocation advice
+                  {t("overview.drives.relocationAdvice")}
                 </Button>
               ) : null}
             </div>
@@ -242,7 +242,7 @@ export default function OverviewPage({
                       {volume.fileSystem ? <span className="pill">{volume.fileSystem}</span> : null}
                     </div>
                     <div className="volume-row__stats">
-                      <strong>{formatBytes(volume.freeBytes)} free</strong>
+                      <strong>{formatBytes(volume.freeBytes)} {t("overview.drives.free")}</strong>
                       <span className="muted">
                         {formatBytes(volume.usedBytes)} / {formatBytes(volume.totalBytes)} (
                         {pct.toFixed(1)}%)
@@ -253,7 +253,7 @@ export default function OverviewPage({
                           size="sm"
                           onClick={() => onOpenStorageAnalysis(volume.mountPoint, "categories")}
                         >
-                          Analyse
+                          {t("action.analyse")}
                         </Button>
                       ) : null}
                     </div>
@@ -274,9 +274,9 @@ export default function OverviewPage({
       {recentScans.length > 0 ? (
         <section className="section" aria-label="Recent scans">
           <div className="panel-head">
-            <h3>Recent scans</h3>
+            <h3>{t("overview.recentScans")}</h3>
             <Button variant="ghost" size="sm" onClick={onOpenScan}>
-              New scan
+              {t("action.newScan")}
             </Button>
           </div>
           <div className="history-list">
@@ -297,7 +297,7 @@ export default function OverviewPage({
                       size="sm"
                       onClick={() => onOpenHistoryScan(scan.scanId)}
                     >
-                      Reopen
+                      {t("action.reopen")}
                     </Button>
                   ) : null}
                 </div>
@@ -315,10 +315,10 @@ export default function OverviewPage({
             aria-expanded={showWorkflow}
             onClick={() => setShowWorkflow((open) => !open)}
           >
-            <span>{showWorkflow ? "▾" : "▸"} How Kustos works (4-step safety pipeline)</span>
+            <span>{showWorkflow ? "▾" : "▸"} {t("overview.howItWorks")}</span>
           </button>
           <Button variant="ghost" size="sm" onClick={onOpenRules}>
-            Manage Regelwerk
+            {t("overview.manageRules")}
           </Button>
         </div>
         {showWorkflow ? (

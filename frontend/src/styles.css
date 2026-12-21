@@ -284,14 +284,13 @@ button {
   flex: 0 0 auto;
   width: 28px;
   height: 28px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: 0.95rem;
-  font-weight: 700;
-  line-height: 1;
+  background: transparent;
+}
+
+.sidebar-brand__svg {
+  width: 26px;
+  height: 26px;
+  display: block;
 }
 
 .sidebar-brand__text {

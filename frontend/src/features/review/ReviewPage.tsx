@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -56,6 +57,7 @@ export default function ReviewPage({
   onOpenScan,
   onOpenHistory,
 }: Props) {
+  const { t } = useI18n();
   const [challenge, setChallenge] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [token, setToken] = useState<string | null>(null);
@@ -213,8 +215,8 @@ export default function ReviewPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Immutable plan</p>
-            <h3>Review {plan.id}</h3>
+            <p className="eyebrow">{t("review.kicker")}</p>
+            <h3>{t("review.title")} {plan.id}</h3>
           </div>
           <div className="header-actions">
             <Badge tone={riskTone(plan.risk)}>{titleCase(plan.risk)} risk</Badge>
@@ -289,8 +291,8 @@ export default function ReviewPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Frozen selection</p>
-            <h3>Candidates</h3>
+            <p className="eyebrow">{t("review.frozenSelection")}</p>
+            <h3>{t("review.candidates")}</h3>
           </div>
           <span className="muted">{formatBytes(totalSize)}</span>
         </div>
@@ -328,8 +330,8 @@ export default function ReviewPage({
         <section className="section">
           <div className="panel-head">
             <div>
-              <p className="eyebrow">Checked at build time</p>
-              <h3>Preconditions</h3>
+              <p className="eyebrow">{t("review.checkedAtBuild")}</p>
+              <h3>{t("review.preconditions")}</h3>
             </div>
           </div>
           <ScrollBox maxHeight={260} className="data-table-wrap" ariaLabel="Plan preconditions">

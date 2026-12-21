@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -92,6 +93,7 @@ export default function HistoryPage({
   onUndoExecution,
   onUndoExecutionItem,
 }: Props) {
+  const { t } = useI18n();
   const [executionQuery, setExecutionQuery] = useState("");
   const [executionStatus, setExecutionStatus] = useState("all");
   const [executionStrategy, setExecutionStrategy] = useState("all");
@@ -183,8 +185,8 @@ export default function HistoryPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Persisted tasks</p>
-            <h3>Recent scans</h3>
+            <p className="eyebrow">{t("history.kicker")}</p>
+            <h3>{t("history.scans")}</h3>
           </div>
           <span className="pill">{scans.length} sessions</span>
         </div>
@@ -216,8 +218,8 @@ export default function HistoryPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Persisted plans</p>
-            <h3>Recent plans</h3>
+            <p className="eyebrow">{t("history.persistedPlans")}</p>
+            <h3>{t("history.plans")}</h3>
           </div>
           <span className="pill">{plans.length} plans</span>
         </div>
@@ -250,8 +252,8 @@ export default function HistoryPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Quarantine journal</p>
-            <h3>Recent executions</h3>
+            <p className="eyebrow">{t("history.quarantineJournal")}</p>
+            <h3>{t("history.executions")}</h3>
           </div>
           <span className="pill">
             {visibleExecutions.length} of {executions.length} executions
@@ -260,7 +262,7 @@ export default function HistoryPage({
         <div className="history-filters">
           <Input
             aria-label="Search executions"
-            placeholder="Search execution or plan ID (Ctrl+F to focus)"
+            placeholder={t("history.searchExecutions")}
             data-kustos-search="true"
             data-cmd-field="history-search"
             value={executionQuery}
@@ -461,7 +463,7 @@ export default function HistoryPage({
 
             {(execution.events ?? []).length > 0 ? (
               <div className="execution-audit">
-                <p className="eyebrow">Append-only audit</p>
+                <p className="eyebrow">{t("history.appendOnlyAudit")}</p>
                 <ScrollBox maxHeight={240} className="data-table-wrap" ariaLabel="Execution audit events">
                   <table className="data-table">
                     <thead>

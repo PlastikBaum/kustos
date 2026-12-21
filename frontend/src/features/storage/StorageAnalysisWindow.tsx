@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Input, PathDisplay, Progress, Select } from "../../components/ui";
+import { useI18n } from "../../lib/i18n";
 import {
   bridge,
   type DiskAnalysis,
@@ -83,6 +84,7 @@ export default function StorageAnalysisWindow({
   onCreateRuleForFolder,
   onCreateRuleForFile,
 }: Props) {
+  const { t } = useI18n();
   const [selectedMount, setSelectedMount] = useState<string>(
     () => initialMountPoint || volumes[0]?.mountPoint || "",
   );
@@ -300,7 +302,7 @@ export default function StorageAnalysisWindow({
                 <path d="M10 3 5 8l5 5" />
               </svg>
             </button>
-            <h1 id="storage-window-heading">Disk Storage Analysis</h1>
+            <h1 id="storage-window-heading">{t("storage.title")}</h1>
           </div>
           <div className="storage-window__head-actions">
             {volumes.length > 0 ? (
@@ -325,11 +327,11 @@ export default function StorageAnalysisWindow({
                 loading={isBusy}
                 onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
               >
-                Re-analyse
+                {t("action.reanalyse")}
               </Button>
             ) : null}
             <Button size="sm" onClick={onClose}>
-              Done
+              {t("action.done")}
             </Button>
           </div>
         </header>
@@ -342,7 +344,7 @@ export default function StorageAnalysisWindow({
             className={`storage-tab${activeTab === "categories" ? " is-active" : ""}`}
             onClick={() => selectTab("categories")}
           >
-            Categories &amp; Folders
+            {t("storage.tab.categories")}
           </button>
           <button
             type="button"
@@ -351,7 +353,7 @@ export default function StorageAnalysisWindow({
             className={`storage-tab${activeTab === "files" ? " is-active" : ""}`}
             onClick={() => selectTab("files")}
           >
-            Largest Files{largestFiles.length > 0 ? ` (${largestFiles.length})` : ""}
+            {t("storage.tab.largest")}{largestFiles.length > 0 ? ` (${largestFiles.length})` : ""}
           </button>
           <button
             type="button"
@@ -360,7 +362,7 @@ export default function StorageAnalysisWindow({
             className={`storage-tab${activeTab === "relocations" ? " is-active" : ""}`}
             onClick={() => selectTab("relocations")}
           >
-            Relocation Advice
+            {t("storage.tab.relocation")}
           </button>
         </div>
 
@@ -380,7 +382,7 @@ export default function StorageAnalysisWindow({
                   loading={relocationBusy}
                   onClick={() => void loadRelocations()}
                 >
-                  Refresh
+                  {t("action.refresh")}
                 </Button>
               </div>
               {relocationError ? (
@@ -460,7 +462,7 @@ export default function StorageAnalysisWindow({
                   ) : null}
                 </div>
                 <div className="storage-drive-summary__stats">
-                  <strong>{formatBytes(activeVolume.freeBytes)} free</strong>
+                  <strong>{formatBytes(activeVolume.freeBytes)} {t("overview.drives.free")}</strong>
                   <span className="muted">
                     {formatBytes(activeVolume.usedBytes)} / {formatBytes(activeVolume.totalBytes)} (
                     {activeVolume.usedPercent.toFixed(1)}%)
@@ -515,7 +517,7 @@ export default function StorageAnalysisWindow({
                         size="sm"
                         onClick={() => void bridge.cancelDiskAnalysis()}
                       >
-                        Cancel
+                        {t("action.cancel")}
                       </Button>
                     </div>
                   </div>
@@ -569,7 +571,7 @@ export default function StorageAnalysisWindow({
                           className="pill"
                           title="Stopped at the 8 s / 250,000-file safety cap; drill into a subfolder for an exact breakdown."
                         >
-                          Partial scan
+                          {t("storage.partialScan")}
                         </span>
                       ) : null}
                     </div>
@@ -582,7 +584,7 @@ export default function StorageAnalysisWindow({
                           onScanFolder(currentPath);
                         }}
                       >
-                        Scan this path
+                        {t("action.scanThisPath")}
                       </Button>
                       {!isRootAnalysis ? (
                         <Button
@@ -593,7 +595,7 @@ export default function StorageAnalysisWindow({
                             onCreateRuleForFolder(currentPath);
                           }}
                         >
-                          Create rule
+                          {t("action.createRule")}
                         </Button>
                       ) : null}
                     </div>

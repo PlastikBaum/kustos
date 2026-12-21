@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -136,6 +137,7 @@ export default function RulesPage({
   onResetRules,
   onPresetImported,
 }: Props) {
+  const { t } = useI18n();
   const [subTab, setSubTab] = useState<"rules" | "custom" | "packs">("rules");
   const [customRules, setCustomRules] = useState<CustomRuleInput[]>([]);
   const [customBusy, setCustomBusy] = useState(false);
@@ -456,7 +458,7 @@ export default function RulesPage({
           className={`subtab${subTab === "rules" ? " is-active" : ""}`}
           onClick={() => setSubTab("rules")}
         >
-          Rules &amp; presets
+          {t("rules.tab.builtin")}
         </button>
         <button
           type="button"
@@ -465,7 +467,7 @@ export default function RulesPage({
           className={`subtab${subTab === "custom" ? " is-active" : ""}`}
           onClick={() => setSubTab("custom")}
         >
-          Custom rules
+          {t("rules.tab.custom")}
         </button>
         <button
           type="button"
@@ -474,7 +476,7 @@ export default function RulesPage({
           className={`subtab${subTab === "packs" ? " is-active" : ""}`}
           onClick={() => setSubTab("packs")}
         >
-          User packs &amp; trust
+          {t("rules.tab.packs")}
         </button>
       </div>
 
@@ -484,10 +486,10 @@ export default function RulesPage({
         <section className="section">
           <div className="panel-head">
             <div>
-              <h3>Custom rules</h3>
+              <h3>{t("rules.tab.custom")}</h3>
             </div>
             <Button variant="primary" size="sm" onClick={openNewRule}>
-              New custom rule
+              {t("rules.newRule")}
             </Button>
           </div>
           <p className="muted panel-intro">
@@ -512,13 +514,13 @@ export default function RulesPage({
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Rule</th>
-                    <th>Scope</th>
-                    <th>Paths</th>
-                    <th>Conditions</th>
-                    <th>Risk</th>
-                    <th>State</th>
-                    <th>Actions</th>
+                    <th>{t("rules.col.rule")}</th>
+                    <th>{t("rules.col.scope")}</th>
+                    <th>{t("rules.col.paths")}</th>
+                    <th>{t("rules.col.conditions")}</th>
+                    <th>{t("rules.col.risk")}</th>
+                    <th>{t("rules.col.state")}</th>
+                    <th>{t("rules.col.actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -617,7 +619,7 @@ export default function RulesPage({
             ) : null}
 
             <Field
-              label={autoTags.has("name") ? "Rule name (auto-generated)" : "Rule name"}
+              label={autoTags.has("name") ? `${t("rules.field.name")} (auto)` : t("rules.field.name")}
               htmlFor="custom-rule-name"
               required
             >
@@ -634,7 +636,7 @@ export default function RulesPage({
             </Field>
 
             <Field
-              label={autoTags.has("description") ? "Description (auto-generated)" : "Description"}
+              label={autoTags.has("description") ? `${t("rules.field.desc")} (auto)` : t("rules.field.desc")}
               htmlFor="custom-rule-desc"
             >
               <Input
@@ -649,7 +651,7 @@ export default function RulesPage({
             </Field>
 
             <Field
-              label={autoTags.has("paths") ? "Target paths (auto-converted to %VAR%)" : "Target paths"}
+              label={autoTags.has("paths") ? `${t("rules.field.paths")} (%VAR%)` : t("rules.field.paths")}
               htmlFor="custom-rule-paths"
               hint="One folder or %VAR% pattern per line. Enter a path and click Auto-fill rule to generate defaults."
               required
@@ -807,7 +809,7 @@ export default function RulesPage({
 
             <div className="custom-rule-grid">
               <Field
-                label={autoTags.has("scope") ? "Scope (auto-generated)" : "Scope"}
+                label={autoTags.has("scope") ? `${t("rules.field.scope")} (auto)` : t("rules.field.scope")}
                 htmlFor="custom-rule-scope"
               >
                 <Select
@@ -824,7 +826,7 @@ export default function RulesPage({
                 />
               </Field>
               <Field
-                label={autoTags.has("risk") ? "Risk level (auto-generated)" : "Risk level"}
+                label={autoTags.has("risk") ? `${t("rules.field.risk")} (auto)` : t("rules.field.risk")}
                 htmlFor="custom-rule-risk"
               >
                 <Select
@@ -842,7 +844,7 @@ export default function RulesPage({
                 />
               </Field>
               <Field
-                label={autoTags.has("minAge") ? "Minimum age (auto-generated)" : "Minimum age"}
+                label={autoTags.has("minAge") ? `${t("rules.field.minAge")} (auto)` : t("rules.field.minAge")}
                 htmlFor="custom-rule-age"
                 hint="Optional, e.g. 24h, 7d, 30d"
               >
@@ -857,7 +859,7 @@ export default function RulesPage({
                 />
               </Field>
               <Field
-                label={autoTags.has("extensions") ? "Extensions (auto-generated)" : "Extensions"}
+                label={autoTags.has("extensions") ? `${t("rules.field.extensions")} (auto)` : t("rules.field.extensions")}
                 htmlFor="custom-rule-ext"
                 hint="Optional, e.g. .log, .tmp"
               >
@@ -874,7 +876,7 @@ export default function RulesPage({
             </div>
 
             <Field
-              label="Apps that must be closed"
+              label={t("rules.field.closedApps")}
               htmlFor="custom-rule-apps"
               hint="Optional executable names separated by commas, e.g. Code.exe"
             >
@@ -891,7 +893,7 @@ export default function RulesPage({
             <Checkbox
               checked={form.enabled}
               onCheckedChange={(checked) => setForm((prev) => ({ ...prev, enabled: checked }))}
-              label="Enable this rule immediately"
+              label={t("rules.field.enableNow")}
               description="Enabled rules participate in future scans; execution still requires an explicit plan."
             />
           </Dialog>
@@ -901,25 +903,23 @@ export default function RulesPage({
           <section className="section">
             <div className="panel-head">
               <div>
-                <p className="eyebrow">Rule-set layer</p>
-                <h3>Regelwerk presets</h3>
+                <p className="eyebrow">{t("rules.kicker")}</p>
+                <h3>{t("rules.presets")}</h3>
               </div>
               <span className="pill">{presets.length} packs</span>
             </div>
             <p className="muted panel-intro">
-              Presets are versioned, declarative JSON files. Built-in and imported user packs use
-              the same schema. Rules cannot contain scripts or commands. Imported rules remain
-              disabled until explicitly enabled here.
+              {t("rules.presetsIntro")}
             </p>
             <div className="data-table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Preset</th>
-                    <th>Pack ID</th>
-                    <th>Version</th>
-                    <th className="num">Rules</th>
-                    <th>Source</th>
+                    <th>{t("rules.col.preset")}</th>
+                    <th>{t("rules.col.packId")}</th>
+                    <th>{t("rules.col.version")}</th>
+                    <th className="num">{t("rules.col.rules")}</th>
+                    <th>{t("rules.col.source")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -938,7 +938,7 @@ export default function RulesPage({
                       <td className="num">{preset.ruleCount}</td>
                       <td>
                         <span className="pill">
-                          {preset.id.startsWith("builtin.") ? "Built-in" : "User pack"}
+                          {preset.id.startsWith("builtin.") ? t("rules.source.builtin") : t("rules.source.user")}
                         </span>
                       </td>
                     </tr>
@@ -951,8 +951,8 @@ export default function RulesPage({
           <section className="section">
             <div className="panel-head">
               <div>
-                <p className="eyebrow">Local policy</p>
-                <h3>Rule overrides</h3>
+                <p className="eyebrow">{t("rules.localPolicy")}</p>
+                <h3>{t("rules.overrides")}</h3>
               </div>
               <Button
                 variant="ghost"
@@ -960,7 +960,7 @@ export default function RulesPage({
                 disabled={busy || !policy || policy.ruleOverrideCount === 0}
                 onClick={() => void onResetRules()}
               >
-                Reset overrides
+                {t("rules.resetOverrides")}
               </Button>
             </div>
             <p className="muted panel-intro">

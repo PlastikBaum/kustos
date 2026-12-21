@@ -20,6 +20,7 @@ export interface AppearanceDTO {
     "mode": string;
     "fontSize": string;
     "accent": string;
+    "language"?: string;
     "wallpaperDataUrl"?: string;
     "wallpaperName"?: string;
     "wallpaperScrim": number;

@@ -21,6 +21,7 @@ import {
   type QuarantineSummary,
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime } from "../../lib/format";
+import { LOCALE_OPTIONS, useI18n } from "../../lib/i18n";
 import {
   ACCENT_PRESETS,
   DEFAULT_THEME,
@@ -58,31 +59,6 @@ type Props = {
   profileBundleError?: string | null;
   initialTab?: "appearance" | "scope" | "profile" | "execution" | "storage";
 };
-
-const confirmationOptions = [
-  { value: "standard", label: "Risk-based — current phrase rules" },
-  { value: "strict", label: "Strict — always type the dangerous phrase" },
-];
-
-const executionStrategyOptions = [
-  { value: "quarantine", label: "Kustos quarantine — restore from History" },
-  { value: "recycle-bin", label: "Windows Recycle Bin — restore in Explorer" },
-];
-
-const retentionOptions = [
-  { value: "0", label: "Keep forever — no expiry" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "180", label: "180 days" },
-  { value: "365", label: "365 days" },
-];
-
-const profileOptions = [
-  { value: "both", label: "Both — core, office and developer" },
-  { value: "office", label: "Office — core and office" },
-  { value: "developer", label: "Developer — core and developer" },
-];
 
 function parseRoots(value: string): string[] {
   return value
@@ -126,6 +102,28 @@ export default function SettingsPage({
   profileBundleError = null,
   initialTab = "appearance",
 }: Props) {
+  const { t } = useI18n();
+  const profileOptions = [
+    { value: "both", label: t("settings.opt.profileBoth") },
+    { value: "office", label: t("settings.opt.profileOffice") },
+    { value: "developer", label: t("settings.opt.profileDeveloper") },
+  ];
+  const executionStrategyOptions = [
+    { value: "quarantine", label: t("settings.opt.strategyQuarantine") },
+    { value: "recycle-bin", label: t("settings.opt.strategyRecycle") },
+  ];
+  const confirmationOptions = [
+    { value: "standard", label: t("settings.opt.confirmStandard") },
+    { value: "strict", label: t("settings.opt.confirmStrict") },
+  ];
+  const retentionOptions = [
+    { value: "0", label: t("settings.opt.retentionForever") },
+    { value: "7", label: t("settings.opt.retentionDays", { days: 7 }) },
+    { value: "30", label: t("settings.opt.retentionDays", { days: 30 }) },
+    { value: "90", label: t("settings.opt.retentionDays", { days: 90 }) },
+    { value: "180", label: t("settings.opt.retentionDays", { days: 180 }) },
+    { value: "365", label: t("settings.opt.retentionDays", { days: 365 }) },
+  ];
   const [rootsText, setRootsText] = useState("");
   const [extensionsText, setExtensionsText] = useState("");
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -142,6 +140,7 @@ export default function SettingsPage({
     theme.mode !== DEFAULT_THEME.mode ||
     theme.fontSize !== DEFAULT_THEME.fontSize ||
     theme.accent.toLowerCase() !== DEFAULT_THEME.accent.toLowerCase() ||
+    theme.language !== DEFAULT_THEME.language ||
     theme.wallpaperDataUrl !== null ||
     theme.wallpaperScrim !== DEFAULT_THEME.wallpaperScrim ||
     theme.wallpaperBlur !== DEFAULT_THEME.wallpaperBlur;
@@ -187,11 +186,11 @@ export default function SettingsPage({
       <nav className="settings-window__nav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">
         {(
           [
-            { id: "appearance", label: "Appearance" },
-            { id: "scope", label: "Scan scope" },
-            { id: "profile", label: "Profile" },
-            { id: "execution", label: "Execution" },
-            { id: "storage", label: "Storage & build" },
+            { id: "appearance", label: t("settings.tab.appearance") },
+            { id: "scope", label: t("settings.tab.scope") },
+            { id: "profile", label: t("settings.tab.profile") },
+            { id: "execution", label: t("settings.tab.execution") },
+            { id: "storage", label: t("settings.tab.storage") },
           ] as const
         ).map((item) => (
           <button
@@ -212,7 +211,7 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-appearance">
         <div className="panel-head">
           <div>
-            <h3>Appearance</h3>
+            <h3>{t("settings.tab.appearance")}</h3>
           </div>
           <Button
             variant="ghost"
@@ -223,17 +222,39 @@ export default function SettingsPage({
               onThemeChange?.({ ...DEFAULT_THEME });
             }}
           >
-            Reset appearance
+            {t("action.reset")}
           </Button>
         </div>
         <p className="muted panel-intro">
-          Customise the theme, text size, accent colour, and optional background image locally on
-          this device. Semantic risk colours remain fixed for readability.
+          {t("settings.appearance.intro")}
         </p>
 
         <div className="appearance-controls">
           <div className="appearance-block">
-            <span className="k-field__label">Theme</span>
+            <span className="k-field__label">{t("settings.language.title")}</span>
+            <div className="font-size-group" role="group" aria-label={t("settings.language.title")}>
+              {LOCALE_OPTIONS.map((opt) => {
+                const active = theme.language === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`font-size-btn${active ? " is-active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => updateTheme({ language: opt.id })}
+                  >
+                    {opt.nativeLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="muted" style={{ fontSize: "0.78rem", margin: "4px 0 0" }}>
+              {t("settings.language.hint")}
+            </p>
+          </div>
+
+          <div className="appearance-block">
+            <span className="k-field__label">{t("settings.theme.title")}</span>
             <div className="theme-modes" role="group" aria-label="Surface theme">
               {THEME_MODES.map((entry) => {
                 const active = theme.mode === entry.id;
@@ -249,7 +270,13 @@ export default function SettingsPage({
                       className="theme-mode-btn__swatch"
                       style={{ background: entry.previewBg, borderColor: entry.previewBorder }}
                     />
-                    <span>{entry.label}</span>
+                    <span>
+                      {entry.id === "light"
+                        ? t("settings.theme.light")
+                        : entry.id === "blush"
+                          ? t("settings.theme.blush")
+                          : t("settings.theme.dark")}
+                    </span>
                   </button>
                 );
               })}
@@ -257,7 +284,7 @@ export default function SettingsPage({
           </div>
 
           <div className="appearance-block">
-            <span className="k-field__label">Text size</span>
+            <span className="k-field__label">{t("settings.font.title")}</span>
             <div className="font-size-group" role="group" aria-label="Text size">
               {FONT_SIZE_PRESETS.map((preset) => {
                 const active = theme.fontSize === preset.id;
@@ -269,7 +296,13 @@ export default function SettingsPage({
                     aria-pressed={active}
                     onClick={() => updateTheme({ fontSize: preset.id })}
                   >
-                    {preset.label}
+                    {preset.id === "compact"
+                      ? t("settings.font.compact")
+                      : preset.id === "default"
+                        ? t("settings.font.default")
+                        : preset.id === "large"
+                          ? t("settings.font.large")
+                          : t("settings.font.xlarge")}
                   </button>
                 );
               })}
@@ -277,7 +310,7 @@ export default function SettingsPage({
           </div>
 
           <div className="appearance-block">
-            <span className="k-field__label">Accent colour</span>
+            <span className="k-field__label">{t("settings.accent.title")}</span>
             <div className="accent-swatches" role="group" aria-label="Accent colour presets">
               {ACCENT_PRESETS.map((preset) => {
                 const active = theme.accent.toLowerCase() === preset.hex.toLowerCase();
@@ -309,7 +342,7 @@ export default function SettingsPage({
           </div>
 
           <div className="appearance-block">
-            <span className="k-field__label">Background image</span>
+            <span className="k-field__label">{t("settings.wallpaper.title")}</span>
             <div className="wallpaper-actions">
               <input
                 ref={fileInputRef}
@@ -320,20 +353,20 @@ export default function SettingsPage({
                 onChange={(event) => void handleWallpaperSelect(event.target.files?.[0])}
               />
               <Button onClick={() => fileInputRef.current?.click()}>
-                {theme.wallpaperDataUrl ? "Change image…" : "Choose image…"}
+                {theme.wallpaperDataUrl ? t("settings.wallpaper.change") : t("settings.wallpaper.choose")}
               </Button>
               {theme.wallpaperDataUrl ? (
                 <Button
                   variant="ghost"
                   onClick={() => updateTheme({ wallpaperDataUrl: null, wallpaperName: null })}
                 >
-                  Remove image
+                  {t("settings.wallpaper.remove")}
                 </Button>
               ) : null}
               <span className="muted wallpaper-filename">
                 {theme.wallpaperDataUrl
-                  ? theme.wallpaperName || "Custom image active"
-                  : "None — solid surface"}
+                  ? theme.wallpaperName || t("settings.wallpaper.title")
+                  : t("settings.wallpaper.none")}
               </span>
             </div>
 
@@ -347,7 +380,7 @@ export default function SettingsPage({
               <div className="wallpaper-sliders">
                 <label className="slider-field" htmlFor="wallpaper-scrim-slider">
                   <span className="slider-field__head">
-                    <span>Backdrop dim</span>
+                    <span>{t("settings.wallpaper.dim")}</span>
                     <span className="mono">{Math.round(theme.wallpaperScrim * 100)}%</span>
                   </span>
                   <input
@@ -365,7 +398,7 @@ export default function SettingsPage({
 
                 <label className="slider-field" htmlFor="wallpaper-blur-slider">
                   <span className="slider-field__head">
-                    <span>Background blur</span>
+                    <span>{t("settings.wallpaper.blur")}</span>
                     <span className="mono">{theme.wallpaperBlur}px</span>
                   </span>
                   <input
@@ -391,18 +424,17 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-scope">
         <div className="panel-head">
           <div>
-            <h3>Roots and protection</h3>
+            <h3>{t("settings.scope.title")}</h3>
           </div>
         </div>
         <p className="muted panel-intro">
-          Empty scan roots allow every Regelwerk path. Added extensions sit on top of the built-in
-          hard protection and apply to future scans; they never lower protection.
+          {t("settings.scope.intro")}
         </p>
         <div className="settings-scope">
           <Field
-            label="Scan roots"
+            label={t("settings.scope.roots")}
             htmlFor="settings-scan-roots"
-            hint="One path or %VAR% pattern per line. Invalid roots reject the whole save."
+            hint={t("settings.scope.rootsHint")}
           >
             <Textarea
               id="settings-scan-roots"
@@ -414,9 +446,9 @@ export default function SettingsPage({
             />
           </Field>
           <Field
-            label="Protected extensions"
+            label={t("settings.scope.extensions")}
             htmlFor="settings-protected-extensions"
-            hint="Comma or whitespace separated, e.g. .docx, .xlsx, .pst."
+            hint={t("settings.scope.extensionsHint")}
           >
             <Textarea
               id="settings-protected-extensions"
@@ -434,7 +466,7 @@ export default function SettingsPage({
               disabled={!policy}
               onClick={() => void onScopeChange(parseRoots(rootsText), parseExtensions(extensionsText))}
             >
-              Save scope
+              {t("settings.scope.save")}
             </Button>
             <Button
               disabled={!policy || busy}
@@ -453,7 +485,7 @@ export default function SettingsPage({
                 });
               }}
             >
-              Add folder…
+              {t("settings.scope.addFolder")}
             </Button>
           </div>
         </div>
@@ -465,15 +497,14 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-profile">
         <div className="panel-head">
           <div>
-            <h3>Profile</h3>
+            <h3>{t("settings.profile.title")}</h3>
           </div>
         </div>
         <p className="muted panel-intro">
-          A profile chooses which installed presets start selected in a new scan. It does not
-          enable rules or grant permission to execute a plan.
+          {t("settings.profile.intro")}
         </p>
         <div className="settings-profile">
-          <Field label="Default scan profile" htmlFor="settings-profile">
+          <Field label={t("settings.profile.defaultLabel")} htmlFor="settings-profile">
             <Select
               id="settings-profile"
               value={policy?.profile ?? "both"}
@@ -483,7 +514,7 @@ export default function SettingsPage({
             />
           </Field>
           <p className="muted settings-profile__defaults">
-            Default packs:{" "}
+            {t("settings.profile.defaultPacks")}{" "}
             <span className="mono">
               {(policy?.defaultPresetIds ?? []).join(", ") || "loading"}
             </span>
@@ -499,12 +530,11 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-portability">
         <div className="panel-head">
           <div>
-            <h3>Offline backup &amp; portability</h3>
+            <h3>{t("settings.portability.title")}</h3>
           </div>
         </div>
         <p className="muted panel-intro">
-          Export your theme, scan scope, rule overrides, and custom rules to a local JSON file, or
-          import a bundle on another PC—no account or server required.
+          {t("settings.portability.intro")}
         </p>
         <div className="action-row">
           <Button
@@ -512,7 +542,7 @@ export default function SettingsPage({
             disabled={!policy || !onExportProfile}
             onClick={() => void onExportProfile?.()}
           >
-            Export profile…
+            {t("settings.profile.export")}
           </Button>
           <Button
             variant="ghost"
@@ -520,7 +550,7 @@ export default function SettingsPage({
             disabled={!policy || !onImportProfile}
             onClick={() => void onImportProfile?.()}
           >
-            Import profile…
+            {t("settings.profile.import")}
           </Button>
         </div>
         {profileBundleNotice ? (
@@ -538,10 +568,10 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-online">
         <div className="panel-head">
           <div>
-            <h3>Account &amp; sync</h3>
+            <h3>{t("settings.online.title")}</h3>
           </div>
           <Badge tone={onlineStatus?.available ? "success" : "neutral"}>
-            {onlineStatus?.available ? onlineStatus.providerName : "Offline only"}
+            {onlineStatus?.available ? onlineStatus.providerName : t("settings.online.offline")}
           </Badge>
         </div>
         <p className="muted panel-intro">
@@ -550,28 +580,28 @@ export default function SettingsPage({
         </p>
         <dl className="detail-grid">
           <div>
-            <dt>Provider</dt>
-            <dd>{onlineStatus?.providerName ?? "Local only"}</dd>
+            <dt>{t("settings.online.provider")}</dt>
+            <dd>{onlineStatus?.providerName ?? t("status.localOnly")}</dd>
           </div>
           <div>
-            <dt>Status</dt>
+            <dt>{t("settings.online.status")}</dt>
             <dd>{onlineStatus?.accountLabel || "Not connected"}</dd>
           </div>
           <div>
-            <dt>Preference sync</dt>
-            <dd>{onlineStatus?.supportsSync ? "Available" : "Local only"}</dd>
+            <dt>{t("settings.online.sync")}</dt>
+            <dd>{onlineStatus?.supportsSync ? "Available" : t("status.localOnly")}</dd>
           </div>
           <div>
-            <dt>Pack hub</dt>
-            <dd>{onlineStatus?.supportsPackHub ? "Available" : "Local import only"}</dd>
+            <dt>{t("settings.online.packHub")}</dt>
+            <dd>{onlineStatus?.supportsPackHub ? "Available" : t("status.localOnly")}</dd>
           </div>
         </dl>
         <div className="action-row">
           <Button disabled={!onlineStatus?.available}>
-            Sign in
+            {t("settings.online.signIn")}
           </Button>
           <Button variant="ghost" disabled={!onlineStatus?.available || !onlineStatus.supportsSync}>
-            Sync preferences
+            {t("settings.online.syncBtn")}
           </Button>
         </div>
       </section>
@@ -582,15 +612,11 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-execution">
         <div className="panel-head">
           <div>
-            <h3>Strategy and confirmation</h3>
+            <h3>{t("settings.execution.title")}</h3>
           </div>
         </div>
         <p className="muted panel-intro">
-          Kustos quarantine is private to Kustos and restorable from History. Windows Recycle Bin
-          is managed by Windows and must be restored in Explorer; Kustos cannot restore it.
-          Permanent deletion is limited to explicit cleanup of expired Kustos quarantine items.
-          Changing confirmation clears challenges and tokens; changing strategy invalidates existing
-          plans and tokens.
+          {t("settings.execution.intro")}
         </p>
         {quarantineSummary ? (
           <div className="quarantine-usage-banner" aria-label="Quarantine storage summary">
@@ -607,7 +633,7 @@ export default function SettingsPage({
         ) : null}
         <div className="settings-profile">
           <Field
-            label="Execution strategy"
+            label={t("settings.execution.strategy")}
             htmlFor="settings-execution-strategy"
             hint="Windows decides whether a recycle-bin item is preserved; Kustos only verifies the source disappears."
           >
@@ -620,7 +646,7 @@ export default function SettingsPage({
             />
           </Field>
           <Field
-            label="Confirmation level"
+            label={t("settings.execution.confirmation")}
             htmlFor="settings-confirmation-level"
             hint="Strict requires the dangerous phrase for every risk level."
           >
@@ -633,7 +659,7 @@ export default function SettingsPage({
             />
           </Field>
           <Field
-            label="Quarantine retention"
+            label={t("settings.execution.retention")}
             htmlFor="settings-quarantine-retention"
             hint="Retention only controls the explicit cleanup preview. Nothing is removed automatically."
           >
@@ -666,7 +692,7 @@ export default function SettingsPage({
               disabled={!policy || busy}
               onClick={() => void onPreviewCleanup()}
             >
-              Preview quarantine cleanup
+              {t("settings.execution.previewCleanup")}
             </Button>
           </div>
         </div>
@@ -678,25 +704,25 @@ export default function SettingsPage({
       <section className="section" id="settings-sec-storage">
         <div className="panel-head">
           <div>
-            <h3>Settings storage</h3>
+            <h3>{t("settings.storage.title")}</h3>
           </div>
-          <span className="pill">Local only</span>
+          <span className="pill">{t("status.localOnly")}</span>
         </div>
         <dl className="detail-grid">
           <div>
-            <dt>Data folder</dt>
+            <dt>{t("settings.storage.dataFolder")}</dt>
             <dd className="mono">{policy?.dataDir || "In-memory only"}</dd>
           </div>
           <div>
-            <dt>Settings version</dt>
+            <dt>{t("settings.storage.version")}</dt>
             <dd>{policy?.version ?? "—"}</dd>
           </div>
           <div>
-            <dt>Rule overrides</dt>
+            <dt>{t("settings.storage.overrides")}</dt>
             <dd>{policy?.ruleOverrideCount ?? 0}</dd>
           </div>
           <div>
-            <dt>Rule packs</dt>
+            <dt>{t("settings.storage.packs")}</dt>
             <dd>{info.presetCount}</dd>
           </div>
         </dl>
@@ -705,24 +731,24 @@ export default function SettingsPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <h3>Application</h3>
+            <h3>{t("settings.app.title")}</h3>
           </div>
         </div>
         <dl className="detail-grid">
           <div>
-            <dt>Name</dt>
+            <dt>{t("settings.app.name")}</dt>
             <dd>{info.name}</dd>
           </div>
           <div>
-            <dt>Version</dt>
+            <dt>{t("settings.app.version")}</dt>
             <dd>{info.version}</dd>
           </div>
           <div>
-            <dt>Commit</dt>
+            <dt>{t("settings.app.commit")}</dt>
             <dd>{info.commit}</dd>
           </div>
           <div>
-            <dt>Build date</dt>
+            <dt>{t("settings.app.buildDate")}</dt>
             <dd>{info.buildDate}</dd>
           </div>
           <div>

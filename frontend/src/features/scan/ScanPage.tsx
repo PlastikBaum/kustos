@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -81,6 +82,7 @@ export default function ScanPage({
   initialScanId = null,
   onScanStarted,
 }: Props) {
+  const { t } = useI18n();
   const [selectedPresets, setSelectedPresets] = useState<Set<string>>(() => {
     const available = new Set(presets.map((preset) => preset.id));
     const profileDefaults = (defaultPresetIds ?? []).filter((id) => available.has(id));
@@ -830,8 +832,8 @@ export default function ScanPage({
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Read-only discovery</p>
-            <h3>Scan</h3>
+            <p className="eyebrow">{t("scan.kicker")}</p>
+            <h3>{t("scan.title")}</h3>
           </div>
           <Badge tone={page ? statusTone(page.status) : "neutral"}>
             {page ? titleCase(page.status) : "Not started"}
@@ -882,7 +884,7 @@ export default function ScanPage({
             disabled={selectedPresets.size === 0 || starting || scanInFlight}
             onClick={() => void startScan()}
           >
-            Start read-only scan
+            {t("scan.startReadOnly")}
           </Button>
           {scanInFlight ? (
             <Button onClick={() => void cancelScan()}>Cancel scan</Button>
@@ -959,8 +961,8 @@ export default function ScanPage({
         <section className="section">
           <div className="panel-head">
             <div>
-              <p className="eyebrow">Candidates</p>
-              <h3>{completed ? "Scan results" : "Working…"}</h3>
+              <p className="eyebrow">{t("scan.candidates")}</p>
+              <h3>{completed ? t("scan.results") : t("scan.working")}</h3>
             </div>
             <span className="muted">
               {total} candidates · {selectedCount} selected
@@ -1125,7 +1127,7 @@ export default function ScanPage({
               <div className="scan-filters" role="region" aria-label="Filter scan results">
                 <Input
                   aria-label="Filter candidates by path or rule"
-                  placeholder="Filter by path or rule ID (Ctrl+F to focus)"
+                  placeholder={t("scan.filterPlaceholder")}
                   data-kustos-search="true"
                   data-cmd-field="scan-filter"
                   value={query}

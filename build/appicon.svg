@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Vertical stem: balanced steel-navy blue, legible on both light & dark taskbars -->
+    <linearGradient id="stemGrad" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#3B6EA5" />
+      <stop offset="52%" stop-color="#274C77" />
+      <stop offset="100%" stop-color="#1E3A5F" />
+    </linearGradient>
+
+    <!-- Lower diagonal arm: calm royal-indigo -->
+    <linearGradient id="lowerGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+
+    <!-- Sweeping upper ribbon: crisp sky-cerulean -->
+    <linearGradient id="ribbonGrad" x1="0" y1="0.85" x2="1" y2="0.05">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="52%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+
+    <!-- Subtle flat cast shadow where ribbon crosses stem & lower arm -->
+    <linearGradient id="foldShadow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0B1120" stop-opacity="0.26" />
+      <stop offset="100%" stop-color="#0B1120" stop-opacity="0" />
+    </linearGradient>
+
+    <clipPath id="underClip">
+      <rect x="208" y="136" width="168" height="752" rx="44" ry="44" />
+      <path d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z" />
+    </clipPath>
+  </defs>
+
+  <!-- 1. Vertical stem (clean rounded bar, reduced depth) -->
+  <rect x="208" y="136" width="168" height="752" rx="44" ry="44" fill="url(#stemGrad)" />
+
+  <!-- 2. Lower diagonal leg (tucked cleanly behind the sweeping ribbon) -->
+  <path
+    d="M 416 496
+       C 508 492, 578 524, 646 604
+       L 814 826
+       C 832 850, 822 888, 792 888
+       L 668 888
+       C 644 888, 624 876, 608 856
+       L 462 666
+       C 432 628, 398 606, 354 600
+       Z"
+    fill="url(#lowerGrad)"
+  />
+
+  <!-- Subtle shadow on stem & lower leg right beneath the ribbon crossing (clipped cleanly) -->
+  <path
+    clip-path="url(#underClip)"
+    d="M 208 614
+       C 278 552, 366 520, 466 490
+       L 568 520
+       C 472 560, 354 604, 208 688
+       Z"
+    fill="url(#foldShadow)"
+  />
+
+  <!-- 3. Sweeping upper ribbon wrapping cleanly across the stem and rising right -->
+  <path
+    d="M 208 648
+       C 208 556, 266 488, 376 446
+       C 464 412, 526 364, 594 276
+       L 664 184
+       C 684 156, 712 136, 748 136
+       L 818 136
+       C 844 136, 856 168, 838 192
+       L 664 418
+       C 582 524, 494 570, 384 604
+       C 296 632, 240 682, 208 748
+       Z"
+    fill="url(#ribbonGrad)"
+  />
+</svg>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -47,6 +48,7 @@ export default function CommunityPage({ onImported }: Props) {
   const [previewBusy, setPreviewBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const { t } = useI18n();
   const [imported, setImported] = useState(false);
   const [trustedKeys, setTrustedKeys] = useState<TrustedKeySummary[]>([]);
   const [keysError, setKeysError] = useState<string | null>(null);
@@ -324,8 +326,8 @@ export default function CommunityPage({ onImported }: Props) {
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Local Regelwerk packs</p>
-            <h3>Import a pack</h3>
+            <p className="eyebrow">{t("community.kicker.packs")}</p>
+            <h3>{t("community.importPack")}</h3>
           </div>
           <Badge tone="warning">Local only</Badge>
         </div>
@@ -396,8 +398,8 @@ export default function CommunityPage({ onImported }: Props) {
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Signature trust</p>
-            <h3>Trusted publishers</h3>
+            <p className="eyebrow">{t("community.kicker.trust")}</p>
+            <h3>{t("community.trustedPublishers")}</h3>
           </div>
           <Badge tone="neutral">{trustedKeys.length} keys</Badge>
         </div>
@@ -552,8 +554,8 @@ export default function CommunityPage({ onImported }: Props) {
       <section className="section">
         <div className="panel-head">
           <div>
-            <p className="eyebrow">Pack history</p>
-            <h3>User pack versions</h3>
+            <p className="eyebrow">{t("community.kicker.history")}</p>
+            <h3>{t("community.packVersions")}</h3>
           </div>
           {selectedPackInfo ? (
             <Badge tone={currentVersion?.pinned ? "warning" : "neutral"}>

@@ -18,6 +18,7 @@ type AppearanceDTO struct {
 	Mode             string  `json:"mode"`
 	FontSize         string  `json:"fontSize"`
 	Accent           string  `json:"accent"`
+	Language         string  `json:"language,omitempty"`
 	WallpaperDataURL string  `json:"wallpaperDataUrl,omitempty"`
 	WallpaperName    string  `json:"wallpaperName,omitempty"`
 	WallpaperScrim   float64 `json:"wallpaperScrim"`
@@ -42,6 +43,7 @@ func (s *Service) GetAppearance() AppearanceDTO {
 			Mode:           def.Mode,
 			FontSize:       def.FontSize,
 			Accent:         def.Accent,
+			Language:       def.Language,
 			WallpaperScrim: def.WallpaperScrim,
 			WallpaperBlur:  def.WallpaperBlur,
 			Persisted:      false,
@@ -59,6 +61,10 @@ func (s *Service) GetAppearance() AppearanceDTO {
 	accent := saved.Accent
 	if !isValidHexColor(accent) {
 		accent = def.Accent
+	}
+	language := saved.Language
+	if !store.ValidLanguage(language) {
+		language = def.Language
 	}
 	scrim := saved.WallpaperScrim
 	if scrim < 0.4 || scrim > 0.92 {
@@ -83,6 +89,7 @@ func (s *Service) GetAppearance() AppearanceDTO {
 		Mode:             mode,
 		FontSize:         fontSize,
 		Accent:           accent,
+		Language:         language,
 		WallpaperDataURL: dataURL,
 		WallpaperName:    saved.WallpaperName,
 		WallpaperScrim:   scrim,
@@ -107,6 +114,10 @@ func (s *Service) SetAppearance(input AppearanceDTO) (AppearanceDTO, error) {
 	accent := strings.TrimSpace(input.Accent)
 	if !isValidHexColor(accent) {
 		accent = def.Accent
+	}
+	language := strings.TrimSpace(input.Language)
+	if !store.ValidLanguage(language) {
+		language = def.Language
 	}
 	scrim := input.WallpaperScrim
 	if scrim < 0.4 {
@@ -155,6 +166,7 @@ func (s *Service) SetAppearance(input AppearanceDTO) (AppearanceDTO, error) {
 		Mode:           mode,
 		FontSize:       fontSize,
 		Accent:         accent,
+		Language:       language,
 		WallpaperFile:  wallpaperFile,
 		WallpaperName:  wallpaperName,
 		WallpaperScrim: scrim,
@@ -171,6 +183,7 @@ func (s *Service) SetAppearance(input AppearanceDTO) (AppearanceDTO, error) {
 		Mode:             mode,
 		FontSize:         fontSize,
 		Accent:           accent,
+		Language:         language,
 		WallpaperDataURL: input.WallpaperDataURL,
 		WallpaperName:    wallpaperName,
 		WallpaperScrim:   scrim,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../lib/i18n";
 import {
   filterCommands,
   type CommandCategory,
@@ -42,6 +43,7 @@ export default function CommandConsole({
   onClearLogs,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const [input, setInput] = useState("");
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [tab, setTab] = useState<"console" | "commands">("console");
@@ -161,7 +163,7 @@ export default function CommandConsole({
             className={`cmd-console__tab${tab === "console" ? " is-active" : ""}`}
             onClick={() => setTab("console")}
           >
-            Console
+            {t("console.tab.console")}
           </button>
           <button
             type="button"
@@ -170,7 +172,7 @@ export default function CommandConsole({
             className={`cmd-console__tab${tab === "commands" ? " is-active" : ""}`}
             onClick={() => setTab("commands")}
           >
-            Commands ({matchingCommands.length})
+            {t("console.tab.commands")} ({matchingCommands.length})
           </button>
         </div>
         <div className="cmd-console__actions">
@@ -178,10 +180,10 @@ export default function CommandConsole({
             <button
               type="button"
               className="cmd-console__icon-btn"
-              title="Clear console output"
+              title={t("action.clear")}
               onClick={onClearLogs}
             >
-              Clear
+              {t("action.clear")}
             </button>
           ) : null}
           <button
@@ -201,7 +203,7 @@ export default function CommandConsole({
           <div className="cmd-console__log" role="log" aria-live="polite">
             {logs.length === 0 ? (
               <div className="cmd-console__welcome">
-                <p className="cmd-console__welcome-title">Kustos Command Console</p>
+                <p className="cmd-console__welcome-title">{t("console.title")}</p>
                 <p className="muted">
                   Type a command below to control Kustos without leaving the keyboard, or switch to{" "}
                   <strong>Commands</strong> to browse every action.

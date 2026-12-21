@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE, normalizeLocale, type Locale } from "./i18n";
+
 export type ThemeMode = "light" | "blush" | "dark";
 export type FontSizePreset = "compact" | "default" | "large" | "xlarge";
 
@@ -5,6 +7,7 @@ export type ThemeConfig = {
   mode: ThemeMode;
   fontSize: FontSizePreset;
   accent: string;
+  language: Locale;
   wallpaperDataUrl: string | null;
   wallpaperName: string | null;
   wallpaperScrim: number; // 0.40 to 0.92
@@ -43,6 +46,7 @@ export const DEFAULT_THEME: ThemeConfig = {
   mode: "light",
   fontSize: "default",
   accent: "#2563eb",
+  language: DEFAULT_LOCALE,
   wallpaperDataUrl: null,
   wallpaperName: null,
   wallpaperScrim: 0.72,
@@ -125,6 +129,7 @@ export function loadTheme(): ThemeConfig {
         typeof parsed.accent === "string" && /^#[0-9a-fA-F]{3,6}$/.test(parsed.accent)
           ? parsed.accent
           : DEFAULT_THEME.accent,
+      language: normalizeLocale(parsed.language),
       wallpaperDataUrl:
         typeof parsed.wallpaperDataUrl === "string" && parsed.wallpaperDataUrl.startsWith("data:image/")
           ? parsed.wallpaperDataUrl
@@ -157,6 +162,7 @@ export function normalizeTheme(partial: {
   mode?: string;
   fontSize?: string;
   accent?: string;
+  language?: string;
   wallpaperDataUrl?: string | null;
   wallpaperName?: string | null;
   wallpaperScrim?: number;
@@ -169,6 +175,7 @@ export function normalizeTheme(partial: {
       typeof partial.accent === "string" && /^#[0-9a-fA-F]{3,6}$/.test(partial.accent)
         ? partial.accent
         : DEFAULT_THEME.accent,
+    language: normalizeLocale(partial.language),
     wallpaperDataUrl:
       typeof partial.wallpaperDataUrl === "string" && partial.wallpaperDataUrl.startsWith("data:image/")
         ? partial.wallpaperDataUrl
@@ -193,6 +200,7 @@ export function isDefaultTheme(theme: ThemeConfig): boolean {
     theme.mode === DEFAULT_THEME.mode &&
     theme.fontSize === DEFAULT_THEME.fontSize &&
     theme.accent.toLowerCase() === DEFAULT_THEME.accent.toLowerCase() &&
+    theme.language === DEFAULT_THEME.language &&
     theme.wallpaperDataUrl === DEFAULT_THEME.wallpaperDataUrl &&
     theme.wallpaperName === DEFAULT_THEME.wallpaperName &&
     Math.abs(theme.wallpaperScrim - DEFAULT_THEME.wallpaperScrim) < 0.001 &&

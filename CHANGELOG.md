@@ -6,6 +6,13 @@ All notable changes to Kustos are documented here. The format follows
 
 ## [Unreleased]
 
+### Multilingual UI (5 Languages) & Custom Transparent Brand Icon (2026-12-21)
+
+- Added a zero-dependency, strictly typed 5-language UI system (`frontend/src/lib/i18n/`) supporting **`en-GB`** (British English default), **`en-US`** (American English overrides), **`zh-CN`** (简体中文), **`de-DE`** (Deutsch), and **`ja-JP`** (日本語).
+- Persisted `AppearanceSettings.Language` in `%LOCALAPPDATA%\Kustos\settings.json` (normalised and validated in `internal/store/settings.go` and `internal/app/appearance.go`) without altering `policySignature` or invalidating active plans.
+- Added a **Language** selector in `Settings → Appearance` and a live `lang <en-gb|en-us|zh-cn|de-de|ja-jp>` (and shorthand `uk|us|zh|de|ja`) Command Console / Vim bar command, with Go and Vitest coverage.
+- Replaced the app icon (`build/appicon.svg`, `build/appicon.png`, `build/windows/icon.ico`, `build/darwin/icons.icns`) and sidebar brand mark (`KustosBrandMark`) with a flat, transparent-background conceptual **`K`** letterform emblem.
+
 ### Atomic Operations Kernel & Windows Adapter Hardening (2026-12-21)
 
 - Introduced domain-agnostic `internal/kernel` atomic core: typed OS error classification (`ErrFileInUse`, `ErrPermissionDenied`, `ErrPathTooLong`, `ErrReparsePoint`, `ErrCrossVolume`, `ErrBoundaryViolation`), unified `EventSink` telemetry bus, `CancelHub` cooperative cancellation manager, and pluggable `DiskWalker` port.

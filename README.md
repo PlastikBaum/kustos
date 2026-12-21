@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="build/appicon.png" width="64" height="64" alt="Kustos icon" />
+</p>
+
 # Kustos
 
 [![CI](https://github.com/PlastikBaum/kustos/actions/workflows/ci.yml/badge.svg)](https://github.com/PlastikBaum/kustos/actions/workflows/ci.yml)

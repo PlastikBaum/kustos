@@ -45,6 +45,7 @@ type AppearanceSettings struct {
 	Mode           string  `json:"mode,omitempty"`
 	FontSize       string  `json:"fontSize,omitempty"`
 	Accent         string  `json:"accent,omitempty"`
+	Language       string  `json:"language,omitempty"`
 	WallpaperFile  string  `json:"wallpaperFile,omitempty"`
 	WallpaperName  string  `json:"wallpaperName,omitempty"`
 	WallpaperScrim float64 `json:"wallpaperScrim,omitempty"`
@@ -64,8 +65,19 @@ func DefaultAppearanceSettings() AppearanceSettings {
 		Mode:           "light",
 		FontSize:       "default",
 		Accent:         "#2563eb",
+		Language:       "en-GB",
 		WallpaperScrim: 0.72,
 		WallpaperBlur:  0,
+	}
+}
+
+// ValidLanguage reports whether lang is a supported UI locale tag.
+func ValidLanguage(lang string) bool {
+	switch lang {
+	case "en-GB", "en-US", "zh-CN", "de-DE", "ja-JP":
+		return true
+	default:
+		return false
 	}
 }
 

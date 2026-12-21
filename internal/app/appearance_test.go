@@ -27,6 +27,7 @@ func TestAppearanceAndWindowPersistenceDoesNotAlterPolicySignature(t *testing.T)
 		Mode:             "blush",
 		FontSize:         "large",
 		Accent:           "#d4547c",
+		Language:         "de-DE",
 		WallpaperDataURL: tinyPNG,
 		WallpaperName:    "bg.png",
 		WallpaperScrim:   0.65,
@@ -35,7 +36,7 @@ func TestAppearanceAndWindowPersistenceDoesNotAlterPolicySignature(t *testing.T)
 	if err != nil {
 		t.Fatalf("SetAppearance failed: %v", err)
 	}
-	if !saved.Persisted || saved.Mode != "blush" {
+	if !saved.Persisted || saved.Mode != "blush" || saved.Language != "de-DE" {
 		t.Fatalf("unexpected saved appearance: %+v", saved)
 	}
 	if svc.currentPolicySignature() != sigBefore {
@@ -55,7 +56,7 @@ func TestAppearanceAndWindowPersistenceDoesNotAlterPolicySignature(t *testing.T)
 		t.Fatalf("reload NewWithStore failed: %v", err)
 	}
 	gotApp := reloaded.GetAppearance()
-	if !gotApp.Persisted || gotApp.Mode != "blush" || gotApp.FontSize != "large" || gotApp.Accent != "#d4547c" {
+	if !gotApp.Persisted || gotApp.Mode != "blush" || gotApp.FontSize != "large" || gotApp.Accent != "#d4547c" || gotApp.Language != "de-DE" {
 		t.Fatalf("unexpected reloaded appearance: %+v", gotApp)
 	}
 	if !strings.HasPrefix(gotApp.WallpaperDataURL, "data:image/png;base64,") {
