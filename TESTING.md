@@ -4,12 +4,12 @@ Thank you for helping test **Kustos** — a local-only Windows disk cleanup and 
 
 ## Quick start (Windows 10 / 11, x64)
 
-1. Download `kustos-v0.2.0-beta.1-windows-amd64.zip` and `SHA256SUMS.txt` from the [Pre-release page](https://github.com/PlastikBaum/kustos/releases).
+1. Download `kustos.exe` and `kustos.exe.sha256` from the [Pre-release page](https://github.com/PlastikBaum/kustos/releases).
 2. *(Optional but recommended)* Verify the checksum in PowerShell:
    ```powershell
-   Get-FileHash .\kustos-v0.2.0-beta.1-windows-amd64.zip -Algorithm SHA256
+   Get-FileHash .\kustos.exe -Algorithm SHA256
    ```
-3. Extract the zip to any folder and run `kustos.exe`.
+3. Run `kustos.exe` from any folder.
 
 ### Windows SmartScreen & WebView2
 - **SmartScreen**: Beta builds are not yet Authenticode-signed, so Windows Defender SmartScreen may show *"Windows protected your PC"*. After checking the SHA-256 hash above, click **More info → Run anyway**.
