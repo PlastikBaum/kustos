@@ -198,7 +198,7 @@ func (s *Service) GetWindowState() store.WindowSettings {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 
-	state := store.WindowSettings{Width: 1280, Height: 820, Maximised: false}
+	state := store.WindowSettings{Width: 1240, Height: 800, Maximised: false}
 	if s.settings.Window != nil {
 		if s.settings.Window.Width >= 960 {
 			state.Width = s.settings.Window.Width

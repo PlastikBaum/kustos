@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,6 +90,45 @@ func (j *FileJournal) Append(entry JournalEntry) error {
 	defer j.mu.Unlock()
 	if err := j.store.AppendJSONLine(journalPath(entry.ExecutionID), entry); err != nil {
 		return fmt.Errorf("append execution journal: %w", err)
+	}
+	return nil
+}
+
+// AppendBatch validates and durably appends multiple journal entries in a single
+// file-open per execution ID, avoiding O(N) open/sync/close overhead on large purges.
+func (j *FileJournal) AppendBatch(entries []JournalEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	if j.store == nil {
+		return errors.New("execution journal has no store")
+	}
+	byExec := make(map[string][]JournalEntry)
+	for _, entry := range entries {
+		if !validStoredID(entry.ExecutionID) {
+			return fmt.Errorf("invalid execution id %q", entry.ExecutionID)
+		}
+		if strings.TrimSpace(entry.Status) == "" {
+			return errors.New("journal entry requires a status")
+		}
+		entry.Version = journalVersion
+		byExec[entry.ExecutionID] = append(byExec[entry.ExecutionID], entry)
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for execID, batch := range byExec {
+		var buf bytes.Buffer
+		for _, entry := range batch {
+			data, err := json.Marshal(entry)
+			if err != nil {
+				return fmt.Errorf("encode execution journal entry: %w", err)
+			}
+			buf.Write(data)
+			buf.WriteByte('\n')
+		}
+		if err := j.store.AppendRaw(journalPath(execID), buf.Bytes()); err != nil {
+			return fmt.Errorf("append execution journal batch: %w", err)
+		}
 	}
 	return nil
 }

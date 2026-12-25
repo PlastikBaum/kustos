@@ -123,7 +123,7 @@ export function sampleScanPage(overrides: Partial<ScanPageModel> = {}): ScanPage
       riskProtected: 0,
     },
     breakdown: {
-      byRule: [{ ruleId: "core.temp", candidates: 1, bytes: 1024, risk: Risk.RiskSafe }],
+      byRule: [{ ruleId: "core.temp", domain: "system", candidates: 1, bytes: 1024, risk: Risk.RiskSafe }],
       riskSafeBytes: 1024,
       riskCautionBytes: 0,
       riskDangerousBytes: 0,
@@ -451,6 +451,25 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
       usedPercent: 62.5,
     },
   ]);
+  vi.spyOn(bridge, "getCachedVolumeAnalysis").mockResolvedValue({
+    found: false,
+    stale: false,
+    staleReason: "",
+    analysedAt: "",
+    analysis: {
+      mountPoint: "",
+      categories: [],
+      contentTypes: [],
+      topExtensions: [],
+      topFolders: [],
+      largestFiles: [],
+      scannedBytes: 0,
+      scannedFiles: 0,
+      skippedDirs: 0,
+      partial: false,
+      durationMs: 0,
+    },
+  });
   const analyseVolumeSpy = vi.spyOn(bridge, "analyseVolume").mockResolvedValue({
     mountPoint: "C:\\",
     categories: [

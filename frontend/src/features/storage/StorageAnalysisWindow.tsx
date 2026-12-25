@@ -1,16 +1,31 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Input, PathDisplay, Progress, Select } from "../../components/ui";
-import { useI18n } from "../../lib/i18n";
+import {
+  Alert,
+  Badge,
+  Button,
+  ContextMenu,
+  Input,
+  Menu,
+  MenuIcons,
+  PathDisplay,
+  Progress,
+  Select,
+  type ContextMenuState,
+  type MenuItem,
+} from "../../components/ui";
+import { translateCategory, translateRelocation, useI18n } from "../../lib/i18n";
 import {
   bridge,
   type DiskAnalysis,
   type DiskAnalysisProgress,
+  type DuplicateScanResult,
   type RelocationSuggestion,
   type VolumeUsage,
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime } from "../../lib/format";
+import DiskTreemap from "./DiskTreemap";
 
-export type StorageTab = "categories" | "files" | "relocations";
+export type StorageTab = "categories" | "files" | "duplicates" | "relocations";
 export type BreakdownMode = "type" | "extension" | "domain";
 
 type ActiveFilter = {
@@ -23,10 +38,13 @@ type VolumeState = {
   analysis: DiskAnalysis;
   trail: string[];
   selectedFilter: ActiveFilter | null;
+  cachedAt?: string;
+  stale?: boolean;
 };
 
 type Props = {
   open: boolean;
+  embedded?: boolean;
   volumes: VolumeUsage[];
   initialMountPoint?: string | null;
   initialTab?: StorageTab;
@@ -76,6 +94,7 @@ function parentDirectory(filePath: string): string {
 
 export default function StorageAnalysisWindow({
   open,
+  embedded = false,
   volumes,
   initialMountPoint = null,
   initialTab = "categories",
@@ -84,7 +103,7 @@ export default function StorageAnalysisWindow({
   onCreateRuleForFolder,
   onCreateRuleForFile,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [selectedMount, setSelectedMount] = useState<string>(
     () => initialMountPoint || volumes[0]?.mountPoint || "",
   );
@@ -98,9 +117,37 @@ export default function StorageAnalysisWindow({
   const [relocationBusy, setRelocationBusy] = useState(false);
   const [relocationError, setRelocationError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [focusedFolder, setFocusedFolder] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [fileQuery, setFileQuery] = useState("");
   const [fileMinBytes, setFileMinBytes] = useState("0");
   const [inspectedFile, setInspectedFile] = useState<string | null>(null);
+  const [folderView, setFolderView] = useState<"list" | "treemap">("list");
+  const [dupResult, setDupResult] = useState<DuplicateScanResult | null>(null);
+  const [dupBusy, setDupBusy] = useState(false);
+  const [dupError, setDupError] = useState<string | null>(null);
+  const [dupMinBytes, setDupMinBytes] = useState(String(1024 * 1024));
+
+  const runDuplicateScan = async () => {
+    const target = currentPath || mount;
+    if (!target) {
+      return;
+    }
+    setDupBusy(true);
+    setDupError(null);
+    try {
+      const res = await bridge.findDuplicates({
+        rootPath: target,
+        minBytes: Number(dupMinBytes) || 1024 * 1024,
+        maxGroups: 100,
+      });
+      setDupResult(res);
+    } catch (cause) {
+      setDupError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setDupBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) {
@@ -152,6 +199,26 @@ export default function StorageAnalysisWindow({
     }
   };
 
+  const loadCachedAnalysis = async (mountPoint: string) => {
+    try {
+      const cached = await bridge.getCachedVolumeAnalysis(mountPoint);
+      if (cached?.found && cached.analysis) {
+        setVolumeStates((prev) => ({
+          ...prev,
+          [mountPoint]: {
+            analysis: cached.analysis,
+            trail: [mountPoint],
+            selectedFilter: null,
+            cachedAt: cached.analysedAt || undefined,
+            stale: Boolean(cached.stale),
+          },
+        }));
+      }
+    } catch {
+      // Cache lookup is best-effort; user can still start a fresh analysis.
+    }
+  };
+
   useEffect(() => {
     if (!open) {
       return;
@@ -161,12 +228,8 @@ export default function StorageAnalysisWindow({
       initialMountPoint || selectedMount || volumes[0]?.mountPoint || "";
     if (targetMount) {
       setSelectedMount(targetMount);
-      if (
-        initialTab !== "relocations" &&
-        !volumeStates[targetMount] &&
-        !analysing[targetMount]
-      ) {
-        void analysePath(targetMount, targetMount, [targetMount]);
+      if (!volumeStates[targetMount] && !analysing[targetMount]) {
+        void loadCachedAnalysis(targetMount);
       }
     }
     if (initialTab === "relocations" && relocations === null && !relocationBusy) {
@@ -250,47 +313,25 @@ export default function StorageAnalysisWindow({
 
   const selectDrive = (nextMount: string) => {
     setSelectedMount(nextMount);
-    if (!volumeStates[nextMount]) {
-      setActiveTab("categories");
-      if (!analysing[nextMount]) {
-        void analysePath(nextMount, nextMount, [nextMount]);
-      }
+    if (!volumeStates[nextMount] && !analysing[nextMount]) {
+      void loadCachedAnalysis(nextMount);
     }
   };
 
   const selectTab = (nextTab: StorageTab) => {
-    if (nextTab === "relocations") {
-      setActiveTab("relocations");
-      return;
-    }
-    if (mount && !volumeStates[mount]) {
-      // Drive not analysed yet: switch to Categories & Folders first and start analysis.
-      setActiveTab("categories");
-      if (!analysing[mount]) {
-        void analysePath(mount, mount, [mount]);
-      }
-      return;
-    }
     setActiveTab(nextTab);
   };
 
-  return (
+  const content = (
     <div
-      className="settings-window-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
+      className={embedded ? "storage-embedded" : "settings-window storage-window"}
+      role={embedded ? undefined : "dialog"}
+      aria-modal={embedded ? undefined : "true"}
+      aria-labelledby="storage-window-heading"
     >
-      <div
-        className="settings-window storage-window"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="storage-window-heading"
-      >
-        <header className="settings-window__bar">
-          <div className="settings-window__title">
+      <header className="settings-window__bar">
+        <div className="settings-window__title">
+          {!embedded ? (
             <button
               type="button"
               className="page-back"
@@ -302,39 +343,42 @@ export default function StorageAnalysisWindow({
                 <path d="M10 3 5 8l5 5" />
               </svg>
             </button>
-            <h1 id="storage-window-heading">{t("storage.title")}</h1>
-          </div>
-          <div className="storage-window__head-actions">
-            {volumes.length > 0 ? (
-              <div className="storage-drive-pills" role="group" aria-label="Select drive">
-                {volumes.map((v) => (
-                  <button
-                    key={v.mountPoint}
-                    type="button"
-                    className={`storage-drive-pill${v.mountPoint === mount ? " is-active" : ""}`}
-                    onClick={() => selectDrive(v.mountPoint)}
-                  >
-                    <span className="mono">{v.mountPoint}</span>
-                    {v.label ? <span className="muted">{v.label}</span> : null}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {mount && activeTab !== "relocations" ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                loading={isBusy}
-                onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
-              >
-                {t("action.reanalyse")}
-              </Button>
-            ) : null}
+          ) : null}
+          <h1 id="storage-window-heading">{t("storage.title")}</h1>
+        </div>
+        <div className="storage-window__head-actions">
+          {volumes.length > 0 ? (
+            <Select
+              variant="inline"
+              className="mono"
+              aria-label="Select drive"
+              value={mount}
+              options={volumes.map((v) => ({
+                value: v.mountPoint,
+                label: v.label ? `${v.mountPoint} ${v.label}` : v.mountPoint,
+              }))}
+              onChange={(event) => selectDrive(event.target.value)}
+            />
+          ) : null}
+          {mount && activeTab !== "relocations" && activeTab !== "duplicates" ? (
+            <button
+              type="button"
+              className="icon-action-btn"
+              aria-label={t("action.reanalyse")}
+              title={t("action.reanalyse")}
+              disabled={isBusy}
+              onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
+            >
+              {MenuIcons.refresh}
+            </button>
+          ) : null}
+          {!embedded ? (
             <Button size="sm" onClick={onClose}>
-              {t("action.done")}
+              {t("action.done")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
             </Button>
-          </div>
-        </header>
+          ) : null}
+        </div>
+      </header>
 
         <div className="storage-window__tabs" role="tablist" aria-label="Storage analysis views">
           <button
@@ -358,6 +402,16 @@ export default function StorageAnalysisWindow({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "duplicates"}
+            className={`storage-tab${activeTab === "duplicates" ? " is-active" : ""}`}
+            onClick={() => selectTab("duplicates")}
+          >
+            {t("storage.tab.duplicates")}
+            {dupResult && dupResult.duplicateGroups > 0 ? ` (${dupResult.duplicateGroups})` : ""}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "relocations"}
             className={`storage-tab${activeTab === "relocations" ? " is-active" : ""}`}
             onClick={() => selectTab("relocations")}
@@ -367,23 +421,132 @@ export default function StorageAnalysisWindow({
         </div>
 
         <div className="settings-pane storage-window__body">
-          {activeTab === "relocations" ? (
+          {activeTab === "duplicates" ? (
             <section className="section">
               <div className="panel-head">
                 <div>
-                  <h3>Drive C cache relocation advice</h3>
+                  <h3>{t("storage.duplicates.title")}</h3>
+                  <p className="muted">{t("storage.duplicates.subtitle")}</p>
+                </div>
+                <div className="storage-dup-controls">
+                  <Select
+                    aria-label="Minimum duplicate file size"
+                    value={dupMinBytes}
+                    options={[
+                      { value: String(1024 * 1024), label: "≥ 1 MB" },
+                      { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
+                      { value: String(50 * 1024 * 1024), label: "≥ 50 MB" },
+                      { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
+                    ]}
+                    onChange={(event) => setDupMinBytes(event.target.value)}
+                  />
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    loading={dupBusy}
+                    disabled={dupBusy || !mount}
+                    onClick={() => void runDuplicateScan()}
+                  >
+                    <span className="btn-icon" aria-hidden="true">{MenuIcons.scan}</span>
+                    {t("storage.duplicates.scan")}
+                  </Button>
+                </div>
+              </div>
+              {dupError ? (
+                <Alert tone="danger" title="Duplicate scan failed">{dupError}</Alert>
+              ) : null}
+              {dupBusy ? (
+                <div className="scan-progress">
+                  <Progress indeterminate label="Scanning for duplicate files" />
+                  <span className="muted mono">{currentPath || mount}</span>
+                </div>
+              ) : null}
+              {!dupBusy && dupResult ? (
+                <>
+                  <div className="quarantine-usage-banner">
+                    <span>
+                      <strong>{formatBytes(dupResult.reclaimableBytes)}</strong>{" "}
+                      {t("storage.duplicates.reclaimable")} ·{" "}
+                      {dupResult.duplicateGroups} groups · {dupResult.duplicateFiles} files
+                    </span>
+                    <span className="muted mono">
+                      {dupResult.scannedFiles.toLocaleString(locale)} files · {(dupResult.durationMs / 1000).toFixed(2)}s
+                    </span>
+                  </div>
+                  {(dupResult.groups ?? []).length === 0 ? (
+                    <p className="muted">{t("storage.duplicates.none")}</p>
+                  ) : (
+                    <div className="dup-group-list">
+                      {(dupResult.groups ?? []).map((group) => {
+                        const groupFiles = group.files ?? [];
+                        return (
+                        <div key={group.hash} className="dup-group">
+                          <div className="dup-group__head">
+                            <div>
+                              <strong>{formatBytes(group.size)}</strong>
+                              <span className="muted">
+                                {" "}× {groupFiles.length} · +{formatBytes(group.reclaimableBytes)}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="icon-action-btn"
+                              aria-label="Copy SHA-256"
+                              title={`SHA-256: ${group.hash}`}
+                              onClick={() => copyText(`sha-${group.hash}`, group.hash)}
+                            >
+                              {copiedKey === `sha-${group.hash}` ? MenuIcons.check : MenuIcons.copy}
+                            </button>
+                          </div>
+                          <ul className="dup-file-list">
+                            {groupFiles.map((file, idx) => (
+                              <li key={file.path} className="dup-file-row">
+                                <span className="dup-file-row__path">
+                                  {idx === 0 ? <Badge tone="safe">Newest</Badge> : null}
+                                  <PathDisplay path={file.path} />
+                                </span>
+                                <span className="muted dup-file-row__time">
+                                  {formatDateTime(file.modTime)}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="icon-action-btn"
+                                  aria-label={t("storage.action.openFolder")}
+                                  title={t("storage.action.openFolder")}
+                                  onClick={() => void bridge.revealPath(file.path)}
+                                >
+                                  {MenuIcons.folder}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              ) : null}
+            </section>
+          ) : activeTab === "relocations" ? (
+            <section className="section">
+              <div className="panel-head">
+                <div>
+                  <h3>{t("storage.relocationTitle")}</h3>
                   <p className="muted">
-                    Move large developer and package caches off Drive C without deleting active projects.
+                    {t("storage.relocationSubtitle")}
                   </p>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  loading={relocationBusy}
+                <button
+                  type="button"
+                  className="icon-action-btn"
+                  aria-label={t("action.refresh")}
+                  title={t("action.refresh")}
+                  disabled={relocationBusy}
                   onClick={() => void loadRelocations()}
                 >
-                  {t("action.refresh")}
-                </Button>
+                  {MenuIcons.refresh}
+                </button>
               </div>
               {relocationError ? (
                 <Alert tone="danger" title="Could not check relocations">
@@ -391,47 +554,60 @@ export default function StorageAnalysisWindow({
                 </Alert>
               ) : null}
               {relocations && relocations.length === 0 ? (
-                <p className="muted">
-                  No large relocatable caches were detected on Drive C (or no secondary drive is available).
-                </p>
+                <p className="muted">{t("storage.relocation.none")}</p>
               ) : null}
               {relocations && relocations.length > 0 ? (
-                <div className="relocation-list">
-                  {relocations.map((item) => (
+                <>
+                  <div className="quarantine-usage-banner">
+                    <span>
+                      <strong>
+                        {formatBytes(relocations.reduce((sum, item) => sum + item.bytes, 0))}
+                      </strong>{" "}
+                      {t("storage.duplicates.reclaimable")} ({relocations.length})
+                    </span>
+                  </div>
+                  <div className="relocation-list">
+                  {relocations.map((item) => {
+                    const relocText = translateRelocation(locale, item.id, item.name, item.rationale);
+                    return (
                     <div key={item.id} className="relocation-row">
                       <div className="relocation-row__head">
                         <div>
-                          <strong>{item.name}</strong>
+                          <strong>{relocText.name}</strong>
                           <span className="muted">
                             {" "}
-                            · {formatBytes(item.bytes)} ({item.files.toLocaleString()} files)
+                            · {formatBytes(item.bytes)} ({t("storage.filesCount", { count: item.files.toLocaleString(locale) })})
                           </span>
                         </div>
                         <div className="relocation-row__actions">
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                          <button
+                            type="button"
+                            className="icon-action-btn"
+                            aria-label={t("storage.action.openFolder")}
+                            title={t("storage.action.openFolder")}
                             onClick={() => void bridge.revealPath(item.currentPath)}
                           >
-                            Open folder
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                            {MenuIcons.folder}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action-btn"
+                            aria-label={t("storage.action.scanFolder")}
+                            title={t("storage.action.scanFolder")}
                             onClick={() => {
                               onClose();
                               onScanFolder(item.currentPath);
                             }}
                           >
-                            Scan folder
-                          </Button>
+                            {MenuIcons.scan}
+                          </button>
                         </div>
                       </div>
-                      <p className="muted">{item.rationale}</p>
+                      <p className="muted">{relocText.rationale}</p>
                       <div className="relocation-row__paths">
-                        <span className="muted">Current:</span>{" "}
+                        <span className="muted">{t("storage.relocation.current")}</span>{" "}
                         <span className="mono">{item.currentPath}</span>
-                        <span className="muted"> → Suggested:</span>{" "}
+                        <span className="muted"> → {t("storage.relocation.suggested")}</span>{" "}
                         <span className="mono">{item.suggestedTarget}</span>
                       </div>
                       <div className="relocation-row__cmd">
@@ -441,12 +617,14 @@ export default function StorageAnalysisWindow({
                           size="sm"
                           onClick={() => copyText(item.id, item.command)}
                         >
-                          {copiedKey === item.id ? "Copied" : "Copy command"}
+                          {copiedKey === item.id ? t("scan.drawer.copied") : t("storage.action.copyCommand")}
                         </Button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
+                </>
               ) : null}
             </section>
           ) : !activeVolume ? (
@@ -454,19 +632,96 @@ export default function StorageAnalysisWindow({
           ) : (
             <>
               <div className="storage-drive-summary">
-                <div>
-                  <strong className="mono">{activeVolume.mountPoint}</strong>{" "}
-                  {activeVolume.label ? <span>{activeVolume.label}</span> : null}{" "}
-                  {activeVolume.fileSystem ? (
-                    <span className="pill">{activeVolume.fileSystem}</span>
+                <div className="volume-breadcrumbs" aria-label="Folder path">
+                  {state ? (
+                    state.trail.map((crumb, index) => {
+                      const isLast = index === state.trail.length - 1;
+                      return (
+                        <span key={crumb} className="volume-breadcrumb-item">
+                          {index > 0 ? <span className="muted">/</span> : null}
+                          {isLast ? (
+                            <strong className="mono">
+                              {shortPathLabel(crumb, activeVolume.mountPoint)}
+                            </strong>
+                          ) : (
+                            <button
+                              type="button"
+                              className="volume-breadcrumb-btn mono"
+                              disabled={isBusy}
+                              onClick={() =>
+                                void analysePath(
+                                  mount,
+                                  crumb,
+                                  state.trail.slice(0, index + 1),
+                                )
+                              }
+                            >
+                              {shortPathLabel(crumb, activeVolume.mountPoint)}
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })
+                  ) : (
+                    <>
+                      <strong className="mono">{activeVolume.mountPoint}</strong>
+                      {activeVolume.label ? <span>{activeVolume.label}</span> : null}
+                    </>
+                  )}
+                  {state?.cachedAt ? (
+                    <span
+                      className={`pill${state.stale ? " pill--warn" : ""}`}
+                      title={formatDateTime(state.cachedAt)}
+                    >
+                      {state.stale ? t("storage.cache.stale") : t("storage.cache.fresh")}
+                    </span>
+                  ) : null}
+                  {analysis?.partial ? (
+                    <span
+                      className="pill"
+                      title={t("storage.scannedSummary", {
+                        size: formatBytes(analysis.scannedBytes),
+                        count: analysis.scannedFiles.toLocaleString(locale),
+                      })}
+                    >
+                      {t("storage.partialScan")} · {formatBytes(analysis.scannedBytes)}
+                    </span>
                   ) : null}
                 </div>
                 <div className="storage-drive-summary__stats">
-                  <strong>{formatBytes(activeVolume.freeBytes)} {t("overview.drives.free")}</strong>
-                  <span className="muted">
-                    {formatBytes(activeVolume.usedBytes)} / {formatBytes(activeVolume.totalBytes)} (
-                    {activeVolume.usedPercent.toFixed(1)}%)
+                  <span
+                    className="storage-drive-summary__cap"
+                    title={`${formatBytes(activeVolume.usedBytes)} / ${formatBytes(activeVolume.totalBytes)}${activeVolume.fileSystem ? ` · ${activeVolume.fileSystem}` : ""}`}
+                  >
+                    <strong>{formatBytes(activeVolume.freeBytes)} {t("overview.drives.free")}</strong>
+                    <span className="muted"> · {activeVolume.usedPercent.toFixed(0)}%</span>
                   </span>
+                  {analysis && state ? (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onScanFolder(currentPath);
+                        }}
+                      >
+                        {t("action.scanThisPath")}
+                      </Button>
+                      {!isRootAnalysis ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            onClose();
+                            onCreateRuleForFolder(currentPath);
+                          }}
+                        >
+                          {t("action.createRule")}
+                        </Button>
+                      ) : null}
+                    </>
+                  ) : null}
                 </div>
               </div>
 
@@ -504,7 +759,7 @@ export default function StorageAnalysisWindow({
               {isBusy ? (
                 <div className="storage-progress-bar" role="status" aria-live="polite">
                   <div className="storage-progress-bar__head">
-                    <strong>Analysing {currentPath}…</strong>
+                    <strong>{t("storage.analysing", { path: currentPath })}</strong>
                     <div className="storage-progress-bar__meta">
                       {liveProgress && liveProgress.files > 0 ? (
                         <span className="muted mono">
@@ -530,76 +785,26 @@ export default function StorageAnalysisWindow({
                 </div>
               ) : null}
 
+              {!isBusy && !analysis ? (
+                <div className="storage-landing">
+                  <div className="storage-landing__copy">
+                    <h3>{activeVolume.mountPoint}{activeVolume.label ? ` · ${activeVolume.label}` : ""}</h3>
+                    <p className="muted">{t("storage.landing.desc")}</p>
+                  </div>
+                  <div className="storage-landing__actions">
+                    <Button
+                      variant="primary"
+                      onClick={() => void analysePath(mount, mount, [mount])}
+                    >
+                      <span className="btn-icon" aria-hidden="true">{MenuIcons.drive}</span>
+                      {t("storage.landing.analyseDrive")}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               {analysis && state ? (
                 <>
-                  <div className="storage-crumb-bar">
-                    <div className="volume-breadcrumbs" aria-label="Folder path">
-                      {state.trail.map((crumb, index) => {
-                        const isLast = index === state.trail.length - 1;
-                        return (
-                          <span key={crumb} className="volume-breadcrumb-item">
-                            {index > 0 ? <span className="muted">/</span> : null}
-                            {isLast ? (
-                              <strong className="mono">
-                                {shortPathLabel(crumb, activeVolume.mountPoint)}
-                              </strong>
-                            ) : (
-                              <button
-                                type="button"
-                                className="volume-breadcrumb-btn mono"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  void analysePath(
-                                    mount,
-                                    crumb,
-                                    state.trail.slice(0, index + 1),
-                                  )
-                                }
-                              >
-                                {shortPathLabel(crumb, activeVolume.mountPoint)}
-                              </button>
-                            )}
-                          </span>
-                        );
-                      })}
-                      <span className="muted volume-breadcrumb-size">
-                        {formatBytes(analysis.scannedBytes)} scanned ·{" "}
-                        {analysis.scannedFiles.toLocaleString()} files
-                      </span>
-                      {analysis.partial ? (
-                        <span
-                          className="pill"
-                          title="Stopped at the 8 s / 250,000-file safety cap; drill into a subfolder for an exact breakdown."
-                        >
-                          {t("storage.partialScan")}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="storage-crumb-actions">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          onClose();
-                          onScanFolder(currentPath);
-                        }}
-                      >
-                        {t("action.scanThisPath")}
-                      </Button>
-                      {!isRootAnalysis ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            onClose();
-                            onCreateRuleForFolder(currentPath);
-                          }}
-                        >
-                          {t("action.createRule")}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
 
                   {activeTab === "categories" ? (
                     <div className="storage-grid">
@@ -607,34 +812,22 @@ export default function StorageAnalysisWindow({
                         <div className="storage-panel__head">
                           <h4>
                             {breakdownMode === "extension"
-                              ? "Top extensions"
+                              ? t("storage.byExtension")
                               : breakdownMode === "domain"
-                                ? "By domain"
-                                : "By file type"}
+                                ? t("storage.byDomain")
+                                : t("storage.byType")}
                           </h4>
-                          <div
-                            className="storage-mode-pills"
-                            role="group"
+                          <Select
+                            variant="inline"
                             aria-label="Breakdown mode"
-                          >
-                            {(
-                              [
-                                { id: "type", label: "Type" },
-                                { id: "extension", label: "Extension" },
-                                { id: "domain", label: "Domain" },
-                              ] as { id: BreakdownMode; label: string }[]
-                            ).map((opt) => (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                className={`storage-mode-pill${breakdownMode === opt.id ? " is-active" : ""}`}
-                                aria-pressed={breakdownMode === opt.id}
-                                onClick={() => setBreakdownMode(opt.id)}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
+                            value={breakdownMode}
+                            options={[
+                              { value: "type", label: t("storage.mode.type") },
+                              { value: "extension", label: t("storage.mode.extension") },
+                              { value: "domain", label: t("storage.mode.domain") },
+                            ]}
+                            onChange={(event) => setBreakdownMode(event.target.value as BreakdownMode)}
+                          />
                         </div>
 
                         {breakdownMode === "extension" ? (
@@ -699,6 +892,7 @@ export default function StorageAnalysisWindow({
                               const isSelected =
                                 selectedFilter?.mode === breakdownMode &&
                                 selectedFilter.key === cat.id;
+                              const catLabel = translateCategory(locale, cat.id, cat.label);
                               return (
                                 <button
                                   key={cat.id}
@@ -714,15 +908,15 @@ export default function StorageAnalysisWindow({
                                           : {
                                               mode: breakdownMode,
                                               key: cat.id,
-                                              label: cat.label,
+                                              label: catLabel,
                                             },
                                       },
                                     }))
                                   }
                                 >
-                                  <span className="cat-bar-row__label" title={cat.label}>
+                                  <span className="cat-bar-row__label" title={catLabel}>
                                     <span className={`disk-cat-dot disk-cat-seg--${cat.id}`} />
-                                    <span className="cat-bar-row__text">{cat.label}</span>
+                                    <span className="cat-bar-row__text">{catLabel}</span>
                                   </span>
                                   <span className="cat-bar-row__track" aria-hidden="true">
                                     <span
@@ -744,27 +938,144 @@ export default function StorageAnalysisWindow({
                       </section>
 
                       <section className="storage-panel">
-                        <h4>Largest folders in {shortPathLabel(currentPath, activeVolume.mountPoint)}</h4>
+                        <div className="storage-panel__head">
+                          <h4>
+                            {t("storage.largestFoldersIn", {
+                              name: shortPathLabel(currentPath, activeVolume.mountPoint),
+                            })}
+                          </h4>
+                          {topFolders.length > 0 ? (
+                            <div className="storage-view-icons" role="group" aria-label="Folder view mode">
+                              <button
+                                type="button"
+                                className={`icon-action-btn${folderView === "list" ? " is-active" : ""}`}
+                                aria-label={t("storage.view.list")}
+                                aria-pressed={folderView === "list"}
+                                title={t("storage.view.list")}
+                                onClick={() => setFolderView("list")}
+                              >
+                                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                                  <path d="M3 4.5h10M3 8h10M3 11.5h10" />
+                                </svg>
+                              </button>
+                              <button
+                                type="button"
+                                className={`icon-action-btn${folderView === "treemap" ? " is-active" : ""}`}
+                                aria-label={t("storage.view.treemap")}
+                                aria-pressed={folderView === "treemap"}
+                                title={t("storage.view.treemap")}
+                                onClick={() => setFolderView("treemap")}
+                              >
+                                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                                  <rect x="2.2" y="2.5" width="6.2" height="11" rx="1" />
+                                  <rect x="10" y="2.5" width="3.8" height="5" rx="1" />
+                                  <rect x="10" y="9" width="3.8" height="4.5" rx="1" />
+                                </svg>
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
                         {topFolders.length === 0 ? (
-                          <p className="muted">No subfolders found in this directory.</p>
+                          <p className="muted">{t("storage.noSubfolders")}</p>
+                        ) : folderView === "treemap" ? (
+                          <DiskTreemap
+                            folders={topFolders}
+                            onDrillIn={(folder) =>
+                              void analysePath(mount, folder.path, [...(state?.trail ?? [mount]), folder.path])
+                            }
+                            onContextMenu={(event, folder) => {
+                              event.preventDefault();
+                              setContextMenu({
+                                x: event.clientX,
+                                y: event.clientY,
+                                items: [
+                                  {
+                                    id: "open-folder",
+                                    label: t("action.open"),
+                                    icon: MenuIcons.folder,
+                                    onSelect: () => void bridge.revealPath(folder.path),
+                                  },
+                                  {
+                                    id: "scan-folder",
+                                    label: t("action.scan"),
+                                    icon: MenuIcons.scan,
+                                    onSelect: () => {
+                                      onClose();
+                                      onScanFolder(folder.path);
+                                    },
+                                  },
+                                  {
+                                    id: "rule-folder",
+                                    label: t("action.rule"),
+                                    icon: MenuIcons.rule,
+                                    onSelect: () => {
+                                      onClose();
+                                      onCreateRuleForFolder(folder.path);
+                                    },
+                                  },
+                                ],
+                              });
+                            }}
+                          />
                         ) : (
                           <div className="storage-folder-list">
                             {topFolders.map((folder) => {
                               const pct =
                                 maxFolderBytes > 0 ? (folder.bytes / maxFolderBytes) * 100 : 0;
+                              const folderMenuItems: MenuItem[] = [
+                                {
+                                  id: "scan",
+                                  label: t("storage.action.scanFolder"),
+                                  icon: MenuIcons.scan,
+                                  onSelect: () => {
+                                    onClose();
+                                    onScanFolder(folder.path);
+                                  },
+                                },
+                                {
+                                  id: "rule",
+                                  label: t("storage.action.rule"),
+                                  icon: MenuIcons.rule,
+                                  onSelect: () => {
+                                    onClose();
+                                    onCreateRuleForFolder(folder.path);
+                                  },
+                                },
+                                {
+                                  id: "open",
+                                  label: t("storage.action.openFolder"),
+                                  icon: MenuIcons.folder,
+                                  onSelect: () => {
+                                    void bridge.revealPath(folder.path);
+                                  },
+                                },
+                              ];
                               return (
-                                <div key={folder.path} className="storage-folder-row">
+                                <div
+                                  key={folder.path}
+                                  className={`storage-folder-row${focusedFolder === folder.path ? " is-active" : ""}`}
+                                  onContextMenu={(event) => {
+                                    event.preventDefault();
+                                    setFocusedFolder(folder.path);
+                                    setContextMenu({
+                                      x: event.clientX,
+                                      y: event.clientY,
+                                      items: folderMenuItems,
+                                    });
+                                  }}
+                                >
                                   <button
                                     type="button"
                                     className="storage-folder-row__main"
                                     disabled={isBusy}
-                                    onClick={() =>
+                                    onClick={() => setFocusedFolder(folder.path)}
+                                    onDoubleClick={() =>
                                       void analysePath(mount, folder.path, [
                                         ...state.trail,
                                         folder.path,
                                       ])
                                     }
-                                    title={`Drill into ${folder.path}`}
+                                    title={`Double-click to open ${folder.path}`}
                                   >
                                     <span className="mono storage-folder-row__name">
                                       {folder.name}
@@ -777,33 +1088,11 @@ export default function StorageAnalysisWindow({
                                     </strong>
                                   </button>
                                   <div className="storage-folder-row__actions">
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        onClose();
-                                        onScanFolder(folder.path);
-                                      }}
-                                    >
-                                      Scan
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        onClose();
-                                        onCreateRuleForFolder(folder.path);
-                                      }}
-                                    >
-                                      Rule
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => void bridge.revealPath(folder.path)}
-                                    >
-                                      Open
-                                    </Button>
+                                    <Menu
+                                      label={MenuIcons.more}
+                                      ariaLabel={`Actions for ${folder.name}`}
+                                      items={folderMenuItems}
+                                    />
                                   </div>
                                 </div>
                               );
@@ -816,7 +1105,10 @@ export default function StorageAnalysisWindow({
                     <section className="storage-panel">
                       <div className="panel-head">
                         <h4>
-                          Largest files ({visibleFiles.length} of {largestFiles.length})
+                          {t("storage.files.heading", {
+                            visible: visibleFiles.length,
+                            total: largestFiles.length,
+                          })}
                           {selectedFilter ? ` · ${selectedFilter.label}` : ""}
                         </h4>
                         {selectedFilter || fileQuery || fileMinBytes !== "0" ? (
@@ -832,14 +1124,14 @@ export default function StorageAnalysisWindow({
                               }));
                             }}
                           >
-                            Reset filters
+                            {t("filter.reset")}
                           </Button>
                         ) : null}
                       </div>
                       <div className="storage-files-toolbar">
                         <Input
                           aria-label="Filter largest files"
-                          placeholder="Filter by filename or path…"
+                          placeholder={t("storage.filterFilename")}
                           value={fileQuery}
                           onChange={(event) => setFileQuery(event.target.value)}
                         />
@@ -847,7 +1139,7 @@ export default function StorageAnalysisWindow({
                           aria-label="Minimum file size"
                           value={fileMinBytes}
                           options={[
-                            { value: "0", label: "Any size" },
+                            { value: "0", label: t("filter.anySize") },
                             { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
                             { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
                             { value: String(1024 * 1024 * 1024), label: "≥ 1 GB" },
@@ -856,22 +1148,95 @@ export default function StorageAnalysisWindow({
                         />
                       </div>
                       {visibleFiles.length === 0 ? (
-                        <p className="muted">No files match these filters.</p>
+                        <p className="muted">{t("storage.files.noneMatch")}</p>
                       ) : (
                         <div className="storage-files-list">
                           {visibleFiles.map((file) => {
                             const isInspected = inspectedFile === file.path;
                             const parentDir = parentDirectory(file.path);
+                            const fileMenuItems: MenuItem[] = [
+                              {
+                                id: "inspect",
+                                label: isInspected
+                                  ? t("storage.action.hide")
+                                  : t("storage.action.inspect"),
+                                icon: MenuIcons.inspect,
+                                onSelect: () =>
+                                  setInspectedFile((cur) =>
+                                    cur === file.path ? null : file.path,
+                                  ),
+                              },
+                              {
+                                id: "open",
+                                label: t("storage.action.open"),
+                                icon: MenuIcons.folder,
+                                onSelect: () => {
+                                  void bridge.revealPath(file.path);
+                                },
+                              },
+                              {
+                                id: "copy",
+                                label:
+                                  copiedKey === file.path
+                                    ? t("scan.drawer.copied")
+                                    : t("storage.action.copy"),
+                                icon: MenuIcons.copy,
+                                onSelect: () => copyText(file.path, file.path),
+                              },
+                              {
+                                id: "scan",
+                                label: t("storage.action.scanFolder"),
+                                icon: MenuIcons.scan,
+                                onSelect: () => {
+                                  onClose();
+                                  onScanFolder(parentDir);
+                                },
+                              },
+                              {
+                                id: "rule",
+                                label: t("storage.action.rule"),
+                                icon: MenuIcons.rule,
+                                onSelect: () => {
+                                  onClose();
+                                  if (onCreateRuleForFile) {
+                                    onCreateRuleForFile(parentDir, file.extension ?? "");
+                                  } else {
+                                    onCreateRuleForFolder(parentDir);
+                                  }
+                                },
+                              },
+                            ];
                             return (
-                              <div key={file.path} className="storage-file-card">
+                              <div
+                                key={file.path}
+                                className="storage-file-card"
+                                onContextMenu={(event) => {
+                                  event.preventDefault();
+                                  setContextMenu({
+                                    x: event.clientX,
+                                    y: event.clientY,
+                                    items: fileMenuItems,
+                                  });
+                                }}
+                              >
                                 <div className="storage-file-row">
-                                  <div className="storage-file-row__main">
+                                  <div
+                                    className="storage-file-row__main"
+                                    style={{ cursor: "pointer" }}
+                                    onDoubleClick={() =>
+                                      setInspectedFile((cur) =>
+                                        cur === file.path ? null : file.path,
+                                      )
+                                    }
+                                  >
                                     <PathDisplay path={file.path} />
                                     <span className="muted">
                                       <Badge tone="neutral">
-                                        {categoryLabels[file.contentType || file.category] ??
-                                          file.contentType ??
-                                          file.category}
+                                        {translateCategory(
+                                          locale,
+                                          file.contentType || file.category,
+                                          categoryLabels[file.contentType || file.category],
+                                        )}
                                       </Badge>{" "}
                                       {file.extension ? (
                                         <span className="mono">{file.extension} · </span>
@@ -881,80 +1246,38 @@ export default function StorageAnalysisWindow({
                                   </div>
                                   <div className="storage-file-row__meta">
                                     <strong>{formatBytes(file.bytes)}</strong>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() =>
-                                        setInspectedFile((cur) =>
-                                          cur === file.path ? null : file.path,
-                                        )
-                                      }
-                                    >
-                                      {isInspected ? "Hide" : "Inspect"}
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        onClose();
-                                        onScanFolder(parentDir);
-                                      }}
-                                    >
-                                      Scan
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        onClose();
-                                        if (onCreateRuleForFile) {
-                                          onCreateRuleForFile(parentDir, file.extension ?? "");
-                                        } else {
-                                          onCreateRuleForFolder(parentDir);
-                                        }
-                                      }}
-                                    >
-                                      Rule
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => copyText(file.path, file.path)}
-                                    >
-                                      {copiedKey === file.path ? "Copied" : "Copy"}
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => void bridge.revealPath(file.path)}
-                                    >
-                                      Open
-                                    </Button>
+                                    <Menu
+                                      label={MenuIcons.more}
+                                      ariaLabel={`Actions for ${file.path}`}
+                                      items={fileMenuItems}
+                                    />
                                   </div>
                                 </div>
                                 {isInspected ? (
                                   <dl className="storage-file-detail">
                                     <div>
-                                      <dt>Exact size</dt>
+                                      <dt>{t("storage.files.exactSize")}</dt>
                                       <dd className="mono">
-                                        {file.bytes.toLocaleString()} bytes ({formatBytes(file.bytes)})
+                                        {file.bytes.toLocaleString(locale)} bytes ({formatBytes(file.bytes)})
                                       </dd>
                                     </div>
                                     <div>
-                                      <dt>Type / Domain</dt>
+                                      <dt>{t("storage.files.typeDomain")}</dt>
                                       <dd>
-                                        {categoryLabels[file.contentType || file.category] ??
-                                          file.contentType ??
-                                          file.category}{" "}
-                                        / {categoryLabels[file.category] ?? file.category}
+                                        {translateCategory(
+                                          locale,
+                                          file.contentType || file.category,
+                                          categoryLabels[file.contentType || file.category],
+                                        )}{" "}
+                                        / {translateCategory(locale, file.category, categoryLabels[file.category])}
                                       </dd>
                                     </div>
                                     <div>
-                                      <dt>Extension</dt>
-                                      <dd className="mono">{file.extension || "(none)"}</dd>
+                                      <dt>{t("storage.files.extension")}</dt>
+                                      <dd className="mono">{file.extension || "—"}</dd>
                                     </div>
                                     <div>
-                                      <dt>Parent folder</dt>
+                                      <dt>{t("storage.files.parentFolder")}</dt>
                                       <dd className="mono">{parentDir}</dd>
                                     </div>
                                   </dl>
@@ -972,6 +1295,28 @@ export default function StorageAnalysisWindow({
           )}
         </div>
       </div>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        {content}
+        <ContextMenu state={contextMenu} onClose={() => setContextMenu(null)} />
+      </>
+    );
+  }
+
+  return (
+    <div
+      className="settings-window-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      {content}
+      <ContextMenu state={contextMenu} onClose={() => setContextMenu(null)} />
     </div>
   );
 }

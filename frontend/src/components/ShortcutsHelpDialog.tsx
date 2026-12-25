@@ -1,59 +1,59 @@
 import { Button, Dialog } from "./ui";
-import { useI18n } from "../lib/i18n";
+import { useI18n, type TranslationKey } from "../lib/i18n";
 
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
-type ShortcutGroup = {
-  heading: string;
-  items: { keys: string[]; description: string }[];
+type ShortcutGroupDef = {
+  headingKey: TranslationKey;
+  items: { keys: string[]; descKey: TranslationKey }[];
 };
 
-const GROUPS: ShortcutGroup[] = [
+const GROUPS: ShortcutGroupDef[] = [
   {
-    heading: "Command modes & help",
+    headingKey: "shortcuts.group.modes",
     items: [
-      { keys: ["/"], description: "Open slim Vim command bar at the bottom (also :)" },
-      { keys: ["Ctrl", "K"], description: "Toggle docked right-side Command Console" },
-      { keys: ["?"], description: "Toggle this keyboard reference" },
-      { keys: ["Esc"], description: "Leave input / close bottom command bar" },
+      { keys: ["/"], descKey: "shortcuts.item.vimBar" },
+      { keys: ["Ctrl", "K"], descKey: "shortcuts.item.console" },
+      { keys: ["?"], descKey: "shortcuts.item.help" },
+      { keys: ["Esc"], descKey: "shortcuts.item.escape" },
     ],
   },
   {
-    heading: "Navigation (g leader)",
+    headingKey: "shortcuts.group.navigation",
     items: [
-      { keys: ["g", "o"], description: "Go to Overview" },
-      { keys: ["g", "s"], description: "Go to Scan" },
-      { keys: ["g", "r"], description: "Go to Regelwerk rules" },
-      { keys: ["g", "h"], description: "Go to History" },
-      { keys: ["g", "v"], description: "Go to Review" },
-      { keys: ["g", ","], description: "Open Settings (also Ctrl+,)" },
-      { keys: ["H"], description: "Go back to previous view" },
+      { keys: ["g", "o"], descKey: "shortcuts.item.goOverview" },
+      { keys: ["g", "s"], descKey: "shortcuts.item.goScan" },
+      { keys: ["g", "r"], descKey: "shortcuts.item.goRules" },
+      { keys: ["g", "h"], descKey: "shortcuts.item.goHistory" },
+      { keys: ["g", "v"], descKey: "shortcuts.item.goReview" },
+      { keys: ["g", ","], descKey: "shortcuts.item.goSettings" },
+      { keys: ["H"], descKey: "shortcuts.item.goBack" },
     ],
   },
   {
-    heading: "Scrolling & panes",
+    headingKey: "shortcuts.group.scrolling",
     items: [
-      { keys: ["j", "k"], description: "Scroll active pane / overlay (or Scan row cursor)" },
-      { keys: ["Ctrl+D", "Ctrl+U"], description: "Half-page scroll down / up" },
-      { keys: ["g", "g"], description: "Jump to top / first item" },
-      { keys: ["G"], description: "Jump to bottom / last item" },
-      { keys: ["Ctrl+W", "h/l/w"], description: "Switch active pane: main / console / cycle (also g w)" },
-      { keys: ["Ctrl", "F"], description: "Focus search / filter box on current page" },
-      { keys: ["r"], description: "Reload workspace data" },
+      { keys: ["j", "k"], descKey: "shortcuts.item.scroll" },
+      { keys: ["Ctrl+D", "Ctrl+U"], descKey: "shortcuts.item.halfPage" },
+      { keys: ["g", "g"], descKey: "shortcuts.item.top" },
+      { keys: ["G"], descKey: "shortcuts.item.bottom" },
+      { keys: ["Ctrl+W", "h/l/w"], descKey: "shortcuts.item.switchPane" },
+      { keys: ["Ctrl", "F"], descKey: "shortcuts.item.focusSearch" },
+      { keys: ["r"], descKey: "shortcuts.item.reload" },
     ],
   },
   {
-    heading: "Scan results (Vim cursor)",
+    headingKey: "shortcuts.group.scan",
     items: [
-      { keys: ["j", "k"], description: "Move active row cursor down / up" },
-      { keys: ["x"], description: "Toggle selection on focused candidate (also Space)" },
-      { keys: ["Enter"], description: "Inspect candidate evidence drawer (also o)" },
-      { keys: ["y"], description: "Yank (copy) focused candidate path" },
-      { keys: ["e"], description: "Reveal focused candidate in File Explorer" },
-      { keys: ["n", "p"], description: "Next / previous results page" },
+      { keys: ["j", "k"], descKey: "shortcuts.item.cursor" },
+      { keys: ["x"], descKey: "shortcuts.item.toggleSelect" },
+      { keys: ["Enter"], descKey: "shortcuts.item.inspect" },
+      { keys: ["y"], descKey: "shortcuts.item.yank" },
+      { keys: ["e"], descKey: "shortcuts.item.reveal" },
+      { keys: ["n", "p"], descKey: "shortcuts.item.page" },
     ],
   },
 ];
@@ -70,15 +70,15 @@ export default function ShortcutsHelpDialog({ open, onOpenChange }: Props) {
     >
       <div className="shortcuts-grid">
         {GROUPS.map((group) => (
-          <section key={group.heading} className="shortcuts-group">
-            <h3 className="shortcuts-group__title">{group.heading}</h3>
+          <section key={group.headingKey} className="shortcuts-group">
+            <h3 className="shortcuts-group__title">{t(group.headingKey)}</h3>
             <ul className="shortcuts-list">
               {group.items.map((item) => (
-                <li key={item.description} className="shortcuts-row">
-                  <span className="shortcuts-row__desc">{item.description}</span>
+                <li key={item.descKey} className="shortcuts-row">
+                  <span className="shortcuts-row__desc">{t(item.descKey)}</span>
                   <span className="kbd-seq">
                     {item.keys.map((key, idx) => (
-                      <kbd key={`${group.heading}-${item.description}-${idx}`} className="kbd-key">
+                      <kbd key={`${group.headingKey}-${item.descKey}-${idx}`} className="kbd-key">
                         {key}
                       </kbd>
                     ))}

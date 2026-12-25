@@ -9,6 +9,12 @@ import {
   TRANSLATIONS,
   normalizeLocale,
   translate,
+  translateCategory,
+  translatePresetName,
+  translateRisk,
+  translateRuleDesc,
+  translateRuleName,
+  translateStatus,
   type Locale,
 } from "../lib/i18n";
 import { enGB, type TranslationKey } from "../lib/i18n/en-GB";
@@ -66,6 +72,19 @@ describe("Multilingual UI (i18n)", () => {
     expect(formatDateTime("2026-12-21T08:30:00Z", "ja-JP")).not.toBe("—");
   });
 
+  it("translates backend enums, storage categories, and built-in Regelwerk rules", () => {
+    expect(translateStatus("zh-CN", "completed")).toBe("已完成");
+    expect(translateStatus("de-DE", "completed")).toBe("Abgeschlossen");
+    expect(translateRisk("zh-CN", "caution")).toBe("谨慎");
+    expect(translateRisk("ja-JP", "safe")).toBe("安全");
+    expect(translateCategory("zh-CN", "games")).toBe("游戏");
+    expect(translatePresetName("zh-CN", "builtin.core", "Core")).toBe("核心 (Core)");
+    expect(translateRuleName("zh-CN", "core.user-temp", "User temporary files")).toBe("用户临时文件");
+    expect(translateRuleDesc("de-DE", "core.browser-chrome-cache", "fallback")).toContain("Chrome-Cache");
+    // Custom rules fall back cleanly to their own name.
+    expect(translateRuleName("zh-CN", "custom.my-logs", "My Logs")).toBe("My Logs");
+  });
+
   it("supports BrE default, AmE spelling overrides, aliases, and interpolation", () => {
     expect(normalizeLocale(undefined)).toBe(DEFAULT_LOCALE);
     expect(normalizeLocale("uk")).toBe("en-GB");
@@ -91,15 +110,16 @@ describe("Multilingual UI (i18n)", () => {
 
     await screen.findByRole("button", { name: "Overview" });
 
-    // Open Settings -> Appearance and switch to Deutsch
-    fireEvent.click(screen.getByRole("button", { name: /^Settings$/i }));
+    // Open Settings -> Appearance via Options menu and switch to Deutsch
+    fireEvent.click(screen.getByRole("button", { name: "Options" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Settings$/i }));
     const deutschBtn = await screen.findByRole("button", { name: "Deutsch" });
     fireEvent.click(deutschBtn);
 
     await waitFor(() => {
       expect(document.documentElement.lang).toBe("de-DE");
       expect(screen.getByRole("button", { name: "Übersicht" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Verlauf" })).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Einstellungen" })).toBeTruthy();
     });
 
     expect(setAppearanceSpy).toHaveBeenCalledWith(

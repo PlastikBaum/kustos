@@ -1,19 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useI18n } from "../../lib/i18n";
+import { exportScanCandidatesCSV, exportScanCandidatesJSON } from "../../lib/export";
+import {
+  translatePresetName,
+  translateRisk,
+  translateRuleName,
+  translateStatus,
+  useI18n,
+} from "../../lib/i18n";
 import {
   Alert,
   Badge,
   Button,
   Checkbox,
+  ContextMenu,
+  Dialog,
   Drawer,
   EmptyState,
   Input,
+  Menu,
+  MenuIcons,
   PathDisplay,
   Progress,
-  ScrollBox,
   Select,
   VirtualList,
   type BadgeTone,
+  type ContextMenuState,
+  type MenuItem,
 } from "../../components/ui";
 import {
   bridge,
@@ -25,10 +37,11 @@ import {
   type PresetSummary,
   type ScanPage as ScanPageResult,
 } from "../../lib/bridge";
-import { formatBytes, formatDateTime, titleCase } from "../../lib/format";
+import { formatBytes, formatDateTime } from "../../lib/format";
 import { hasBlockingDialogOpen, isEditableTarget } from "../../lib/keybindings";
 
-const PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 100;
+const PAGE_SIZE_OPTIONS = [50, 100, 200, 500];
 const POLL_MS = 400;
 
 type Props = {
@@ -39,6 +52,8 @@ type Props = {
   onOpenRules?: () => void;
   initialScanId?: string | null;
   onScanStarted?: (scanId: string) => void;
+  onNewScanTab?: () => void;
+  active?: boolean;
 };
 
 function riskTone(risk: Risk): BadgeTone {
@@ -69,6 +84,19 @@ function statusTone(status: ScanStatus): BadgeTone {
   }
 }
 
+function inferRuleDomain(ruleId: string, explicitDomain?: string): string {
+  if (explicitDomain && explicitDomain.trim() !== "") {
+    return explicitDomain;
+  }
+  const lower = ruleId.trim().toLowerCase();
+  if (lower.startsWith("core.browser")) return "browsers";
+  if (lower.startsWith("core.")) return "system";
+  if (lower.startsWith("dev.")) return "developer";
+  if (lower.startsWith("office.")) return "office";
+  if (lower.startsWith("custom.") || lower.startsWith("user.")) return "custom";
+  return "other";
+}
+
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
@@ -81,22 +109,36 @@ export default function ScanPage({
   onOpenRules,
   initialScanId = null,
   onScanStarted,
+  onNewScanTab,
+  active = true,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [selectedPresets, setSelectedPresets] = useState<Set<string>>(() => {
     const available = new Set(presets.map((preset) => preset.id));
     const profileDefaults = (defaultPresetIds ?? []).filter((id) => available.has(id));
     return new Set(profileDefaults.length > 0 ? profileDefaults : presets.map((preset) => preset.id));
   });
   const [scanId, setScanId] = useState<string | null>(initialScanId);
+  const [scanTab, setScanTab] = useState<"candidates" | "quick">("candidates");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [newScanOpen, setNewScanOpen] = useState(false);
+  const [warningsOpen, setWarningsOpen] = useState(false);
   const [page, setPage] = useState<ScanPageResult | null>(null);
   const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedByDomain, setSelectedByDomain] = useState<Record<string, Set<string>>>({});
+  const [selectedByRule, setSelectedByRule] = useState<Record<string, Set<string>>>({});
   const [detail, setDetail] = useState<Candidate | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [starting, setStarting] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [batchBusy, setBatchBusy] = useState<string | null>(null);
+  const [tipIndex, setTipIndex] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [domainFilter, setDomainFilter] = useState<string>("all");
   const [riskFilter, setRiskFilter] = useState<string>("all");
   const [ruleFilter, setRuleFilter] = useState<string>("all");
   const [minSizeFilter, setMinSizeFilter] = useState<string>("0");
@@ -126,7 +168,7 @@ export default function ScanPage({
   const candidates = page?.candidates ?? [];
   const warnings = page?.summary.warnings ?? [];
   const total = page?.total ?? 0;
-  const pageLimit = page?.limit ?? PAGE_SIZE;
+  const pageLimit = page?.limit ?? pageSize;
   const totalPages = Math.max(1, Math.ceil(total / pageLimit));
   const currentPage = total === 0 ? 1 : Math.floor(offset / pageLimit) + 1;
   const candidateSummary = page?.candidateSummary;
@@ -146,12 +188,14 @@ export default function ScanPage({
           offset: number;
           limit: number;
           query?: string;
+          domain?: string;
           risk?: string;
           ruleId?: string;
           minBytes?: number;
           sortBy?: string;
-        } = { scanId, offset, limit: PAGE_SIZE };
+        } = { scanId, offset, limit: pageSize };
         if (query.trim() !== "") request.query = query.trim();
+        if (domainFilter !== "all") request.domain = domainFilter;
         if (riskFilter !== "all") request.risk = riskFilter;
         if (ruleFilter !== "all") request.ruleId = ruleFilter;
         if (Number(minSizeFilter) > 0) request.minBytes = Number(minSizeFilter);
@@ -209,7 +253,25 @@ export default function ScanPage({
         window.clearTimeout(timer);
       }
     };
-  }, [scanId, offset, query, riskFilter, ruleFilter, minSizeFilter, sortBy]);
+  }, [scanId, offset, pageSize, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, sortBy]);
+
+  useEffect(() => {
+    if (!scanInFlight) {
+      setTipIndex(0);
+      setElapsedSec(0);
+      return;
+    }
+    const tipTimer = window.setInterval(() => {
+      setTipIndex((prev) => (prev + 1) % 4);
+    }, 5000);
+    const clockTimer = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => {
+      window.clearInterval(tipTimer);
+      window.clearInterval(clockTimer);
+    };
+  }, [scanInFlight]);
 
   const breakdown = page?.breakdown;
 
@@ -236,6 +298,68 @@ export default function ScanPage({
     return map;
   }, [breakdown]);
 
+  const ruleBytesMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of breakdown?.byRule ?? []) {
+      map.set(entry.ruleId, entry.bytes);
+    }
+    return map;
+  }, [breakdown]);
+
+  const domainGroups = useMemo(() => {
+    type RuleEntry = NonNullable<NonNullable<ScanPageResult["breakdown"]>["byRule"]>[number];
+    const map = new Map<
+      string,
+      {
+        domain: string;
+        bytes: number;
+        candidates: number;
+        hasSafe: boolean;
+        rules: RuleEntry[];
+      }
+    >();
+    for (const entry of breakdown?.byRule ?? []) {
+      const dom = inferRuleDomain(entry.ruleId, (entry as { domain?: string }).domain);
+      const existing = map.get(dom) ?? {
+        domain: dom,
+        bytes: 0,
+        candidates: 0,
+        hasSafe: false,
+        rules: [],
+      };
+      existing.bytes += entry.bytes;
+      existing.candidates += entry.candidates;
+      if (entry.risk === Risk.RiskSafe) {
+        existing.hasSafe = true;
+      }
+      existing.rules.push(entry);
+      map.set(dom, existing);
+    }
+    return Array.from(map.values())
+      .map((group) => ({
+        ...group,
+        rules: [...group.rules].sort((a, b) => b.bytes - a.bytes || a.ruleId.localeCompare(b.ruleId)),
+      }))
+      .sort((a, b) => b.bytes - a.bytes || a.domain.localeCompare(b.domain));
+  }, [breakdown]);
+
+  const domainLabel = (domain: string): string => {
+    switch (domain) {
+      case "system":
+        return t("scan.domain.system");
+      case "browsers":
+        return t("scan.domain.browsers");
+      case "developer":
+        return t("scan.domain.developer");
+      case "office":
+        return t("scan.domain.office");
+      case "custom":
+        return t("scan.domain.custom");
+      default:
+        return t("scan.domain.other");
+    }
+  };
+
   const availableRuleIds = useMemo(() => {
     const ids = new Set<string>();
     for (const entry of breakdown?.byRule ?? []) {
@@ -251,11 +375,15 @@ export default function ScanPage({
         ids.add(ruleId);
       }
     }
-    return Array.from(ids).sort();
-  }, [breakdown, candidates, riskFilter]);
+    return Array.from(ids).sort((a, b) => {
+      const diff = (ruleBytesMap.get(b) ?? 0) - (ruleBytesMap.get(a) ?? 0);
+      return diff !== 0 ? diff : a.localeCompare(b);
+    });
+  }, [breakdown, candidates, riskFilter, ruleBytesMap]);
 
   const hasActiveFilters =
     query.trim() !== "" ||
+    domainFilter !== "all" ||
     riskFilter !== "all" ||
     ruleFilter !== "all" ||
     minSizeFilter !== "0" ||
@@ -263,6 +391,7 @@ export default function ScanPage({
 
   const clearFilters = () => {
     setQuery("");
+    setDomainFilter("all");
     setRiskFilter("all");
     setRuleFilter("all");
     setMinSizeFilter("0");
@@ -273,6 +402,13 @@ export default function ScanPage({
   const applyFilter = (updater: () => void) => {
     updater();
     setOffset(0);
+  };
+
+  const selectDomainFilter = (nextDomain: string) => {
+    applyFilter(() => {
+      setDomainFilter(nextDomain);
+      setRuleFilter("all");
+    });
   };
 
   const selectRiskFilter = (nextRisk: string) => {
@@ -290,6 +426,9 @@ export default function ScanPage({
   const selectRuleFilter = (nextRule: string) => {
     applyFilter(() => {
       setRuleFilter(nextRule);
+      if (nextRule !== "all") {
+        setDomainFilter("all");
+      }
       if (nextRule !== "all" && riskFilter !== "all") {
         const nextRuleRisk = ruleRiskMap.get(nextRule);
         if (nextRuleRisk && nextRuleRisk !== riskFilter) {
@@ -303,6 +442,14 @@ export default function ScanPage({
     const needle = query.trim().toLowerCase();
     const minBytes = Number(minSizeFilter) || 0;
     const filtered = candidates.filter((candidate) => {
+      if (domainFilter !== "all") {
+        const matchesDomain = (candidate.ruleIds ?? []).some(
+          (id) => inferRuleDomain(id) === domainFilter,
+        );
+        if (!matchesDomain) {
+          return false;
+        }
+      }
       if (riskFilter !== "all" && candidate.risk !== riskFilter) {
         return false;
       }
@@ -334,7 +481,7 @@ export default function ScanPage({
       return [...filtered].sort((a, b) => a.path.localeCompare(b.path));
     }
     return filtered;
-  }, [candidates, query, riskFilter, ruleFilter, minSizeFilter, sortBy]);
+  }, [candidates, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, sortBy]);
 
   const selectedSummary = useMemo(() => {
     const selected = candidates.filter((candidate) => selectedIds.has(candidate.id));
@@ -351,6 +498,33 @@ export default function ScanPage({
       }
       return next;
     });
+    const matched = candidates.find((c) => c.id === candidateId);
+    if (matched) {
+      const ruleId = (matched.ruleIds ?? [])[0] ?? "unclassified";
+      const dom = inferRuleDomain(ruleId);
+      setSelectedByDomain((prev) => {
+        const next = { ...prev };
+        const set = new Set(next[dom] ?? []);
+        if (checked) set.add(candidateId);
+        else set.delete(candidateId);
+        next[dom] = set;
+        return next;
+      });
+      setSelectedByRule((prev) => {
+        const next = { ...prev };
+        const set = new Set(next[ruleId] ?? []);
+        if (checked) set.add(candidateId);
+        else set.delete(candidateId);
+        next[ruleId] = set;
+        return next;
+      });
+    }
+  };
+
+  const clearAllSelection = () => {
+    setSelectedIds(new Set());
+    setSelectedByDomain({});
+    setSelectedByRule({});
   };
 
   useEffect(() => {
@@ -372,6 +546,9 @@ export default function ScanPage({
   }, [cursorIndex]);
 
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     const onVimAction = (event: Event) => {
       if (filteredCandidates.length === 0) {
         return;
@@ -431,15 +608,15 @@ export default function ScanPage({
 
       const active = cursorIndex >= 0 ? filteredCandidates[cursorIndex] : null;
 
-      if (event.key === "n" && offset + PAGE_SIZE < (page?.total ?? 0)) {
+      if (event.key === "n" && offset + pageSize < (page?.total ?? 0)) {
         event.preventDefault();
-        setOffset(offset + PAGE_SIZE);
+        setOffset(offset + pageSize);
         setCursorIndex(0);
         return;
       }
       if (event.key === "p" && offset > 0) {
         event.preventDefault();
-        setOffset(Math.max(0, offset - PAGE_SIZE));
+        setOffset(Math.max(0, offset - pageSize));
         setCursorIndex(0);
         return;
       }
@@ -479,9 +656,12 @@ export default function ScanPage({
       window.removeEventListener("kustos:vim-action", onVimAction);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [filteredCandidates, cursorIndex, detail, selectedIds, offset, page?.total]);
+  }, [active, filteredCandidates, cursorIndex, detail, selectedIds, offset, pageSize, page?.total]);
 
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     const onScanCmd = (event: Event) => {
       const detail = (
         event as CustomEvent<{
@@ -545,6 +725,9 @@ export default function ScanPage({
           }
           break;
         case "preview": {
+          if (scanId) {
+            setNewScanOpen(true);
+          }
           const mode = (detail.value ?? "toggle").trim().toLowerCase();
           if (mode === "on" || mode === "open" || mode === "show") {
             setShowRulePreview(true);
@@ -692,13 +875,13 @@ export default function ScanPage({
         }
         case "page-next": {
           const totalItems = page?.total ?? 0;
-          if (offset + PAGE_SIZE >= totalItems) {
+          if (offset + pageSize >= totalItems) {
             reply("Already on the last page.", false);
           } else {
-            const nextOffset = offset + PAGE_SIZE;
+            const nextOffset = offset + pageSize;
             setOffset(nextOffset);
             setCursorIndex(0);
-            reply(`Moved to page ${Math.floor(nextOffset / PAGE_SIZE) + 1}.`, true);
+            reply(`Moved to page ${Math.floor(nextOffset / pageSize) + 1}.`, true);
           }
           break;
         }
@@ -706,21 +889,21 @@ export default function ScanPage({
           if (offset <= 0) {
             reply("Already on page 1.", false);
           } else {
-            const prevOffset = Math.max(0, offset - PAGE_SIZE);
+            const prevOffset = Math.max(0, offset - pageSize);
             setOffset(prevOffset);
             setCursorIndex(0);
-            reply(`Moved to page ${Math.floor(prevOffset / PAGE_SIZE) + 1}.`, true);
+            reply(`Moved to page ${Math.floor(prevOffset / pageSize) + 1}.`, true);
           }
           break;
         }
         case "page-goto": {
           const totalItems = page?.total ?? 0;
-          const maxPage = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+          const maxPage = Math.max(1, Math.ceil(totalItems / pageSize));
           const targetPage = Number.parseInt((detail.value ?? "1").trim(), 10);
           if (!Number.isFinite(targetPage) || targetPage < 1 || targetPage > maxPage) {
             reply(`Page out of range (1–${maxPage}).`, false);
           } else {
-            setOffset((targetPage - 1) * PAGE_SIZE);
+            setOffset((targetPage - 1) * pageSize);
             setCursorIndex(0);
             reply(`Moved to page ${targetPage} of ${maxPage}.`, true);
           }
@@ -764,6 +947,7 @@ export default function ScanPage({
     window.addEventListener("kustos:scan-cmd", onScanCmd);
     return () => window.removeEventListener("kustos:scan-cmd", onScanCmd);
   }, [
+    active,
     selectedPresets,
     starting,
     scanInFlight,
@@ -771,6 +955,7 @@ export default function ScanPage({
     availableRuleIds,
     cursorIndex,
     offset,
+    pageSize,
     page?.total,
     scanId,
     selectedIds,
@@ -783,7 +968,8 @@ export default function ScanPage({
     }
     setError(null);
     setStarting(true);
-    setSelectedIds(new Set());
+    setNewScanOpen(false);
+    clearAllSelection();
     setDetail(null);
     setOffset(0);
     setPage(null);
@@ -791,6 +977,7 @@ export default function ScanPage({
     try {
       const result = await bridge.startScan({ presetIds: Array.from(selectedPresets) });
       setScanId(result.scanId);
+      setScanTab("candidates");
       onScanStarted?.(result.scanId);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -827,8 +1014,223 @@ export default function ScanPage({
     }
   };
 
+  const applyBatchSelect = async (
+    mode: "add" | "remove",
+    scope: { domain?: string; ruleId?: string; risk?: string },
+    busyKey: string,
+  ) => {
+    if (!scanId) {
+      return;
+    }
+    setBatchBusy(busyKey);
+    setError(null);
+    try {
+      const result = await bridge.selectScanCandidates({
+        scanId,
+        domain: scope.domain,
+        ruleId: scope.ruleId,
+        risk: scope.risk,
+      });
+      const ids = result.ids ?? [];
+      setSelectedIds((previous) => {
+        const next = new Set(previous);
+        for (const id of ids) {
+          if (mode === "add") {
+            next.add(id);
+          } else {
+            next.delete(id);
+          }
+        }
+        return next;
+      });
+      const targetDomain = scope.domain ?? (scope.ruleId ? inferRuleDomain(scope.ruleId) : undefined);
+      if (targetDomain) {
+        setSelectedByDomain((prev) => {
+          const next = { ...prev };
+          const set = new Set(next[targetDomain] ?? []);
+          for (const id of ids) {
+            if (mode === "add") set.add(id);
+            else set.delete(id);
+          }
+          next[targetDomain] = set;
+          return next;
+        });
+      }
+      if (scope.ruleId) {
+        const rid = scope.ruleId;
+        setSelectedByRule((prev) => {
+          const next = { ...prev };
+          const set = new Set(next[rid] ?? []);
+          for (const id of ids) {
+            if (mode === "add") set.add(id);
+            else set.delete(id);
+          }
+          next[rid] = set;
+          return next;
+        });
+      } else if (scope.domain) {
+        const domGroup = domainGroups.find((g) => g.domain === scope.domain);
+        if (domGroup) {
+          setSelectedByRule((prev) => {
+            const next = { ...prev };
+            for (const r of domGroup.rules) {
+              if (mode === "remove") {
+                const set = new Set(next[r.ruleId] ?? []);
+                for (const id of ids) set.delete(id);
+                next[r.ruleId] = set;
+              } else if (!scope.risk || r.risk === scope.risk) {
+                const set = new Set(next[r.ruleId] ?? []);
+                // Track domain-level selection count on matching rules when only 1 rule matches,
+                // or mark every rule in the domain so the user sees which rules were picked.
+                if (domGroup.rules.length === 1) {
+                  for (const id of ids) set.add(id);
+                } else {
+                  set.add(`__domain_${scope.domain}__`);
+                }
+                next[r.ruleId] = set;
+              }
+            }
+            return next;
+          });
+        }
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBatchBusy(null);
+    }
+  };
+
+  const buildCandidateMenuItems = (candidate: Candidate, index: number): MenuItem[] => {
+    const isSelected = selectedIds.has(candidate.id);
+    return [
+      {
+        id: "details",
+        label: t("scan.drawer.title"),
+        icon: MenuIcons.inspect,
+        onSelect: () => {
+          setCursorIndex(index);
+          setDetail(candidate);
+        },
+      },
+      {
+        id: "toggle",
+        label: isSelected ? t("scan.drawer.remove") : t("scan.drawer.add"),
+        icon: MenuIcons.check,
+        onSelect: () => toggleCandidate(candidate.id, !isSelected),
+      },
+      {
+        id: "reveal",
+        label: t("scan.drawer.reveal"),
+        icon: MenuIcons.folder,
+        onSelect: () => {
+          void bridge.revealPath(candidate.path).catch((cause) => {
+            setRevealError(errorMessage(cause));
+          });
+        },
+      },
+      {
+        id: "copy",
+        label: t("scan.drawer.copyPath"),
+        icon: MenuIcons.copy,
+        onSelect: () => {
+          void navigator.clipboard?.writeText(candidate.path).catch(() => {});
+          setCopiedPath(true);
+          window.setTimeout(() => setCopiedPath(false), 1400);
+        },
+      },
+    ];
+  };
+
+  const selectedDomainsList = domainGroups.filter(
+    (g) => (selectedByDomain[g.domain]?.size ?? 0) > 0,
+  );
+
+  const scanningTips = [
+    t("scan.quick.tip1"),
+    t("scan.quick.tip2"),
+    t("scan.quick.tip3"),
+    t("scan.quick.tip4"),
+  ];
+
   return (
     <div className="scan-page">
+      {scanId && !scanInFlight ? (
+        <div className="scan-topbar">
+          <div className="subtabs" role="tablist" aria-label="Scan views">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scanTab === "candidates"}
+              className={`subtab${scanTab === "candidates" ? " is-active" : ""}`}
+              onClick={() => setScanTab("candidates")}
+            >
+              {t("scan.tab.candidates")} ({total})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scanTab === "quick"}
+              className={`subtab${scanTab === "quick" ? " is-active" : ""}`}
+              onClick={() => setScanTab("quick")}
+            >
+              {t("scan.tab.quickSelect")}
+              {selectedCount > 0 ? ` (${selectedCount})` : ""}
+            </button>
+          </div>
+          <div className="scan-topbar__actions">
+            {scanTab === "candidates" && domainGroups.length > 0 ? (
+              <button
+                type="button"
+                className={`icon-action-btn${sidebarOpen ? " is-active" : ""}`}
+                aria-label={sidebarOpen ? t("scan.sidebar.hide") : t("scan.sidebar.show")}
+                title={sidebarOpen ? t("scan.sidebar.hide") : t("scan.sidebar.show")}
+                onClick={() => setSidebarOpen((open) => !open)}
+              >
+                {MenuIcons.sidebar}
+              </button>
+            ) : null}
+            {warnings.length > 0 ? (
+              <button
+                type="button"
+                className="icon-action-btn icon-action-btn--badge"
+                aria-label={t("scan.warningsTitle", { count: warnings.length })}
+                title={t("scan.warningsTitle", { count: warnings.length })}
+                onClick={() => setWarningsOpen(true)}
+              >
+                {MenuIcons.warning}
+                <span className="icon-action-btn__count">{warnings.length}</span>
+              </button>
+            ) : null}
+            {candidates.length > 0 && scanId ? (
+              <Menu
+                ariaLabel={t("action.export")}
+                label={MenuIcons.open}
+                items={[
+                  {
+                    id: "export-csv",
+                    label: `${t("action.export")} CSV`,
+                    icon: MenuIcons.copy,
+                    onSelect: () => exportScanCandidatesCSV(scanId, filteredCandidates),
+                  },
+                  {
+                    id: "export-json",
+                    label: `${t("action.export")} JSON`,
+                    icon: MenuIcons.code,
+                    onSelect: () => exportScanCandidatesJSON(scanId, filteredCandidates),
+                  },
+                ]}
+              />
+            ) : null}
+            <Button size="sm" onClick={() => (onNewScanTab ? onNewScanTab() : setNewScanOpen(true))}>
+              <span className="btn-icon" aria-hidden="true">{MenuIcons.plus}</span>
+              {t("action.newScan")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {!scanId ? (
       <section className="section">
         <div className="panel-head">
           <div>
@@ -836,12 +1238,11 @@ export default function ScanPage({
             <h3>{t("scan.title")}</h3>
           </div>
           <Badge tone={page ? statusTone(page.status) : "neutral"}>
-            {page ? titleCase(page.status) : "Not started"}
+            {page ? translateStatus(locale, page.status) : t("scan.notStarted")}
           </Badge>
         </div>
         <p className="muted panel-intro">
-          Select Regelwerk packs, then start a read-only scan. Scanning never changes files and
-          never grants permission to execute a plan.
+          {t("scan.intro")}
         </p>
 
         <div className="preset-choice-grid" aria-label="Preset selection">
@@ -852,8 +1253,8 @@ export default function ScanPage({
             const packEnabled = packRules ? packRules.filter((rule) => rule.enabled).length : null;
             const description =
               packRules && packEnabled !== null
-                ? `${preset.id} · ${packEnabled} of ${packRules.length} enabled`
-                : `${preset.id} · ${preset.ruleCount} rules`;
+                ? `${preset.id} · ${t("scan.packEnabled", { enabled: packEnabled, total: packRules.length })}`
+                : `${preset.id} · ${t("scan.packRules", { count: preset.ruleCount })}`;
             return (
               <Checkbox
                 key={preset.id}
@@ -870,7 +1271,7 @@ export default function ScanPage({
                     return next;
                   })
                 }
-                label={preset.name}
+                label={translatePresetName(locale, preset.id, preset.name)}
                 description={description}
               />
             );
@@ -887,7 +1288,7 @@ export default function ScanPage({
             {t("scan.startReadOnly")}
           </Button>
           {scanInFlight ? (
-            <Button onClick={() => void cancelScan()}>Cancel scan</Button>
+            <Button onClick={() => void cancelScan()}>{t("scan.cancelScan")}</Button>
           ) : null}
           {selectedPolicyRules.length > 0 ? (
             <Button
@@ -897,8 +1298,11 @@ export default function ScanPage({
               onClick={() => setShowRulePreview((open) => !open)}
             >
               {showRulePreview
-                ? "Hide rule preview"
-                : `Preview included rules (${enabledSelectedRuleCount}/${selectedPolicyRules.length})`}
+                ? t("scan.hideRulePreview")
+                : t("scan.previewRulesCount", {
+                    enabled: enabledSelectedRuleCount,
+                    total: selectedPolicyRules.length,
+                  })}
             </Button>
           ) : null}
           {scanId ? <span className="muted mono">Scan ID: {scanId}</span> : null}
@@ -908,11 +1312,14 @@ export default function ScanPage({
           <div className="rule-preview" aria-label="Included rules preview">
             <div className="rule-preview__head">
               <span className="muted">
-                {enabledSelectedRuleCount} of {selectedPolicyRules.length} rules enabled in selected packs
+                {t("scan.rulesEnabledSummary", {
+                  enabled: enabledSelectedRuleCount,
+                  total: selectedPolicyRules.length,
+                })}
               </span>
               {onOpenRules ? (
                 <Button variant="ghost" size="sm" onClick={onOpenRules}>
-                  Edit in Regelwerk
+                  {t("scan.editInRegelwerk")}
                 </Button>
               ) : null}
             </div>
@@ -923,12 +1330,12 @@ export default function ScanPage({
                   className={`rule-preview__row${rule.enabled ? "" : " is-disabled"}`}
                 >
                   <div className="rule-preview__identity">
-                    <strong>{rule.ruleName}</strong>
+                    <strong>{translateRuleName(locale, rule.ruleId, rule.ruleName)}</strong>
                     <span className="mono muted">{rule.ruleId}</span>
                   </div>
                   <div className="rule-preview__meta">
-                    <Badge tone={riskTone(rule.risk)}>{titleCase(rule.risk)}</Badge>
-                    {!rule.enabled ? <span className="pill">Disabled</span> : null}
+                    <Badge tone={riskTone(rule.risk)}>{translateRisk(locale, rule.risk)}</Badge>
+                    {!rule.enabled ? <span className="pill">{t("scan.disabled")}</span> : null}
                   </div>
                 </li>
               ))}
@@ -950,411 +1357,780 @@ export default function ScanPage({
           <div className="scan-progress">
             <Progress indeterminate label="Scan progress" />
             <span className="muted">
-              {page?.progress.files ?? 0} files · {page?.progress.dirs ?? 0} dirs ·{" "}
-              {formatBytes(page?.progress.bytes ?? 0)}
+              {t("scan.stat.filesDirs", {
+                files: page?.progress.files ?? 0,
+                dirs: page?.progress.dirs ?? 0,
+              })} · {formatBytes(page?.progress.bytes ?? 0)}
             </span>
           </div>
         ) : null}
       </section>
+      ) : null}
 
       {scanId ? (
-        <section className="section">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">{t("scan.candidates")}</p>
-              <h3>{completed ? t("scan.results") : t("scan.working")}</h3>
-            </div>
-            <span className="muted">
-              {total} candidates · {selectedCount} selected
-            </span>
-          </div>
-
-          {warnings.length > 0 ? (
-            <Alert tone="warning" title={`${warnings.length} scan warning${warnings.length === 1 ? "" : "s"}`}>
-              <VirtualList
-                items={warnings}
-                itemHeight={26}
-                maxHeight={160}
-                ariaLabel="Scan warnings"
-                renderItem={(warning) => <span title={warning}>• {warning}</span>}
-              />
+        <section className="section scan-results-section">
+          {error ? (
+            <Alert tone="danger" title="Request failed">
+              {error}
             </Alert>
           ) : null}
 
-          {page?.policyVersions && page.policyVersions.length > 0 ? (
-            <p className="muted mono policy-line">
-              Policy: {page.policyVersions.map((version) => `${version.id}@${version.version}`).join(" · ")}
-            </p>
-          ) : null}
-
-          {completed && candidateSummary ? (
-            <div className="scan-summary" aria-label="Scan summary">
-              <div className="scan-summary-grid">
-                <article className="scan-summary-card">
-                  <span className="stat-label">Candidates</span>
-                  <strong>{candidateSummary.candidates}</strong>
-                  <span className="stat-note">
-                    {candidateSummary.fileCandidates} files · {candidateSummary.treeCandidates} trees
-                  </span>
-                </article>
-                <article className="scan-summary-card">
-                  <span className="stat-label">Candidate size</span>
-                  <strong>{formatBytes(candidateSummary.bytes)}</strong>
-                  <span className="stat-note">sum of matched candidates</span>
-                </article>
-                <article className="scan-summary-card">
-                  <span className="stat-label">Scanned</span>
-                  <strong>{formatBytes(page?.summary.bytes ?? 0)}</strong>
-                  <span className="stat-note">
-                    {page?.summary.files ?? 0} files · {page?.summary.dirs ?? 0} dirs
-                  </span>
-                </article>
-                <article className="scan-summary-card">
-                  <span className="stat-label">Warnings</span>
-                  <strong>{warnings.length}</strong>
-                  <span className="stat-note">see details above</span>
-                </article>
-              </div>
-              <div className="risk-summary" aria-label="Risk distribution">
-                <span className="muted">Risk</span>
-                <button
-                  type="button"
-                  className={`risk-chip${riskFilter === Risk.RiskSafe ? " is-active" : ""}`}
-                  onClick={() =>
-                    selectRiskFilter(riskFilter === Risk.RiskSafe ? "all" : Risk.RiskSafe)
-                  }
-                >
-                  <Badge tone="safe">Safe {candidateSummary.riskSafe}</Badge>
-                </button>
-                <button
-                  type="button"
-                  className={`risk-chip${riskFilter === Risk.RiskCaution ? " is-active" : ""}`}
-                  onClick={() =>
-                    selectRiskFilter(riskFilter === Risk.RiskCaution ? "all" : Risk.RiskCaution)
-                  }
-                >
-                  <Badge tone="caution">Caution {candidateSummary.riskCaution}</Badge>
-                </button>
-                <button
-                  type="button"
-                  className={`risk-chip${riskFilter === Risk.RiskDangerous ? " is-active" : ""}`}
-                  onClick={() =>
-                    selectRiskFilter(riskFilter === Risk.RiskDangerous ? "all" : Risk.RiskDangerous)
-                  }
-                >
-                  <Badge tone="dangerous">Dangerous {candidateSummary.riskDangerous}</Badge>
-                </button>
-                <button
-                  type="button"
-                  className={`risk-chip${riskFilter === Risk.RiskProtected ? " is-active" : ""}`}
-                  onClick={() =>
-                    selectRiskFilter(riskFilter === Risk.RiskProtected ? "all" : Risk.RiskProtected)
-                  }
-                >
-                  <Badge tone="protected">Protected {candidateSummary.riskProtected}</Badge>
-                </button>
-              </div>
-
-              {breakdown && (breakdown.byRule?.length ?? 0) > 0 && candidateSummary.bytes > 0 ? (
-                <div className="scan-composition" aria-label="Scan composition">
-                  <div className="scan-composition__head">
-                    <strong>What this scan consists of</strong>
-                    <span className="muted">Click a rule to filter the whole scan</span>
+          {scanInFlight ? (() => {
+            const mins = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+            const secs = String(elapsedSec % 60).padStart(2, "0");
+            const activePacks = presets.filter((p) => selectedPresets.has(p.id));
+            const packIcon = (id: string) => {
+              if (id.includes("dev")) return MenuIcons.code;
+              if (id.includes("office")) return MenuIcons.briefcase;
+              if (id.includes("core")) return MenuIcons.layers;
+              return MenuIcons.sliders;
+            };
+            return (
+              <div className="scan-stage" role="status" aria-live="polite">
+                <div className="bento-card scan-stage-hero">
+                  <div className="scan-stage-hero__emblem" aria-hidden="true">
+                    <svg className="scan-stage-hero__ring" viewBox="0 0 64 64">
+                      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--border-strong)" strokeWidth="2" />
+                      <path d="M32 6 A26 26 0 0 1 58 32" fill="none" stroke="var(--accent)" strokeWidth="2.4" strokeLinecap="round" />
+                    </svg>
+                    <span className="scan-stage-hero__icon">{MenuIcons.scan}</span>
                   </div>
-
-                  <div className="composition-bar" aria-label="Matched size by risk">
-                    {[
-                      { key: "safe", bytes: breakdown.riskSafeBytes, label: "Safe" },
-                      { key: "caution", bytes: breakdown.riskCautionBytes, label: "Caution" },
-                      { key: "dangerous", bytes: breakdown.riskDangerousBytes, label: "Dangerous" },
-                      { key: "protected", bytes: breakdown.riskProtectedBytes, label: "Protected" },
-                    ]
-                      .filter((seg) => seg.bytes > 0)
-                      .map((seg) => (
-                        <span
-                          key={seg.key}
-                          className={`composition-bar__seg composition-bar__seg--${seg.key}`}
-                          style={{ width: `${(seg.bytes / candidateSummary.bytes) * 100}%` }}
-                          title={`${seg.label}: ${formatBytes(seg.bytes)} (${((seg.bytes / candidateSummary.bytes) * 100).toFixed(1)}%)`}
-                        />
-                      ))}
+                  <div className="scan-stage-hero__body">
+                    <div className="scan-stage-hero__top">
+                      <h3 className="scan-stage-hero__title">{t("scan.working")}</h3>
+                      <div className="digit-clock" aria-label={`Elapsed ${mins}:${secs}`}>
+                        <span className="digit-cell">{mins[0]}</span>
+                        <span className="digit-cell">{mins[1]}</span>
+                        <span className="digit-sep">:</span>
+                        <span className="digit-cell">{secs[0]}</span>
+                        <span className="digit-cell">{secs[1]}</span>
+                      </div>
+                    </div>
+                    <Progress indeterminate label="Scan progress" />
+                    <div className="scan-stage-hero__meta">
+                      <span>
+                        {t("scan.stat.filesDirs", {
+                          files: page?.progress.files ?? 0,
+                          dirs: page?.progress.dirs ?? 0,
+                        })}
+                      </span>
+                      <strong>{formatBytes(page?.progress.bytes ?? 0)}</strong>
+                      <span className="scan-stage-hero__tip">{scanningTips[tipIndex]}</span>
+                    </div>
                   </div>
+                  <div className="scan-stage-hero__actions">
+                    <button
+                      type="button"
+                      className="pill-action-btn"
+                      onClick={() => void cancelScan()}
+                    >
+                      <span aria-hidden="true">{MenuIcons.stop}</span>
+                      <span>{t("scan.cancelScan")}</span>
+                    </button>
+                  </div>
+                </div>
 
-                  <div className="composition-rules">
-                    {(breakdown.byRule ?? []).slice(0, 6).map((entry) => {
-                      const share =
-                        candidateSummary.bytes > 0
-                          ? (entry.bytes / candidateSummary.bytes) * 100
-                          : 0;
-                      const active = ruleFilter === entry.ruleId;
+                {activePacks.length > 0 ? (
+                  <div className="bento-card scan-stage-packs">
+                    {activePacks.map((preset) => {
+                      const packRules = policyRules
+                        ? policyRules.filter((rule) => rule.presetId === preset.id)
+                        : null;
+                      const packEnabled = packRules ? packRules.filter((rule) => rule.enabled).length : preset.ruleCount;
                       return (
-                        <button
-                          key={entry.ruleId}
-                          type="button"
-                          className={`composition-rule${active ? " is-active" : ""}`}
-                          onClick={() => selectRuleFilter(active ? "all" : entry.ruleId)}
-                        >
-                          <span className="mono composition-rule__id">{entry.ruleId}</span>
-                          <Badge tone={riskTone(entry.risk)}>{titleCase(entry.risk)}</Badge>
-                          <span className="composition-rule__meter" aria-hidden="true">
-                            <span style={{ width: `${Math.max(2, share)}%` }} />
+                        <div key={preset.id} className="scan-stage-pack">
+                          <span className="scan-stage-pack__icon" aria-hidden="true">
+                            {packIcon(preset.id)}
                           </span>
-                          <span className="muted composition-rule__count">
-                            {entry.candidates} item{entry.candidates === 1 ? "" : "s"}
+                          <div className="scan-stage-pack__info">
+                            <strong>{translatePresetName(locale, preset.id, preset.name)}</strong>
+                            <span className="muted mono">
+                              {preset.id} · {t("scan.packRules", { count: packEnabled })}
+                            </span>
+                          </div>
+                          <span className="scan-stage-pack__status">
+                            <span className="scan-spinner" aria-hidden="true" />
+                            <span>{t("scan.working")}</span>
                           </span>
-                          <strong className="composition-rule__bytes">
-                            {formatBytes(entry.bytes)} ({share.toFixed(0)}%)
-                          </strong>
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {completed && candidates.length === 0 && !hasActiveFilters ? (
-            <EmptyState
-              eyebrow="No matches"
-              title="No candidates found."
-              description="No enabled rule matched the selected roots. Check Regelwerk or rescan with a different profile."
-            >
-              <Button onClick={() => void startScan()}>Scan again</Button>
-            </EmptyState>
-          ) : (
-            <>
-              <div className="scan-filters" role="region" aria-label="Filter scan results">
-                <Input
-                  aria-label="Filter candidates by path or rule"
-                  placeholder={t("scan.filterPlaceholder")}
-                  data-kustos-search="true"
-                  data-cmd-field="scan-filter"
-                  value={query}
-                  onChange={(event) => applyFilter(() => setQuery(event.target.value))}
-                />
-                <Select
-                  aria-label="Filter by risk"
-                  value={riskFilter}
-                  options={[
-                    { value: "all", label: "All risks" },
-                    { value: Risk.RiskSafe, label: "Safe" },
-                    { value: Risk.RiskCaution, label: "Caution" },
-                    { value: Risk.RiskDangerous, label: "Dangerous" },
-                    { value: Risk.RiskProtected, label: "Protected" },
-                  ]}
-                  onChange={(event) => selectRiskFilter(event.target.value)}
-                />
-                <Select
-                  aria-label="Filter by rule"
-                  value={ruleFilter}
-                  options={[
-                    { value: "all", label: "All rules" },
-                    ...availableRuleIds.map((id) => {
-                      const count = ruleCountMap.get(id);
-                      return {
-                        value: id,
-                        label: count !== undefined ? `${id} (${count})` : id,
-                      };
-                    }),
-                  ]}
-                  onChange={(event) => selectRuleFilter(event.target.value)}
-                />
-                <Select
-                  aria-label="Minimum size"
-                  value={minSizeFilter}
-                  options={[
-                    { value: "0", label: "Any size" },
-                    { value: String(1024 * 1024), label: "≥ 1 MB" },
-                    { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
-                    { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
-                  ]}
-                  onChange={(event) => applyFilter(() => setMinSizeFilter(event.target.value))}
-                />
-                <Select
-                  aria-label="Sort candidates"
-                  value={sortBy}
-                  options={[
-                    { value: "default", label: "Default order" },
-                    { value: "size-desc", label: "Largest first" },
-                    { value: "size-asc", label: "Smallest first" },
-                    { value: "path-asc", label: "Path (A–Z)" },
-                  ]}
-                  onChange={(event) => applyFilter(() => setSortBy(event.target.value))}
-                />
-                {hasActiveFilters ? (
-                  <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
                 ) : null}
               </div>
+            );
+          })() : null}
 
-              {hasActiveFilters ? (
-                <div className="active-filters" aria-label="Active filters">
-                  <span className="muted scan-filter-summary">
-                    Showing {filteredCandidates.length} of {total} matching item
-                    {total === 1 ? "" : "s"}
-                  </span>
-                  {query.trim() !== "" ? (
+          {!scanInFlight && scanTab === "candidates" ? (
+            completed && candidates.length === 0 && !hasActiveFilters ? (
+              <EmptyState
+                eyebrow={t("scan.empty.noneEyebrow")}
+                title={t("scan.empty.noneTitle")}
+                description={t("scan.empty.noneDesc")}
+              >
+                <Button onClick={() => void startScan()}>{t("scan.scanAgain")}</Button>
+              </EmptyState>
+            ) : (
+              <div className="scan-workspace">
+                {sidebarOpen && domainGroups.length > 0 && candidateSummary ? (
+                  <aside className="scan-breakdown-rail" aria-label="Scan breakdown">
+                    <div className="scan-rail-summary">
+                      <div className="scan-rail-summary__row">
+                        <span className="muted">{t("scan.stat.candidateSize")}</span>
+                        <strong>{formatBytes(candidateSummary.bytes)}</strong>
+                      </div>
+                      <div className="scan-rail-summary__row">
+                        <span className="muted">{t("scan.stat.scanned")}</span>
+                        <span>{formatBytes(page?.summary.bytes ?? 0)}</span>
+                      </div>
+                      {breakdown && candidateSummary.bytes > 0 ? (
+                        <div className="composition-bar" aria-label="Matched size by risk">
+                          {[
+                            { key: "safe", bytes: breakdown.riskSafeBytes, label: translateRisk(locale, "safe") },
+                            { key: "caution", bytes: breakdown.riskCautionBytes, label: translateRisk(locale, "caution") },
+                            { key: "dangerous", bytes: breakdown.riskDangerousBytes, label: translateRisk(locale, "dangerous") },
+                            { key: "protected", bytes: breakdown.riskProtectedBytes, label: translateRisk(locale, "protected") },
+                          ]
+                            .filter((seg) => seg.bytes > 0)
+                            .map((seg) => (
+                              <span
+                                key={seg.key}
+                                className={`composition-bar__seg composition-bar__seg--${seg.key}`}
+                                style={{ width: `${(seg.bytes / candidateSummary.bytes) * 100}%` }}
+                                title={`${seg.label}: ${formatBytes(seg.bytes)} (${((seg.bytes / candidateSummary.bytes) * 100).toFixed(1)}%)`}
+                              />
+                            ))}
+                        </div>
+                      ) : null}
+                    </div>
+
                     <button
                       type="button"
-                      className="filter-chip"
-                      aria-label="Remove search filter"
-                      onClick={() => applyFilter(() => setQuery(""))}
+                      className={`scan-rail-domain${domainFilter === "all" && ruleFilter === "all" ? " is-active" : ""}`}
+                      onClick={() => {
+                        setDomainFilter("all");
+                        setRuleFilter("all");
+                        setOffset(0);
+                      }}
                     >
-                      Search: {query.trim()} ×
+                      <span className="scan-rail-domain__top">
+                        <span>{t("scan.sidebar.allDomains")}</span>
+                        <span className="scan-rail-domain__size">{candidateSummary.candidates}</span>
+                      </span>
                     </button>
+
+                    {domainGroups.map((group) => {
+                      const share =
+                        candidateSummary.bytes > 0
+                          ? (group.bytes / candidateSummary.bytes) * 100
+                          : 0;
+                      const domainActive = domainFilter === group.domain && ruleFilter === "all";
+                      return (
+                        <div key={group.domain} className="scan-rail-group">
+                          <button
+                            type="button"
+                            className={`scan-rail-domain${domainActive ? " is-active" : ""}`}
+                            onClick={() =>
+                              selectDomainFilter(domainActive ? "all" : group.domain)
+                            }
+                          >
+                            <span className="scan-rail-domain__top">
+                              <span>{domainLabel(group.domain)}</span>
+                              <span className="scan-rail-domain__size">
+                                {formatBytes(group.bytes)}
+                              </span>
+                            </span>
+                            <span className="scan-rail-bar" aria-hidden="true">
+                              <span style={{ width: `${Math.max(3, share)}%` }} />
+                            </span>
+                          </button>
+                          <div className="scan-rail-rules">
+                            {group.rules.map((entry) => {
+                              const ruleActive = ruleFilter === entry.ruleId;
+                              return (
+                                <button
+                                  key={entry.ruleId}
+                                  type="button"
+                                  className={`scan-rail-rule${ruleActive ? " is-active" : ""}`}
+                                  title={`${entry.ruleId} · ${entry.candidates} · ${formatBytes(entry.bytes)}`}
+                                  onClick={() =>
+                                    selectRuleFilter(ruleActive ? "all" : entry.ruleId)
+                                  }
+                                >
+                                  <span className="mono scan-rail-rule__id">{entry.ruleId}</span>
+                                  <span className="scan-rail-rule__size">
+                                    {formatBytes(entry.bytes)}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </aside>
+                ) : null}
+
+                <div className="scan-table-pane">
+                  <div className="scan-filters" role="region" aria-label="Filter scan results">
+                    <Input
+                      aria-label="Filter candidates by path or rule"
+                      placeholder={t("scan.filterPlaceholder")}
+                      data-kustos-search="true"
+                      data-cmd-field="scan-filter"
+                      value={query}
+                      onChange={(event) => applyFilter(() => setQuery(event.target.value))}
+                    />
+                    <Select
+                      aria-label="Filter by risk"
+                      value={riskFilter}
+                      options={[
+                        { value: "all", label: t("filter.allRisks") },
+                        { value: Risk.RiskSafe, label: translateRisk(locale, Risk.RiskSafe) },
+                        { value: Risk.RiskCaution, label: translateRisk(locale, Risk.RiskCaution) },
+                        { value: Risk.RiskDangerous, label: translateRisk(locale, Risk.RiskDangerous) },
+                        { value: Risk.RiskProtected, label: translateRisk(locale, Risk.RiskProtected) },
+                      ]}
+                      onChange={(event) => selectRiskFilter(event.target.value)}
+                    />
+                    {!sidebarOpen || domainGroups.length === 0 ? (
+                      <Select
+                        aria-label="Filter by rule"
+                        value={ruleFilter}
+                        options={[
+                          { value: "all", label: t("filter.allRules") },
+                          ...availableRuleIds.map((id) => {
+                            const count = ruleCountMap.get(id);
+                            const bytes = ruleBytesMap.get(id);
+                            return {
+                              value: id,
+                              label:
+                                bytes !== undefined && count !== undefined
+                                  ? `${id} — ${formatBytes(bytes)} (${count})`
+                                  : count !== undefined
+                                    ? `${id} (${count})`
+                                    : id,
+                            };
+                          }),
+                        ]}
+                        onChange={(event) => selectRuleFilter(event.target.value)}
+                      />
+                    ) : null}
+                    <Select
+                      aria-label="Minimum size"
+                      value={minSizeFilter}
+                      options={[
+                        { value: "0", label: t("filter.anySize") },
+                        { value: String(1024 * 1024), label: "≥ 1 MB" },
+                        { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
+                        { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
+                      ]}
+                      onChange={(event) => applyFilter(() => setMinSizeFilter(event.target.value))}
+                    />
+                    <Select
+                      aria-label="Sort candidates"
+                      value={sortBy}
+                      options={[
+                        { value: "default", label: t("sort.default") },
+                        { value: "size-desc", label: t("sort.largest") },
+                        { value: "size-asc", label: t("sort.smallest") },
+                        { value: "path-asc", label: t("sort.pathAsc") },
+                      ]}
+                      onChange={(event) => applyFilter(() => setSortBy(event.target.value))}
+                    />
+                    {hasActiveFilters ? (
+                      <Button variant="ghost" size="sm" onClick={clearFilters}>
+                        {t("filter.clear")}
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  {(query.trim() !== "" ||
+                    riskFilter !== "all" ||
+                    minSizeFilter !== "0" ||
+                    (!sidebarOpen && (domainFilter !== "all" || ruleFilter !== "all"))) ? (
+                    <div className="active-filters" aria-label="Active filters">
+                      <span className="muted scan-filter-summary">
+                        Showing {filteredCandidates.length} of {total} matching item
+                        {total === 1 ? "" : "s"}
+                      </span>
+                      {domainFilter !== "all" ? (
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          aria-label="Remove domain filter"
+                          onClick={() => selectDomainFilter("all")}
+                        >
+                          {domainLabel(domainFilter)} ×
+                        </button>
+                      ) : null}
+                      {query.trim() !== "" ? (
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          aria-label="Remove search filter"
+                          onClick={() => applyFilter(() => setQuery(""))}
+                        >
+                          Search: {query.trim()} ×
+                        </button>
+                      ) : null}
+                      {riskFilter !== "all" ? (
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          aria-label="Remove risk filter"
+                          onClick={() => selectRiskFilter("all")}
+                        >
+                          Risk: {translateRisk(locale, riskFilter)} ×
+                        </button>
+                      ) : null}
+                      {ruleFilter !== "all" ? (
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          aria-label="Remove rule filter"
+                          onClick={() => selectRuleFilter("all")}
+                        >
+                          Rule: {ruleFilter} ×
+                        </button>
+                      ) : null}
+                      {minSizeFilter !== "0" ? (
+                        <button
+                          type="button"
+                          className="filter-chip"
+                          aria-label="Remove minimum size filter"
+                          onClick={() => applyFilter(() => setMinSizeFilter("0"))}
+                        >
+                          Size: ≥ {formatBytes(Number(minSizeFilter))} ×
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
-                  {riskFilter !== "all" ? (
-                    <button
-                      type="button"
-                      className="filter-chip"
-                      aria-label="Remove risk filter"
-                      onClick={() => selectRiskFilter("all")}
+
+                  {filteredCandidates.length === 0 ? (
+                    <EmptyState
+                      eyebrow={t("scan.empty.filteredEyebrow")}
+                      title={t("scan.empty.filteredTitle")}
+                      description={t("scan.empty.filteredDesc")}
                     >
-                      Risk: {titleCase(riskFilter)} ×
-                    </button>
+                      <Button onClick={clearFilters}>{t("filter.clear")}</Button>
+                    </EmptyState>
+                  ) : (
+                    <div className="data-table-wrap scan-table-scroll" aria-label="Scan candidates">
+                      <table className="data-table">
+                        <colgroup>
+                          <col className="col-select" />
+                          <col className="col-index" />
+                          <col />
+                          <col className="col-risk" />
+                          <col className="col-size" />
+                          <col className="col-files" />
+                          <col className="col-rules" />
+                          <col className="col-actions" />
+                        </colgroup>
+                        <thead>
+                          <tr>
+                            <th aria-label="Select" />
+                            <th className="index-cell" aria-label="Row number">#</th>
+                            <th>{t("scan.col.path")}</th>
+                            <th>{t("scan.col.risk")}</th>
+                            <th>{t("scan.col.size")}</th>
+                            <th>{t("scan.col.files")}</th>
+                            <th>{t("scan.col.rules")}</th>
+                            <th aria-label="Actions" />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredCandidates.map((candidate, index) => {
+                            const isSelected = selectedIds.has(candidate.id);
+                            const isCursor = index === cursorIndex;
+                            const rowClass = [
+                              isSelected ? "is-selected" : "",
+                              isCursor ? "is-cursor" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" ");
+                            const rowMenuItems = buildCandidateMenuItems(candidate, index);
+                            return (
+                              <tr
+                                key={candidate.id}
+                                data-cursor={isCursor ? "true" : undefined}
+                                className={rowClass || undefined}
+                                onClick={() => setCursorIndex(index)}
+                                onDoubleClick={() => {
+                                  setCursorIndex(index);
+                                  setDetail(candidate);
+                                }}
+                                onContextMenu={(event) => {
+                                  event.preventDefault();
+                                  setCursorIndex(index);
+                                  setContextMenu({
+                                    x: event.clientX,
+                                    y: event.clientY,
+                                    items: rowMenuItems,
+                                  });
+                                }}
+                              >
+                                <td
+                                  className="select-cell"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  <Checkbox
+                                    checked={selectedIds.has(candidate.id)}
+                                    onCheckedChange={(checked) =>
+                                      toggleCandidate(candidate.id, checked)
+                                    }
+                                    label={<span className="sr-only">Select {candidate.path}</span>}
+                                  />
+                                </td>
+                                <td className="index-cell">{index + 1}</td>
+                                <td>
+                                  <PathDisplay path={candidate.path} />
+                                </td>
+                                <td>
+                                  <Badge tone={riskTone(candidate.risk)}>
+                                    {translateRisk(locale, candidate.risk)}
+                                  </Badge>
+                                </td>
+                                <td className="num">{formatBytes(candidate.size)}</td>
+                                <td className="num">{candidate.files}</td>
+                                <td
+                                  className="rule-cell"
+                                  title={(candidate.ruleIds ?? []).join(", ")}
+                                >
+                                  {(candidate.ruleIds ?? [])[0] ?? "—"}
+                                  {(candidate.ruleIds?.length ?? 0) > 1
+                                    ? ` +${(candidate.ruleIds?.length ?? 1) - 1}`
+                                    : ""}
+                                </td>
+                                <td className="actions-cell" onClick={(event) => event.stopPropagation()}>
+                                  <Menu
+                                    label={MenuIcons.more}
+                                    ariaLabel={`Actions for ${candidate.path}`}
+                                    items={rowMenuItems}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {selectedDomainsList.length > 0 ? (
+                    <div className="active-filters" aria-label={t("scan.quick.selectedDomains")}>
+                      <span className="muted">{t("scan.quick.selectedDomains")}:</span>
+                      {selectedDomainsList.map((g) => (
+                        <button
+                          key={g.domain}
+                          type="button"
+                          className="filter-chip"
+                          onClick={() =>
+                            void applyBatchSelect("remove", { domain: g.domain }, `rm:${g.domain}`)
+                          }
+                        >
+                          {domainLabel(g.domain)} ({selectedByDomain[g.domain]?.size ?? 0}) ×
+                        </button>
+                      ))}
+                    </div>
                   ) : null}
-                  {ruleFilter !== "all" ? (
-                    <button
-                      type="button"
-                      className="filter-chip"
-                      aria-label="Remove rule filter"
-                      onClick={() => selectRuleFilter("all")}
-                    >
-                      Rule: {ruleFilter} ×
-                    </button>
-                  ) : null}
-                  {minSizeFilter !== "0" ? (
-                    <button
-                      type="button"
-                      className="filter-chip"
-                      aria-label="Remove minimum size filter"
-                      onClick={() => applyFilter(() => setMinSizeFilter("0"))}
-                    >
-                      Size: ≥ {formatBytes(Number(minSizeFilter))} ×
-                    </button>
-                  ) : null}
+
+                  <div className="scan-footer">
+                    <div className="scan-footer__left">
+                      <span className="muted">
+                        {t("scan.pager", {
+                          page: currentPage,
+                          pages: totalPages,
+                          range:
+                            total === 0
+                              ? "0"
+                              : `${offset + 1}–${Math.min(offset + pageLimit, total)}`,
+                          total,
+                        })}
+                        {cursorIndex >= 0 ? ` · #${cursorIndex + 1}` : ""}
+                      </span>
+                      <Select
+                        aria-label="Items per page"
+                        value={String(pageSize)}
+                        options={PAGE_SIZE_OPTIONS.map((count) => ({
+                          value: String(count),
+                          label: t("scan.perPage", { count }),
+                        }))}
+                        onChange={(event) => {
+                          const nextSize = Number(event.target.value) || DEFAULT_PAGE_SIZE;
+                          setPageSize(nextSize);
+                          setOffset(0);
+                          setCursorIndex(-1);
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        disabled={offset === 0}
+                        onClick={() => setOffset(Math.max(0, offset - pageLimit))}
+                      >
+                        {t("scan.prev")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={offset + pageLimit >= total}
+                        onClick={() => setOffset(offset + pageLimit)}
+                      >
+                        {t("scan.next")}
+                      </Button>
+                    </div>
+                    <div className="scan-footer__right">
+                      <span className="muted">
+                        {t("scan.selectedOnPage", {
+                          count: selectedCount,
+                          size: formatBytes(selectedSummary),
+                        })}
+                      </span>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={building}
+                        disabled={!completed || selectedCount === 0}
+                        onClick={() => void buildPlan()}
+                      >
+                        {t("scan.buildPlanCount", { count: selectedCount })}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          ) : null}
+
+          {!scanInFlight && scanTab === "quick" ? (
+            <>
+              {selectedDomainsList.length > 0 ? (
+                <div className="active-filters" style={{ flexShrink: 0 }} aria-label={t("scan.quick.selectedDomains")}>
+                  <span className="muted">{t("scan.quick.selectedDomains")}:</span>
+                  {selectedDomainsList.map((g) => {
+                    const count = selectedByDomain[g.domain]?.size ?? 0;
+                    return (
+                      <button
+                        key={g.domain}
+                        type="button"
+                        className="filter-chip"
+                        onClick={() =>
+                          void applyBatchSelect("remove", { domain: g.domain }, `rm:${g.domain}`)
+                        }
+                      >
+                        {domainLabel(g.domain)} ({count}) ×
+                      </button>
+                    );
+                  })}
                 </div>
               ) : null}
+              <div className="scan-quick-scroll" aria-label="Quick select by domain">
+                <p className="muted">{t("scan.quick.intro")}</p>
+                {domainGroups.length === 0 ? (
+                  <EmptyState
+                    eyebrow={t("scan.empty.noneEyebrow")}
+                    title={t("scan.empty.noneTitle")}
+                    description={t("scan.empty.noneDesc")}
+                  />
+                ) : (
+                  domainGroups.map((group) => {
+                    const share =
+                      candidateSummary && candidateSummary.bytes > 0
+                        ? (group.bytes / candidateSummary.bytes) * 100
+                        : 0;
+                    const domSelected = selectedByDomain[group.domain]?.size ?? 0;
+                    return (
+                      <div
+                        key={group.domain}
+                        className={`quick-domain-card${domSelected > 0 ? " is-selected" : ""}`}
+                      >
+                        <div className="quick-domain-card__head">
+                          <div className="quick-domain-card__meta">
+                            <strong>{domainLabel(group.domain)}</strong>
+                            {domSelected > 0 ? (
+                              <Badge tone="info">
+                                {t("scan.quick.selectedBadge", {
+                                  selected: domSelected,
+                                  total: group.candidates,
+                                })}
+                              </Badge>
+                            ) : null}
+                            <span className="meta-count">
+                              {formatBytes(group.bytes)} ({share.toFixed(0)}%) ·{" "}
+                              {t("overview.note.itemsCount", { count: group.candidates })}
+                            </span>
+                          </div>
+                          <div className="quick-domain-card__actions">
+                            {group.hasSafe ? (
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                loading={batchBusy === `safe:${group.domain}`}
+                                disabled={batchBusy !== null}
+                                onClick={() =>
+                                  void applyBatchSelect(
+                                    "add",
+                                    { domain: group.domain, risk: Risk.RiskSafe },
+                                    `safe:${group.domain}`,
+                                  )
+                                }
+                              >
+                                {t("scan.quick.selectSafe")}
+                              </Button>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              loading={batchBusy === `all:${group.domain}`}
+                              disabled={batchBusy !== null}
+                              onClick={() =>
+                                void applyBatchSelect(
+                                  "add",
+                                  { domain: group.domain },
+                                  `all:${group.domain}`,
+                                )
+                              }
+                            >
+                              {t("scan.quick.selectAll")}
+                            </Button>
+                            {domSelected > 0 ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                loading={batchBusy === `rm:${group.domain}`}
+                                disabled={batchBusy !== null}
+                                onClick={() =>
+                                  void applyBatchSelect(
+                                    "remove",
+                                    { domain: group.domain },
+                                    `rm:${group.domain}`,
+                                  )
+                                }
+                              >
+                                {t("scan.quick.clearGroup")}
+                              </Button>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                selectDomainFilter(group.domain);
+                                setScanTab("candidates");
+                              }}
+                            >
+                              {t("scan.quick.viewItems")}
+                            </Button>
+                          </div>
+                        </div>
 
-              {filteredCandidates.length === 0 ? (
-                <EmptyState
-                  eyebrow="Filtered"
-                  title="No items match these filters."
-                  description="Adjust or clear the filters above to view candidates on this page."
-                >
-                  <Button onClick={clearFilters}>Clear filters</Button>
-                </EmptyState>
-              ) : (
-                <ScrollBox maxHeight={430} className="data-table-wrap" ariaLabel="Scan candidates">
-                  <table className="data-table">
-                    <colgroup>
-                      <col className="col-select" />
-                      <col className="col-index" />
-                      <col />
-                      <col className="col-risk" />
-                      <col className="col-size" />
-                      <col className="col-files" />
-                      <col className="col-rules" />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th aria-label="Select" />
-                        <th className="index-cell" aria-label="Row number">#</th>
-                        <th>Path</th>
-                        <th>Risk</th>
-                        <th>Size</th>
-                        <th>Files</th>
-                        <th>Rules</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredCandidates.map((candidate, index) => {
-                        const isSelected = selectedIds.has(candidate.id);
-                        const isCursor = index === cursorIndex;
-                        const rowClass = [
-                          isSelected ? "is-selected" : "",
-                          isCursor ? "is-cursor" : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" ");
-                        return (
-                        <tr
-                          key={candidate.id}
-                          data-cursor={isCursor ? "true" : undefined}
-                          className={rowClass || undefined}
-                          onClick={() => {
-                            setCursorIndex(index);
-                            setDetail(candidate);
-                          }}
-                        >
-                          <td
-                            className="select-cell"
-                            onClick={(event) => event.stopPropagation()}
-                          >
-                            <Checkbox
-                              checked={selectedIds.has(candidate.id)}
-                              onCheckedChange={(checked) => toggleCandidate(candidate.id, checked)}
-                              label={<span className="sr-only">Select {candidate.path}</span>}
-                            />
-                          </td>
-                          <td className="index-cell">{index + 1}</td>
-                          <td>
-                            <PathDisplay path={candidate.path} />
-                          </td>
-                          <td>
-                            <Badge tone={riskTone(candidate.risk)}>{titleCase(candidate.risk)}</Badge>
-                          </td>
-                          <td className="num">{formatBytes(candidate.size)}</td>
-                          <td className="num">{candidate.files}</td>
-                          <td className="rule-cell" title={(candidate.ruleIds ?? []).join(", ")}>
-                            {(candidate.ruleIds ?? [])[0] ?? "—"}
-                            {(candidate.ruleIds?.length ?? 0) > 1 ? ` +${(candidate.ruleIds?.length ?? 1) - 1}` : ""}
-                          </td>
-                        </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </ScrollBox>
-              )}
+                        <div className="scan-rail-bar" aria-hidden="true">
+                          <span style={{ width: `${Math.max(2, share)}%` }} />
+                        </div>
+
+                        <div className="quick-domain-rules">
+                          {group.rules.map((entry) => {
+                            const ruleSet = selectedByRule[entry.ruleId];
+                            const hasRuleSelected = (ruleSet?.size ?? 0) > 0;
+                            return (
+                              <div key={entry.ruleId} className="quick-rule-row">
+                                <div className="quick-rule-row__left">
+                                  <span className="mono">{entry.ruleId}</span>
+                                  <Badge tone={riskTone(entry.risk)}>
+                                    {translateRisk(locale, entry.risk)}
+                                  </Badge>
+                                  {hasRuleSelected ? (
+                                    <Badge tone="info">
+                                      {ruleSet?.has(`__domain_${group.domain}__`)
+                                        ? t("scan.quick.selectedBadge", {
+                                            selected: entry.candidates,
+                                            total: entry.candidates,
+                                          })
+                                        : t("scan.quick.selectedBadge", {
+                                            selected: ruleSet?.size ?? 0,
+                                            total: entry.candidates,
+                                          })}
+                                    </Badge>
+                                  ) : null}
+                                </div>
+                                <div className="quick-rule-row__right">
+                                  <span className="muted">
+                                    {t("overview.note.itemsCount", { count: entry.candidates })}
+                                  </span>
+                                  <strong>{formatBytes(entry.bytes)}</strong>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    loading={batchBusy === `rule:${entry.ruleId}`}
+                                    disabled={batchBusy !== null}
+                                    onClick={() =>
+                                      void applyBatchSelect(
+                                        "add",
+                                        { ruleId: entry.ruleId },
+                                        `rule:${entry.ruleId}`,
+                                      )
+                                    }
+                                  >
+                                    {t("scan.quick.selectAll")}
+                                  </Button>
+                                  {hasRuleSelected ? (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      loading={batchBusy === `rmrule:${entry.ruleId}`}
+                                      disabled={batchBusy !== null}
+                                      onClick={() =>
+                                        void applyBatchSelect(
+                                          "remove",
+                                          { ruleId: entry.ruleId },
+                                          `rmrule:${entry.ruleId}`,
+                                        )
+                                      }
+                                    >
+                                      {t("scan.quick.clearGroup")}
+                                    </Button>
+                                  ) : null}
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    onClick={() => {
+                                      selectRuleFilter(entry.ruleId);
+                                      setScanTab("candidates");
+                                    }}
+                                  >
+                                    {t("scan.quick.viewItems")}
+                                  </Button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="sticky-actions">
+                <span className="muted">
+                  {t("scan.quick.selectedTotal", { count: selectedCount })}
+                </span>
+                <div className="action-row compact">
+                  {selectedCount > 0 ? (
+                    <Button variant="ghost" onClick={clearAllSelection}>
+                      {t("scan.quick.clearSelection")}
+                    </Button>
+                  ) : null}
+                  <Button
+                    variant="primary"
+                    loading={building}
+                    disabled={!completed || selectedCount === 0}
+                    onClick={() => void buildPlan()}
+                  >
+                    {t("scan.buildPlanCount", { count: selectedCount })}
+                  </Button>
+                </div>
+              </div>
             </>
-          )}
-
-          <div className="pager">
-            <span className="muted">
-              Page {currentPage} of {totalPages}
-              {cursorIndex >= 0 ? ` · Row #${cursorIndex + 1}` : ""} ·{" "}
-              {total === 0 ? "0" : `${offset + 1}–${Math.min(offset + pageLimit, total)}`} of {total}
-            </span>
-            <div className="action-row compact">
-              <Button disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageLimit))}>
-                Previous
-              </Button>
-              <Button
-                disabled={offset + pageLimit >= total}
-                onClick={() => setOffset(offset + pageLimit)}
-              >
-                Next
-              </Button>
-            </div>
-          </div>
-
-          <div className="sticky-actions">
-            <span className="muted">
-              {selectedCount} selected · {formatBytes(selectedSummary)} on this page
-            </span>
-            <Button
-              variant="primary"
-              loading={building}
-              disabled={!completed || selectedCount === 0}
-              onClick={() => void buildPlan()}
-            >
-              Build plan ({selectedCount})
-            </Button>
-          </div>
-          <p className="muted">Build plan only freezes the selection. Review and confirmation are separate.</p>
+          ) : null}
         </section>
       ) : null}
 
@@ -1369,8 +2145,8 @@ export default function ScanPage({
             setRevealError(null);
           }
         }}
-        title="Candidate details"
-        description="A candidate is evidence, not authorisation. Use Tab or j/k to inspect fields; press y to copy the focused value."
+        title={t("scan.drawer.title")}
+        description={t("scan.drawer.desc")}
         footer={
           detail ? (
             <>
@@ -1383,7 +2159,7 @@ export default function ScanPage({
                   });
                 }}
               >
-                Reveal in Explorer
+                {t("scan.drawer.reveal")} <kbd className="btn-kbd" aria-hidden="true">e</kbd>
               </Button>
               <Button
                 variant="ghost"
@@ -1394,7 +2170,8 @@ export default function ScanPage({
                   });
                 }}
               >
-                {copiedPath ? "Copied" : "Copy path"}
+                {copiedPath ? t("scan.drawer.copied") : t("scan.drawer.copyPath")}{" "}
+                <kbd className="btn-kbd" aria-hidden="true">y</kbd>
               </Button>
               <Button
                 variant={selectedIds.has(detail.id) ? "secondary" : "primary"}
@@ -1402,7 +2179,8 @@ export default function ScanPage({
                   toggleCandidate(detail.id, !selectedIds.has(detail.id));
                 }}
               >
-                {selectedIds.has(detail.id) ? "Remove from selection" : "Add to selection"}
+                {selectedIds.has(detail.id) ? t("scan.drawer.remove") : t("scan.drawer.add")}{" "}
+                <kbd className="btn-kbd" aria-hidden="true">x</kbd>
               </Button>
             </>
           ) : null
@@ -1451,23 +2229,23 @@ export default function ScanPage({
               data-field-label="Path"
               data-copy-value={detail.path}
             >
-              <dt>Path {copiedField === "Path" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.col.path")} {copiedField === "Path" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>
                 <PathDisplay path={detail.path} />
               </dd>
             </div>
-            <div tabIndex={0} data-field-label="Risk" data-copy-value={titleCase(detail.risk)}>
-              <dt>Risk {copiedField === "Risk" ? "· Copied" : ""}</dt>
+            <div tabIndex={0} data-field-label="Risk" data-copy-value={translateRisk(locale, detail.risk)}>
+              <dt>{t("scan.col.risk")} {copiedField === "Risk" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>
-                <Badge tone={riskTone(detail.risk)}>{titleCase(detail.risk)}</Badge>
+                <Badge tone={riskTone(detail.risk)}>{translateRisk(locale, detail.risk)}</Badge>
               </dd>
             </div>
             <div tabIndex={0} data-field-label="Size" data-copy-value={formatBytes(detail.size)}>
-              <dt>Size {copiedField === "Size" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.col.size")} {copiedField === "Size" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{formatBytes(detail.size)}</dd>
             </div>
             <div tabIndex={0} data-field-label="Files" data-copy-value={String(detail.files)}>
-              <dt>Files {copiedField === "Files" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.col.files")} {copiedField === "Files" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{detail.files}</dd>
             </div>
             <div
@@ -1475,7 +2253,7 @@ export default function ScanPage({
               data-field-label="Modified"
               data-copy-value={formatDateTime(detail.modified)}
             >
-              <dt>Modified {copiedField === "Modified" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.drawer.modified")} {copiedField === "Modified" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{formatDateTime(detail.modified)}</dd>
             </div>
             <div
@@ -1483,7 +2261,7 @@ export default function ScanPage({
               data-field-label="Rules"
               data-copy-value={(detail.ruleIds ?? []).join(", ")}
             >
-              <dt>Rules {copiedField === "Rules" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.col.rules")} {copiedField === "Rules" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{(detail.ruleIds ?? []).join(", ") || "—"}</dd>
             </div>
             <div
@@ -1491,28 +2269,161 @@ export default function ScanPage({
               data-field-label="Evidence"
               data-copy-value={(detail.evidence ?? []).join(", ")}
             >
-              <dt>Evidence {copiedField === "Evidence" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.drawer.evidence")} {copiedField === "Evidence" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{(detail.evidence ?? []).join(", ") || "—"}</dd>
             </div>
             <div
               tabIndex={0}
               data-field-label="Requires elevation"
-              data-copy-value={detail.requires?.elevation ? "Yes" : "No"}
+              data-copy-value={detail.requires?.elevation ? t("scan.drawer.yes") : t("scan.drawer.no")}
             >
-              <dt>Requires elevation {copiedField === "Requires elevation" ? "· Copied" : ""}</dt>
-              <dd>{detail.requires?.elevation ? "Yes" : "No"}</dd>
+              <dt>{t("scan.drawer.elevation")} {copiedField === "Requires elevation" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
+              <dd>{detail.requires?.elevation ? t("scan.drawer.yes") : t("scan.drawer.no")}</dd>
             </div>
             <div
               tabIndex={0}
               data-field-label="Apps to close"
               data-copy-value={(detail.requires?.appClosed ?? []).join(", ")}
             >
-              <dt>Apps to close {copiedField === "Apps to close" ? "· Copied" : ""}</dt>
+              <dt>{t("scan.drawer.appsToClose")} {copiedField === "Apps to close" ? `· ${t("scan.drawer.copied")}` : ""}</dt>
               <dd>{(detail.requires?.appClosed ?? []).join(", ") || "—"}</dd>
             </div>
           </dl>
         ) : null}
       </Drawer>
+
+      <Dialog
+        open={newScanOpen}
+        onOpenChange={setNewScanOpen}
+        title={t("action.newScan")}
+        description={t("scan.intro")}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setNewScanOpen(false)}>
+              {t("action.cancel")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
+            </Button>
+            <Button
+              variant="primary"
+              loading={starting}
+              disabled={selectedPresets.size === 0 || starting || scanInFlight}
+              onClick={() => void startScan()}
+            >
+              {t("scan.startReadOnly")} <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+            </Button>
+          </>
+        }
+      >
+        <div className="preset-choice-grid" aria-label="Preset selection">
+          {presets.map((preset) => {
+            const packRules = policyRules
+              ? policyRules.filter((rule) => rule.presetId === preset.id)
+              : null;
+            const packEnabled = packRules ? packRules.filter((rule) => rule.enabled).length : null;
+            const description =
+              packRules && packEnabled !== null
+                ? `${preset.id} · ${t("scan.packEnabled", { enabled: packEnabled, total: packRules.length })}`
+                : `${preset.id} · ${t("scan.packRules", { count: preset.ruleCount })}`;
+            return (
+              <Checkbox
+                key={preset.id}
+                checked={selectedPresets.has(preset.id)}
+                disabled={starting || scanInFlight}
+                onCheckedChange={(checked) =>
+                  setSelectedPresets((previous) => {
+                    const next = new Set(previous);
+                    if (checked) {
+                      next.add(preset.id);
+                    } else {
+                      next.delete(preset.id);
+                    }
+                    return next;
+                  })
+                }
+                label={translatePresetName(locale, preset.id, preset.name)}
+                description={description}
+              />
+            );
+          })}
+        </div>
+        {selectedPolicyRules.length > 0 ? (
+          <div className="action-row">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showRulePreview}
+              onClick={() => setShowRulePreview((open) => !open)}
+            >
+              {showRulePreview
+                ? t("scan.hideRulePreview")
+                : t("scan.previewRulesCount", {
+                    enabled: enabledSelectedRuleCount,
+                    total: selectedPolicyRules.length,
+                  })}
+            </Button>
+          </div>
+        ) : null}
+        {showRulePreview && selectedPolicyRules.length > 0 ? (
+          <div className="rule-preview" aria-label="Included rules preview">
+            <div className="rule-preview__head">
+              <span className="muted">
+                {t("scan.rulesEnabledSummary", {
+                  enabled: enabledSelectedRuleCount,
+                  total: selectedPolicyRules.length,
+                })}
+              </span>
+              {onOpenRules ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setNewScanOpen(false);
+                    onOpenRules();
+                  }}
+                >
+                  {t("scan.editInRegelwerk")}
+                </Button>
+              ) : null}
+            </div>
+            <ul className="rule-preview__list">
+              {selectedPolicyRules.map((rule) => (
+                <li
+                  key={`${rule.presetId}/${rule.ruleId}`}
+                  className={`rule-preview__row${rule.enabled ? "" : " is-disabled"}`}
+                >
+                  <div className="rule-preview__identity">
+                    <strong>{translateRuleName(locale, rule.ruleId, rule.ruleName)}</strong>
+                    <span className="mono muted">{rule.ruleId}</span>
+                  </div>
+                  <div className="rule-preview__meta">
+                    <Badge tone={riskTone(rule.risk)}>{translateRisk(locale, rule.risk)}</Badge>
+                    {!rule.enabled ? <span className="pill">{t("scan.disabled")}</span> : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={warningsOpen}
+        onOpenChange={setWarningsOpen}
+        title={t("scan.warningsTitle", { count: warnings.length })}
+        footer={
+          <Button size="sm" onClick={() => setWarningsOpen(false)}>
+            {t("action.close")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
+          </Button>
+        }
+      >
+        <VirtualList
+          items={warnings}
+          itemHeight={28}
+          maxHeight={360}
+          ariaLabel="Scan warnings"
+          renderItem={(warning) => <span title={warning}>• {warning}</span>}
+        />
+      </Dialog>
+      <ContextMenu state={contextMenu} onClose={() => setContextMenu(null)} />
     </div>
   );
 }

@@ -72,10 +72,24 @@ export function DeleteCustomRule(ruleID: string): $CancellablePromise<app$0.Poli
 }
 
 /**
+ * DeleteScan removes a saved scan record from local scan history.
+ */
+export function DeleteScan(scanID: string): $CancellablePromise<void> {
+    return $Call.ByID(1204147574, scanID);
+}
+
+/**
  * DiffUserPackVersions compares two retained user-pack versions.
  */
 export function DiffUserPackVersions(presetID: string, fromVersion: string, toVersion: string): $CancellablePromise<app$0.UserPackDiff> {
     return $Call.ByID(2732137400, presetID, fromVersion, toVersion);
+}
+
+/**
+ * DiscardPlan removes a stored unreviewed plan by ID.
+ */
+export function DiscardPlan(planID: string): $CancellablePromise<void> {
+    return $Call.ByID(3328226253, planID);
 }
 
 /**
@@ -94,6 +108,13 @@ export function ExportProfileBundle(destPath: string): $CancellablePromise<app$0
 }
 
 /**
+ * FindDuplicates performs a read-only 3-stage duplicate file search.
+ */
+export function FindDuplicates(request: app$0.DuplicateScanRequest): $CancellablePromise<app$0.DuplicateScanResult> {
+    return $Call.ByID(1634135457, request);
+}
+
+/**
  * GenerateCustomRuleDraft auto-completes a declarative rule from minimal input
  * and returns explicit tags/notes for any auto-inferred fields.
  */
@@ -106,6 +127,13 @@ export function GenerateCustomRuleDraft(input: app$0.CustomRuleInput): $Cancella
  */
 export function GetAppearance(): $CancellablePromise<app$0.AppearanceDTO> {
     return $Call.ByID(526058290);
+}
+
+/**
+ * GetCachedVolumeAnalysis returns a persisted drive breakdown if still valid.
+ */
+export function GetCachedVolumeAnalysis(mountPoint: string): $CancellablePromise<app$0.CachedDiskAnalysis> {
+    return $Call.ByID(392100526, mountPoint);
 }
 
 /**
@@ -274,6 +302,14 @@ export function PrepareElevationJob(planID: string, token: string): $Cancellable
 }
 
 /**
+ * PreviewAllQuarantineCleanup lists every active Kustos quarantine item without
+ * modifying anything.
+ */
+export function PreviewAllQuarantineCleanup(): $CancellablePromise<app$0.QuarantineCleanupPreview> {
+    return $Call.ByID(735254333);
+}
+
+/**
  * PreviewQuarantineCleanup lists expired Kustos quarantine items without
  * modifying anything.
  */
@@ -286,6 +322,14 @@ export function PreviewQuarantineCleanup(): $CancellablePromise<app$0.Quarantine
  */
 export function PreviewUserPreset(path: string): $CancellablePromise<app$0.UserPackPreview> {
     return $Call.ByID(1366840004, path);
+}
+
+/**
+ * PurgeAllQuarantine permanently deletes all active Kustos quarantine items
+ * after the exact preview phrase is supplied.
+ */
+export function PurgeAllQuarantine(phrase: string): $CancellablePromise<app$0.QuarantineCleanupResult> {
+    return $Call.ByID(2719158426, phrase);
 }
 
 /**
@@ -350,6 +394,13 @@ export function RollbackUserPack(presetID: string, version: string): $Cancellabl
  */
 export function SaveCustomRule(input: app$0.CustomRuleInput): $CancellablePromise<app$0.PolicySettings> {
     return $Call.ByID(2266820300, input);
+}
+
+/**
+ * SelectScanCandidates resolves matching candidate IDs across an entire scan session.
+ */
+export function SelectScanCandidates(request: app$0.ScanSelectRequest): $CancellablePromise<app$0.ScanSelectResult> {
+    return $Call.ByID(3758836035, request);
 }
 
 /**

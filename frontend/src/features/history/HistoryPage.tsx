@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "../../lib/i18n";
+import { translateRisk, translateStatus, translateStrategy, useI18n } from "../../lib/i18n";
 import {
   Alert,
   Badge,
   Button,
+  ContextMenu,
   Dialog,
   Input,
+  Menu,
+  MenuIcons,
   PathDisplay,
-  ScrollBox,
   Select,
   type BadgeTone,
+  type ContextMenuState,
+  type MenuItem,
 } from "../../components/ui";
+
+const EXEC_PAGE_SIZE = 100;
 import {
   Risk,
   ScanStatus,
@@ -20,6 +26,7 @@ import {
   type ScanListEntry,
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime, shortHash, titleCase } from "../../lib/format";
+import { exportExecutionAuditCSV, exportExecutionAuditJSON } from "../../lib/export";
 
 type Props = {
   scans: ScanListEntry[];
@@ -30,7 +37,9 @@ type Props = {
   executionError?: string | null;
   error?: string | null;
   onOpenScan: (scanID: string) => void;
+  onDeleteScan?: (scanID: string) => void | Promise<void>;
   onOpenPlan: (planID: string) => void | Promise<void>;
+  onDiscardPlan?: (planID: string) => void | Promise<void>;
   onOpenExecution: (executionID: string) => void | Promise<void>;
   onCloseExecution: () => void;
   onUndoExecution: (executionID: string) => void | Promise<void>;
@@ -87,16 +96,33 @@ export default function HistoryPage({
   executionError = null,
   error = null,
   onOpenScan,
+  onDeleteScan,
   onOpenPlan,
+  onDiscardPlan,
   onOpenExecution,
   onCloseExecution,
   onUndoExecution,
   onUndoExecutionItem,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const [historyTab, setHistoryTab] = useState<"scans" | "plans" | "executions">(() =>
+    scans.length === 0 && executions.length > 0 ? "executions" : "scans",
+  );
+  const [openingExecutionId, setOpeningExecutionId] = useState<string | null>(null);
+  const [discardingPlanId, setDiscardingPlanId] = useState<string | null>(null);
+  const [pendingDeleteScan, setPendingDeleteScan] = useState<ScanListEntry | null>(null);
+  const [deletingScanId, setDeletingScanId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [execTab, setExecTab] = useState<"items" | "audit">("items");
+  const [execOffset, setExecOffset] = useState(0);
   const [executionQuery, setExecutionQuery] = useState("");
   const [executionStatus, setExecutionStatus] = useState("all");
   const [executionStrategy, setExecutionStrategy] = useState("all");
+
+  useEffect(() => {
+    setExecTab("items");
+    setExecOffset(0);
+  }, [execution?.summary.id]);
 
   useEffect(() => {
     const onHistoryCmd = (event: Event) => {
@@ -110,6 +136,7 @@ export default function HistoryPage({
       if (!detail) {
         return;
       }
+      setHistoryTab("executions");
       const reply = detail.reply ?? (() => {});
       switch (detail.action) {
         case "filter": {
@@ -170,7 +197,7 @@ export default function HistoryPage({
   });
 
   return (
-    <>
+    <div className="history-page">
       {error ? (
         <Alert tone="danger" title="History could not be opened">
           {error}
@@ -182,81 +209,201 @@ export default function HistoryPage({
         </Alert>
       ) : null}
 
-      <section className="section">
+      <div className="subtabs" role="tablist" aria-label="History sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={historyTab === "scans"}
+          className={`subtab${historyTab === "scans" ? " is-active" : ""}`}
+          onClick={() => setHistoryTab("scans")}
+        >
+          {t("history.scans")} ({scans.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={historyTab === "plans"}
+          className={`subtab${historyTab === "plans" ? " is-active" : ""}`}
+          onClick={() => setHistoryTab("plans")}
+        >
+          {t("history.plans")} ({plans.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={historyTab === "executions"}
+          className={`subtab${historyTab === "executions" ? " is-active" : ""}`}
+          onClick={() => setHistoryTab("executions")}
+        >
+          {t("history.executions")} ({executions.length})
+        </button>
+      </div>
+
+      {historyTab === "scans" ? (
+      <section className="section history-section">
         <div className="panel-head">
-          <div>
-            <p className="eyebrow">{t("history.kicker")}</p>
-            <h3>{t("history.scans")}</h3>
-          </div>
-          <span className="pill">{scans.length} sessions</span>
+          <h3>{t("history.scans")}</h3>
+          <span className="meta-count">{t("history.sessionsCount", { count: scans.length })}</span>
         </div>
         {scans.length === 0 ? (
-          <p className="muted">No scan sessions are stored yet. Completed scans appear here after they finish.</p>
+          <p className="muted">{t("history.scansEmpty")}</p>
         ) : (
           <div className="history-list">
-            {scans.map((scan) => (
-              <div className="history-row" key={scan.scanId}>
-                <div className="history-row__identity">
-                  <span className="mono">{scan.scanId}</span>
-                  <span className="muted">{formatDateTime(scan.startedAt)}</span>
+            {scans.map((scan) => {
+              const scanMenuItems: MenuItem[] = [
+                {
+                  id: "open-scan",
+                  label: t("history.openScan"),
+                  icon: MenuIcons.open,
+                  onSelect: () => onOpenScan(scan.scanId),
+                },
+                {
+                  id: "copy-scan-id",
+                  label: t("history.copyScanId"),
+                  icon: MenuIcons.copy,
+                  onSelect: () => void navigator.clipboard?.writeText(scan.scanId).catch(() => {}),
+                },
+                ...(onDeleteScan
+                  ? [
+                      {
+                        id: "delete-scan",
+                        label: t("history.deleteScan"),
+                        icon: MenuIcons.trash,
+                        dividerBefore: true,
+                        disabled: deletingScanId !== null,
+                        onSelect: () => setPendingDeleteScan(scan),
+                      },
+                    ]
+                  : []),
+              ];
+              return (
+                <div
+                  className="history-row"
+                  key={scan.scanId}
+                  style={{ cursor: "pointer" }}
+                  onDoubleClick={() => onOpenScan(scan.scanId)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({ x: event.clientX, y: event.clientY, items: scanMenuItems });
+                  }}
+                >
+                  <div className="history-row__identity">
+                    <span className="mono">{scan.scanId}</span>
+                    <span className="muted">{formatDateTime(scan.startedAt)}</span>
+                  </div>
+                  <div className="history-row__meta">
+                    <Badge tone={statusTone(scan.status)}>{translateStatus(locale, scan.status)}</Badge>
+                    <span className="muted">
+                      {t("history.candidatesCount", { count: scan.total })} · {formatBytes(scan.candidateSummary.bytes)}
+                    </span>
+                    <Menu
+                      label={MenuIcons.more}
+                      ariaLabel={`Actions for ${scan.scanId}`}
+                      items={scanMenuItems}
+                    />
+                  </div>
                 </div>
-                <div className="history-row__meta">
-                  <Badge tone={statusTone(scan.status)}>{titleCase(scan.status)}</Badge>
-                  <span className="muted">
-                    {scan.total} candidate{scan.total === 1 ? "" : "s"} · {formatBytes(scan.candidateSummary.bytes)}
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => onOpenScan(scan.scanId)}>
-                    Open scan
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
+      ) : null}
 
-      <section className="section">
+      {historyTab === "plans" ? (
+      <section className="section history-section">
         <div className="panel-head">
-          <div>
-            <p className="eyebrow">{t("history.persistedPlans")}</p>
-            <h3>{t("history.plans")}</h3>
-          </div>
-          <span className="pill">{plans.length} plans</span>
+          <h3>{t("history.plans")}</h3>
+          <span className="meta-count">{t("history.plansCount", { count: plans.length })}</span>
         </div>
         {plans.length === 0 ? (
-          <p className="muted">No valid plans are stored for the current policy.</p>
+          <p className="muted">{t("history.plansEmpty")}</p>
         ) : (
           <div className="history-list">
-            {plans.map((plan) => (
-              <div className="history-row" key={plan.id}>
-                <div className="history-row__identity">
-                  <span className="mono">{plan.id}</span>
-                  <span className="muted">{shortHash(plan.hash, 16)}</span>
-                  <span className="muted">{formatDateTime(plan.createdAt)}</span>
+            {plans.map((plan) => {
+              const planSecondaryItems: MenuItem[] = [
+                {
+                  id: "copy-plan-id",
+                  label: t("action.copy"),
+                  icon: MenuIcons.copy,
+                  onSelect: () => void navigator.clipboard?.writeText(plan.id).catch(() => {}),
+                },
+                ...(onDiscardPlan
+                  ? [
+                      {
+                        id: "discard-plan",
+                        label: t("history.discardPlan"),
+                        icon: MenuIcons.trash,
+                        disabled: discardingPlanId !== null,
+                        onSelect: () => {
+                          setDiscardingPlanId(plan.id);
+                          void Promise.resolve(onDiscardPlan(plan.id)).finally(() =>
+                            setDiscardingPlanId(null),
+                          );
+                        },
+                      },
+                    ]
+                  : []),
+              ];
+              const planContextItems: MenuItem[] = [
+                {
+                  id: "open-plan",
+                  label: t("history.openPlan"),
+                  icon: MenuIcons.open,
+                  onSelect: () => void onOpenPlan(plan.id),
+                },
+                ...planSecondaryItems,
+              ];
+              return (
+                <div
+                  className="history-row"
+                  key={plan.id}
+                  style={{ cursor: "pointer" }}
+                  onDoubleClick={() => void onOpenPlan(plan.id)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({ x: event.clientX, y: event.clientY, items: planContextItems });
+                  }}
+                >
+                  <div className="history-row__identity">
+                    <span className="mono">{plan.id}</span>
+                    <span className="muted">{shortHash(plan.hash, 16)}</span>
+                    <span className="muted">{formatDateTime(plan.createdAt)}</span>
+                  </div>
+                  <div className="history-row__meta">
+                    <Badge tone={riskTone(plan.risk)}>{translateRisk(locale, plan.risk)}</Badge>
+                    <span className="muted">
+                      {t("history.candidatesCount", { count: plan.candidateCount })} · {formatBytes(plan.estimatedBytes)}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-action-btn"
+                      aria-label={t("history.openPlan")}
+                      title={t("history.openPlan")}
+                      onClick={() => void onOpenPlan(plan.id)}
+                    >
+                      {MenuIcons.open}
+                    </button>
+                    <Menu
+                      label={MenuIcons.more}
+                      ariaLabel={`Actions for ${plan.id}`}
+                      items={planSecondaryItems}
+                    />
+                  </div>
                 </div>
-                <div className="history-row__meta">
-                  <Badge tone={riskTone(plan.risk)}>{titleCase(plan.risk)}</Badge>
-                  <span className="muted">
-                    {plan.candidateCount} candidate{plan.candidateCount === 1 ? "" : "s"} · {formatBytes(plan.estimatedBytes)}
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => void onOpenPlan(plan.id)}>
-                    Open plan
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
+      ) : null}
 
-      <section className="section">
+      {historyTab === "executions" ? (
+      <section className="section history-section">
         <div className="panel-head">
-          <div>
-            <p className="eyebrow">{t("history.quarantineJournal")}</p>
-            <h3>{t("history.executions")}</h3>
-          </div>
-          <span className="pill">
-            {visibleExecutions.length} of {executions.length} executions
+          <h3>{t("history.executions")}</h3>
+          <span className="meta-count">
+            {t("history.executionsCount", { visible: visibleExecutions.length, total: executions.length })}
           </span>
         </div>
         <div className="history-filters">
@@ -272,10 +419,10 @@ export default function HistoryPage({
             aria-label="Execution status filter"
             value={executionStatus}
             options={[
-              { value: "all", label: "All statuses" },
-              { value: "completed", label: "Completed" },
-              { value: "failed", label: "Failed" },
-              { value: "incomplete", label: "Incomplete" },
+              { value: "all", label: t("filter.allStatuses") },
+              { value: "completed", label: translateStatus(locale, "completed") },
+              { value: "failed", label: translateStatus(locale, "failed") },
+              { value: "incomplete", label: t("filter.incomplete") },
             ]}
             onChange={(event) => setExecutionStatus(event.target.value)}
           />
@@ -283,43 +430,109 @@ export default function HistoryPage({
             aria-label="Execution strategy filter"
             value={executionStrategy}
             options={[
-              { value: "all", label: "All strategies" },
-              { value: "quarantine", label: "Kustos quarantine" },
-              { value: "recycle-bin", label: "Windows Recycle Bin" },
+              { value: "all", label: t("filter.allStrategies") },
+              { value: "quarantine", label: translateStrategy(locale, "quarantine") },
+              { value: "recycle-bin", label: translateStrategy(locale, "recycle-bin") },
             ]}
             onChange={(event) => setExecutionStrategy(event.target.value)}
           />
         </div>
         {executions.length === 0 ? (
-          <p className="muted">No execution journals are stored yet.</p>
+          <p className="muted">{t("history.executionsEmpty")}</p>
         ) : visibleExecutions.length === 0 ? (
-          <p className="muted">No executions match these filters.</p>
+          <p className="muted">{t("history.executionsNoMatch")}</p>
         ) : (
           <div className="history-list">
-            {visibleExecutions.map((entry) => (
-              <div className="history-row" key={entry.id}>
-                <div className="history-row__identity">
-                  <span className="mono">{entry.id}</span>
-                  <span className="muted">{formatDateTime(entry.startedAt)}</span>
+            {visibleExecutions.map((entry) => {
+              const openExec = () => {
+                setOpeningExecutionId(entry.id);
+                void Promise.resolve(onOpenExecution(entry.id)).finally(() =>
+                  setOpeningExecutionId(null),
+                );
+              };
+              const execSecondaryItems: MenuItem[] = [
+                ...(entry.restorable > 0
+                  ? [
+                      {
+                        id: "restore-exec",
+                        label: t("history.restore"),
+                        icon: MenuIcons.check,
+                        disabled: executionBusy,
+                        onSelect: () => void onUndoExecution(entry.id),
+                      },
+                    ]
+                  : []),
+                {
+                  id: "copy-exec-id",
+                  label: t("action.copy"),
+                  icon: MenuIcons.copy,
+                  onSelect: () => void navigator.clipboard?.writeText(entry.id).catch(() => {}),
+                },
+              ];
+              const execContextItems: MenuItem[] = [
+                {
+                  id: "open-exec",
+                  label: t("history.openExecution"),
+                  icon: MenuIcons.open,
+                  disabled: openingExecutionId !== null,
+                  onSelect: openExec,
+                },
+                ...execSecondaryItems,
+              ];
+              return (
+                <div
+                  className="history-row"
+                  key={entry.id}
+                  style={{ cursor: "pointer" }}
+                  onDoubleClick={openExec}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({ x: event.clientX, y: event.clientY, items: execContextItems });
+                  }}
+                >
+                  <div className="history-row__identity">
+                    <span className="mono">{entry.id}</span>
+                    <span className="muted">{formatDateTime(entry.startedAt)}</span>
+                  </div>
+                  <div className="history-row__meta">
+                    <Badge tone={executionTone(entry.status)}>{translateStatus(locale, entry.status)}</Badge>
+                    <Badge tone={riskTone(entry.risk)}>{translateRisk(locale, entry.risk)}</Badge>
+                    <span className="muted">
+                      {entry.strategy === "recycle-bin"
+                        ? `${entry.recycled}`
+                        : `${entry.applied}`} · {entry.restored} {translateStatus(locale, "restored").toLowerCase()} · {entry.failed} {translateStatus(locale, "failed").toLowerCase()}
+                    </span>
+                    <button
+                      type="button"
+                      className="icon-action-btn"
+                      aria-label={
+                        openingExecutionId === entry.id
+                          ? t("history.openingExecution")
+                          : t("history.openExecution")
+                      }
+                      title={t("history.openExecution")}
+                      disabled={openingExecutionId !== null}
+                      onClick={openExec}
+                    >
+                      {MenuIcons.open}
+                    </button>
+                    <Menu
+                      label={MenuIcons.more}
+                      ariaLabel={`Actions for ${entry.id}`}
+                      items={execSecondaryItems}
+                    />
+                  </div>
                 </div>
-                <div className="history-row__meta">
-                  <Badge tone={executionTone(entry.status)}>{titleCase(entry.status)}</Badge>
-                  <Badge tone={riskTone(entry.risk)}>{titleCase(entry.risk)}</Badge>
-                  <span className="muted">
-                    {entry.strategy === "recycle-bin" ? `${entry.recycled} recycled` : `${entry.applied} quarantined`} · {entry.restored} restored · {entry.failed} failed
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => void onOpenExecution(entry.id)}>
-                    Open execution
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
+      ) : null}
 
       <Dialog
         open={execution !== null}
+        size="lg"
         onOpenChange={(open) => {
           if (!open) {
             onCloseExecution();
@@ -333,7 +546,29 @@ export default function HistoryPage({
         }
         footer={
           <>
-            <Button onClick={onCloseExecution}>Close</Button>
+            {execution ? (
+              <Menu
+                ariaLabel={t("action.export")}
+                label={t("action.export")}
+                items={[
+                  {
+                    id: "export-audit-json",
+                    label: `${t("action.export")} JSON`,
+                    icon: MenuIcons.code,
+                    onSelect: () => exportExecutionAuditJSON(execution),
+                  },
+                  {
+                    id: "export-audit-csv",
+                    label: `${t("action.export")} CSV`,
+                    icon: MenuIcons.copy,
+                    onSelect: () => exportExecutionAuditCSV(execution),
+                  },
+                ]}
+              />
+            ) : null}
+            <Button onClick={onCloseExecution}>
+              {t("action.close")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
+            </Button>
             {execution && execution.summary.restorable > 0 ? (
               <Button
                 variant="primary"
@@ -353,50 +588,30 @@ export default function HistoryPage({
         ) : null}
         {execution ? (
           <>
-            <dl className="detail-grid">
-              <div>
-                <dt>Plan</dt>
-                <dd className="mono">{execution.summary.planId}</dd>
-              </div>
-              <div>
-                <dt>Plan hash</dt>
-                <dd className="mono" title={execution.summary.planHash}>
-                  {shortHash(execution.summary.planHash, 16)}
-                </dd>
-              </div>
-              <div>
-                <dt>Started</dt>
-                <dd>{formatDateTime(execution.summary.startedAt)}</dd>
-              </div>
-              <div>
-                <dt>Completed</dt>
-                <dd>{formatDateTime(execution.summary.completedAt)}</dd>
-              </div>
-              <div>
-                <dt>Strategy</dt>
-                <dd>{execution.summary.strategy === "recycle-bin" ? "Recycle Bin" : "Kustos quarantine"}</dd>
-              </div>
-              <div>
-                <dt>{execution.summary.strategy === "recycle-bin" ? "Recycled" : "Quarantined"}</dt>
-                <dd>{execution.summary.applied}</dd>
-              </div>
-              <div>
-                <dt>Restored</dt>
-                <dd>{execution.summary.restored}</dd>
-              </div>
-              <div>
-                <dt>Skipped</dt>
-                <dd>{execution.summary.skipped}</dd>
-              </div>
-              <div>
-                <dt>Failed</dt>
-                <dd>{execution.summary.failed + execution.summary.rollbackFailed}</dd>
-              </div>
-              <div>
-                <dt>Moved size</dt>
-                <dd>{formatBytes(execution.summary.estimatedBytes ?? 0)}</dd>
-              </div>
-            </dl>
+            <div className="review-meta-strip">
+              <span className="mono" title={execution.summary.planId}>
+                {shortHash(execution.summary.planId, 16)}
+              </span>
+              <span>·</span>
+              <span>
+                {execution.summary.strategy === "recycle-bin" ? "Recycle Bin" : "Kustos quarantine"}
+              </span>
+              <span>·</span>
+              <strong>
+                {execution.summary.applied}{" "}
+                {execution.summary.strategy === "recycle-bin" ? "recycled" : "quarantined"}
+              </strong>
+              <span>·</span>
+              <span>{execution.summary.restored} restored</span>
+              <span>·</span>
+              <span>{execution.summary.skipped} skipped</span>
+              <span>·</span>
+              <span>{execution.summary.failed + execution.summary.rollbackFailed} failed</span>
+              <span>·</span>
+              <strong>{formatBytes(execution.summary.estimatedBytes ?? 0)}</strong>
+              <span>·</span>
+              <span>{formatDateTime(execution.summary.startedAt)}</span>
+            </div>
 
             {execution.summary.strategy === "recycle-bin" && execution.summary.applied > 0 ? (
               <Alert tone="info" title="Managed by Windows">
@@ -411,96 +626,204 @@ export default function HistoryPage({
               </Alert>
             ) : null}
 
-            <ScrollBox maxHeight={320} className="data-table-wrap" ariaLabel="Execution items">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Candidate</th>
-                    <th>Path</th>
-                    <th>Status</th>
-                    <th>Detail</th>
-                    {execution.summary.strategy !== "recycle-bin" && onUndoExecutionItem ? (
-                      <th>Action</th>
-                    ) : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(execution.items ?? []).map((item) => (
-                    <tr key={item.candidateId}>
-                      <td className="mono">{item.candidateId}</td>
-                      <td>
-                        <PathDisplay path={item.path} />
-                      </td>
-                      <td>
-                        <Badge tone={executionTone(item.status)}>{titleCase(item.status)}</Badge>
-                      </td>
-                      <td className="precondition-warnings" title={item.error}>
-                        {item.error || "—"}
-                      </td>
+            <div className="subtabs" role="tablist" aria-label="Execution details">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={execTab === "items"}
+                className={`subtab${execTab === "items" ? " is-active" : ""}`}
+                onClick={() => {
+                  setExecTab("items");
+                  setExecOffset(0);
+                }}
+              >
+                {t("history.tab.items")} ({(execution.items ?? []).length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={execTab === "audit"}
+                className={`subtab${execTab === "audit" ? " is-active" : ""}`}
+                onClick={() => {
+                  setExecTab("audit");
+                  setExecOffset(0);
+                }}
+              >
+                {t("history.tab.audit")} ({(execution.events ?? []).length})
+              </button>
+            </div>
+
+            {execTab === "items" ? (
+              <div className="data-table-wrap exec-table-scroll" aria-label="Execution items">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t("review.col.candidate")}</th>
+                      <th>{t("scan.col.path")}</th>
+                      <th>{t("history.col.status")}</th>
+                      <th>{t("history.col.detail")}</th>
                       {execution.summary.strategy !== "recycle-bin" && onUndoExecutionItem ? (
-                        <td>
-                          {item.status === "applied" ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={executionBusy}
-                              onClick={() =>
-                                void onUndoExecutionItem(execution.summary.id, item.candidateId)
-                              }
-                            >
-                              Restore
-                            </Button>
-                          ) : (
-                            <span className="muted">—</span>
-                          )}
-                        </td>
+                        <th>{t("history.col.action")}</th>
                       ) : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </ScrollBox>
-
-            {(execution.events ?? []).length > 0 ? (
-              <div className="execution-audit">
-                <p className="eyebrow">{t("history.appendOnlyAudit")}</p>
-                <ScrollBox maxHeight={240} className="data-table-wrap" ariaLabel="Execution audit events">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Time</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                        <th>Candidate</th>
-                        <th>Path</th>
-                        <th>Detail</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(execution.events ?? []).map((event, index) => (
+                  </thead>
+                  <tbody>
+                    {(execution.items ?? [])
+                      .slice(execOffset, execOffset + EXEC_PAGE_SIZE)
+                      .map((item) => (
+                        <tr key={item.candidateId}>
+                          <td className="mono">{item.candidateId}</td>
+                          <td>
+                            <PathDisplay path={item.path} />
+                          </td>
+                          <td>
+                            <Badge tone={executionTone(item.status)}>
+                              {translateStatus(locale, item.status)}
+                            </Badge>
+                          </td>
+                          <td className="precondition-warnings" title={item.error}>
+                            {item.error || "—"}
+                          </td>
+                          {execution.summary.strategy !== "recycle-bin" && onUndoExecutionItem ? (
+                            <td>
+                              {item.status === "applied" ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={executionBusy}
+                                  onClick={() =>
+                                    void onUndoExecutionItem(execution.summary.id, item.candidateId)
+                                  }
+                                >
+                                  {t("history.restore")}
+                                </Button>
+                              ) : (
+                                <span className="muted">—</span>
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="data-table-wrap exec-table-scroll" aria-label="Execution audit events">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t("history.col.time")}</th>
+                      <th>{t("history.col.status")}</th>
+                      <th>{t("history.col.action")}</th>
+                      <th>{t("review.col.candidate")}</th>
+                      <th>{t("scan.col.path")}</th>
+                      <th>{t("history.col.detail")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(execution.events ?? [])
+                      .slice(execOffset, execOffset + EXEC_PAGE_SIZE)
+                      .map((event, index) => (
                         <tr key={`${event.timestamp}-${event.status}-${event.candidateId ?? ""}-${index}`}>
                           <td>{formatDateTime(event.timestamp)}</td>
                           <td>
-                            <Badge tone={executionTone(event.status)}>{titleCase(event.status)}</Badge>
+                            <Badge tone={executionTone(event.status)}>
+                              {translateStatus(locale, event.status)}
+                            </Badge>
                           </td>
                           <td>{event.action || "—"}</td>
                           <td className="mono">{event.candidateId || "—"}</td>
-                          <td>
-                            {event.path ? <PathDisplay path={event.path} /> : "—"}
-                          </td>
+                          <td>{event.path ? <PathDisplay path={event.path} /> : "—"}</td>
                           <td className="precondition-warnings" title={event.error}>
                             {event.error || "—"}
                           </td>
                         </tr>
                       ))}
-                    </tbody>
-                  </table>
-                </ScrollBox>
+                  </tbody>
+                </table>
               </div>
-            ) : null}
+            )}
+
+            {(() => {
+              const totalRows =
+                execTab === "items"
+                  ? (execution.items ?? []).length
+                  : (execution.events ?? []).length;
+              if (totalRows <= EXEC_PAGE_SIZE) return null;
+              const pages = Math.max(1, Math.ceil(totalRows / EXEC_PAGE_SIZE));
+              const current = Math.floor(execOffset / EXEC_PAGE_SIZE) + 1;
+              return (
+                <div className="scan-footer">
+                  <span className="muted">
+                    {t("scan.pager", {
+                      page: current,
+                      pages,
+                      range: `${execOffset + 1}–${Math.min(execOffset + EXEC_PAGE_SIZE, totalRows)}`,
+                      total: totalRows,
+                    })}
+                  </span>
+                  <div className="scan-footer__right">
+                    <Button
+                      size="sm"
+                      disabled={execOffset === 0}
+                      onClick={() => setExecOffset(Math.max(0, execOffset - EXEC_PAGE_SIZE))}
+                    >
+                      {t("scan.prev")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={execOffset + EXEC_PAGE_SIZE >= totalRows}
+                      onClick={() => setExecOffset(execOffset + EXEC_PAGE_SIZE)}
+                    >
+                      {t("scan.next")}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </>
         ) : null}
       </Dialog>
-    </>
+      <Dialog
+        open={pendingDeleteScan !== null}
+        onOpenChange={(open) => {
+          if (!open && deletingScanId === null) {
+            setPendingDeleteScan(null);
+          }
+        }}
+        title={t("history.deleteScanConfirmTitle")}
+        description={pendingDeleteScan ? pendingDeleteScan.scanId : undefined}
+        footer={
+          <>
+            <Button
+              disabled={deletingScanId !== null}
+              onClick={() => setPendingDeleteScan(null)}
+            >
+              {t("action.cancel")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
+            </Button>
+            {pendingDeleteScan && onDeleteScan ? (
+              <Button
+                variant="danger"
+                loading={deletingScanId !== null}
+                disabled={deletingScanId !== null}
+                onClick={() => {
+                  const id = pendingDeleteScan.scanId;
+                  setDeletingScanId(id);
+                  void Promise.resolve(onDeleteScan(id)).finally(() => {
+                    setDeletingScanId(null);
+                    setPendingDeleteScan(null);
+                  });
+                }}
+              >
+                {t("history.deleteScan")} <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        <p className="muted">{t("history.deleteScanConfirmDesc")}</p>
+      </Dialog>
+      <ContextMenu state={contextMenu} onClose={() => setContextMenu(null)} />
+    </div>
   );
 }

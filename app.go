@@ -41,6 +41,11 @@ func (k *KustosService) AnalyseVolume(mountPoint string) (app.DiskAnalysis, erro
 	return k.service.AnalyseVolume(mountPoint)
 }
 
+// GetCachedVolumeAnalysis returns a persisted drive breakdown if still valid.
+func (k *KustosService) GetCachedVolumeAnalysis(mountPoint string) (app.CachedDiskAnalysis, error) {
+	return k.service.GetCachedVolumeAnalysis(mountPoint)
+}
+
 // CancelDiskAnalysis requests cooperative cancellation of the active disk analysis.
 func (k *KustosService) CancelDiskAnalysis() error {
 	return k.service.CancelDiskAnalysis()
@@ -131,6 +136,11 @@ func (k *KustosService) ListScans() []app.ScanListEntry {
 	return k.service.ListScans()
 }
 
+// DeleteScan removes a saved scan record from local scan history.
+func (k *KustosService) DeleteScan(scanID string) error {
+	return k.service.DeleteScan(scanID)
+}
+
 // ListPlans returns valid plans for the current policy, newest first.
 func (k *KustosService) ListPlans() ([]app.PlanListEntry, error) {
 	return k.service.ListPlans()
@@ -186,6 +196,18 @@ func (k *KustosService) PreviewQuarantineCleanup() (app.QuarantineCleanupPreview
 // after the exact preview phrase is supplied.
 func (k *KustosService) PurgeExpiredQuarantine(phrase string) (app.QuarantineCleanupResult, error) {
 	return k.service.PurgeExpiredQuarantine(phrase)
+}
+
+// PreviewAllQuarantineCleanup lists every active Kustos quarantine item without
+// modifying anything.
+func (k *KustosService) PreviewAllQuarantineCleanup() (app.QuarantineCleanupPreview, error) {
+	return k.service.PreviewAllQuarantineCleanup()
+}
+
+// PurgeAllQuarantine permanently deletes all active Kustos quarantine items
+// after the exact preview phrase is supplied.
+func (k *KustosService) PurgeAllQuarantine(phrase string) (app.QuarantineCleanupResult, error) {
+	return k.service.PurgeAllQuarantine(phrase)
 }
 
 // PrepareElevationJob consumes a confirmed plan token and writes a job-scoped
@@ -300,6 +322,16 @@ func (k *KustosService) GetScanPage(request app.ScanPageRequest) (app.ScanPage, 
 	return k.service.GetScanPage(request)
 }
 
+// SelectScanCandidates resolves matching candidate IDs across an entire scan session.
+func (k *KustosService) SelectScanCandidates(request app.ScanSelectRequest) (app.ScanSelectResult, error) {
+	return k.service.SelectScanCandidates(request)
+}
+
+// FindDuplicates performs a read-only 3-stage duplicate file search.
+func (k *KustosService) FindDuplicates(request app.DuplicateScanRequest) (app.DuplicateScanResult, error) {
+	return k.service.FindDuplicates(request)
+}
+
 // CancelScan requests cancellation of a running scan session.
 func (k *KustosService) CancelScan(scanID string) error {
 	return k.service.CancelScan(scanID)
@@ -313,6 +345,11 @@ func (k *KustosService) BuildPlan(request engine.PlanRequest) (domain.Plan, erro
 // GetPlan returns an immutable plan by ID.
 func (k *KustosService) GetPlan(planID string) (domain.Plan, error) {
 	return k.service.GetPlan(planID)
+}
+
+// DiscardPlan removes a stored unreviewed plan by ID.
+func (k *KustosService) DiscardPlan(planID string) error {
+	return k.service.DiscardPlan(planID)
 }
 
 // PlanChallenge issues a confirmation phrase for a plan.

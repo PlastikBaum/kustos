@@ -108,6 +108,7 @@ describe("bottom Vim command bar and docked Command Console", () => {
 
     fireEvent.keyDown(window, { key: "g" });
     fireEvent.keyDown(window, { key: "h" });
+    fireEvent.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     const searchInput = await screen.findByLabelText("Search executions");
     searchInput.focus();
 
@@ -127,8 +128,8 @@ describe("bottom Vim command bar and docked Command Console", () => {
 
     fireEvent.keyDown(window, { key: "g" });
     fireEvent.keyDown(window, { key: "h" });
-    const openScanBtn = await screen.findByRole("button", { name: /Open scan/i });
-    fireEvent.click(openScanBtn);
+    fireEvent.click(await screen.findByRole("button", { name: /Actions for /i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open scan/i }));
 
     await screen.findByLabelText(/Select .*cache\.bin/i);
 
@@ -223,7 +224,8 @@ describe("bottom Vim command bar and docked Command Console", () => {
     // Open scan from History
     fireEvent.keyDown(window, { key: "g" });
     fireEvent.keyDown(window, { key: "h" });
-    fireEvent.click(await screen.findByRole("button", { name: /Open scan/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Actions for /i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Open scan/i }));
     await screen.findByLabelText(/Select .*cache\.bin/i);
 
     // Row number column (#) renders "1"

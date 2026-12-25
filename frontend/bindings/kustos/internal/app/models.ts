@@ -29,6 +29,21 @@ export interface AppearanceDTO {
 }
 
 /**
+ * CachedDiskAnalysis describes a persisted drive breakdown and its freshness.
+ */
+export interface CachedDiskAnalysis {
+    "found": boolean;
+    "stale": boolean;
+
+    /**
+     * "age" | "drift"
+     */
+    "staleReason"?: string;
+    "analysedAt"?: string;
+    "analysis": DiskAnalysis;
+}
+
+/**
  * CandidateSummary aggregates the whole scan, independent of the current page.
  */
 export interface CandidateSummary {
@@ -141,6 +156,47 @@ export interface DiskFolderUsage {
     "name": string;
     "bytes": number;
     "files": number;
+}
+
+/**
+ * DuplicateFile describes one file inside an identical-content group.
+ */
+export interface DuplicateFile {
+    "path": string;
+    "size": number;
+    "modTime": string;
+}
+
+/**
+ * DuplicateGroup represents two or more files with identical SHA-256 content.
+ */
+export interface DuplicateGroup {
+    "hash": string;
+    "size": number;
+    "reclaimableBytes": number;
+    "files": DuplicateFile[] | null;
+}
+
+/**
+ * DuplicateScanRequest configures a read-only 3-stage duplicate scan.
+ */
+export interface DuplicateScanRequest {
+    "rootPath": string;
+    "minBytes": number;
+    "maxGroups": number;
+}
+
+/**
+ * DuplicateScanResult summarises a completed read-only duplicate scan.
+ */
+export interface DuplicateScanResult {
+    "rootPath": string;
+    "scannedFiles": number;
+    "duplicateGroups": number;
+    "duplicateFiles": number;
+    "reclaimableBytes": number;
+    "durationMs": number;
+    "groups": DuplicateGroup[] | null;
 }
 
 /**
@@ -368,6 +424,8 @@ export interface QuarantineCleanupResult {
     "purged": number;
     "failed": number;
     "bytes": number;
+    "executionIds"?: string[] | null;
+    "completedAt"?: string;
 }
 
 /**
@@ -403,6 +461,7 @@ export interface RelocationSuggestion {
  */
 export interface RuleBreakdown {
     "ruleId": string;
+    "domain": string;
     "candidates": number;
     "bytes": number;
     "risk": domain$0.Risk;
@@ -465,10 +524,33 @@ export interface ScanPageRequest {
     "offset": number;
     "limit": number;
     "query"?: string;
+    "domain"?: string;
     "risk"?: string;
     "ruleId"?: string;
     "minBytes"?: number;
     "sortBy"?: string;
+}
+
+/**
+ * ScanSelectRequest resolves matching candidate IDs across an entire scan
+ * session so the UI can batch-select by domain, rule, or risk across all pages.
+ */
+export interface ScanSelectRequest {
+    "scanId": string;
+    "domain"?: string;
+    "ruleId"?: string;
+    "risk"?: string;
+    "query"?: string;
+    "minBytes"?: number;
+}
+
+/**
+ * ScanSelectResult returns matching candidate IDs and aggregate byte total.
+ */
+export interface ScanSelectResult {
+    "ids": string[] | null;
+    "count": number;
+    "bytes": number;
 }
 
 /**

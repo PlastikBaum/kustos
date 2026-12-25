@@ -15,8 +15,15 @@ import (
 
 const (
 	scanFileVersion  = 1
+	scanIndexVersion = 1
+	scanIndexRelPath = "scans/index.json"
 	maxRetainedScans = 30
 )
+
+type scanIndexFile struct {
+	Version int             `json:"version"`
+	Entries []ScanListEntry `json:"entries"`
+}
 
 type scanRecord struct {
 	Version          int                    `json:"version"`
@@ -36,7 +43,10 @@ type scanRecord struct {
 
 type scanArchive interface {
 	Save(record scanRecord) error
+	Delete(scanID string) error
 	LoadAll() ([]scanRecord, error)
+	LoadIndex() ([]ScanListEntry, error)
+	LoadOne(scanID string) (scanRecord, bool, error)
 }
 
 type fileScanArchive struct {
@@ -55,18 +65,154 @@ func (a *fileScanArchive) Save(record scanRecord) error {
 	if err := a.store.WriteJSON(scanPath(record.ScanID), record); err != nil {
 		return fmt.Errorf("save scan %s: %w", record.ScanID, err)
 	}
-	a.pruneOldScans()
+	a.upsertIndexAndPrune(scanListEntryFromRecord(record))
 	return nil
 }
 
-func (a *fileScanArchive) pruneOldScans() {
+func scanListEntryFromRecord(record scanRecord) ScanListEntry {
+	summary := record.CandidateSummary
+	if summary.Candidates == 0 && len(record.Candidates) > 0 {
+		for _, c := range record.Candidates {
+			addToCandidateSummary(&summary, c)
+		}
+	}
+	total := len(record.Candidates)
+	if total == 0 {
+		total = summary.Candidates
+	}
+	return ScanListEntry{
+		ScanID:           record.ScanID,
+		Status:           record.Status,
+		Total:            total,
+		CandidateSummary: summary,
+		PolicyVersions:   append([]domain.PresetVersion(nil), record.PolicyVersions...),
+		PolicySignature:  record.PolicySignature,
+		StartedAt:        record.StartedAt,
+		CompletedAt:      record.CompletedAt,
+		Error:            record.Error,
+	}
+}
+
+func sortScanListEntries(entries []ScanListEntry) {
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].StartedAt.Equal(entries[j].StartedAt) {
+			return entries[i].ScanID > entries[j].ScanID
+		}
+		return entries[i].StartedAt.After(entries[j].StartedAt)
+	})
+}
+
+func (a *fileScanArchive) upsertIndexAndPrune(entry ScanListEntry) {
+	entries, err := a.LoadIndex()
+	if err != nil {
+		entries = nil
+	}
+	updated := false
+	for i := range entries {
+		if entries[i].ScanID == entry.ScanID {
+			entries[i] = entry
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		entries = append(entries, entry)
+	}
+	sortScanListEntries(entries)
+	if len(entries) > maxRetainedScans {
+		for _, old := range entries[maxRetainedScans:] {
+			_ = os.Remove(filepath.Join(a.store.Dir(), "scans", old.ScanID+".json"))
+		}
+		entries = entries[:maxRetainedScans]
+	}
+	_ = a.store.WriteJSON(scanIndexRelPath, scanIndexFile{
+		Version: scanIndexVersion,
+		Entries: entries,
+	})
+}
+
+func (a *fileScanArchive) Delete(scanID string) error {
+	if !validStoredID(scanID) {
+		return fmt.Errorf("invalid scan id %q", scanID)
+	}
+	path := filepath.Join(a.store.Dir(), "scans", scanID+".json")
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("delete scan %s: %w", scanID, err)
+	}
+	var idx scanIndexFile
+	found, err := a.store.ReadJSON(scanIndexRelPath, &idx)
+	if err == nil && found && idx.Version == scanIndexVersion {
+		next := make([]ScanListEntry, 0, len(idx.Entries))
+		for _, entry := range idx.Entries {
+			if entry.ScanID != scanID {
+				next = append(next, entry)
+			}
+		}
+		if len(next) == 0 {
+			_ = os.Remove(filepath.Join(a.store.Dir(), "scans", "index.json"))
+		} else {
+			_ = a.store.WriteJSON(scanIndexRelPath, scanIndexFile{
+				Version: scanIndexVersion,
+				Entries: next,
+			})
+		}
+	}
+	return nil
+}
+
+func (a *fileScanArchive) LoadOne(scanID string) (scanRecord, bool, error) {
+	if !validStoredID(scanID) {
+		return scanRecord{}, false, fmt.Errorf("invalid scan id %q", scanID)
+	}
+	var record scanRecord
+	found, err := a.store.ReadJSON(scanPath(scanID), &record)
+	if err != nil || !found {
+		return scanRecord{}, found, err
+	}
+	if record.Version != scanFileVersion {
+		return scanRecord{}, false, fmt.Errorf("unsupported scan file version %d", record.Version)
+	}
+	if !validStoredID(record.ScanID) {
+		return scanRecord{}, false, fmt.Errorf("stored scan has invalid id %q", record.ScanID)
+	}
+	return cloneScanRecord(record), true, nil
+}
+
+func (a *fileScanArchive) LoadIndex() ([]ScanListEntry, error) {
+	names, err := a.store.ListFiles("scans")
+	if err != nil {
+		return nil, err
+	}
+	scanCount := 0
+	for _, name := range names {
+		if strings.HasSuffix(name, ".json") && name != "index.json" {
+			scanCount++
+		}
+	}
+	if scanCount == 0 {
+		return nil, nil
+	}
+	var idx scanIndexFile
+	found, readErr := a.store.ReadJSON(scanIndexRelPath, &idx)
+	if readErr == nil && found && idx.Version == scanIndexVersion && len(idx.Entries) == scanCount {
+		sortScanListEntries(idx.Entries)
+		return idx.Entries, nil
+	}
+	// Rebuild the lightweight index once from existing scan files.
 	records, err := a.LoadAll()
-	if err != nil || len(records) <= maxRetainedScans {
-		return
+	if err != nil {
+		return nil, err
 	}
-	for _, old := range records[maxRetainedScans:] {
-		_ = os.Remove(filepath.Join(a.store.Dir(), "scans", old.ScanID+".json"))
+	entries := make([]ScanListEntry, 0, len(records))
+	for _, r := range records {
+		entries = append(entries, scanListEntryFromRecord(r))
 	}
+	sortScanListEntries(entries)
+	_ = a.store.WriteJSON(scanIndexRelPath, scanIndexFile{
+		Version: scanIndexVersion,
+		Entries: entries,
+	})
+	return entries, nil
 }
 
 func (a *fileScanArchive) LoadAll() ([]scanRecord, error) {
@@ -76,7 +222,7 @@ func (a *fileScanArchive) LoadAll() ([]scanRecord, error) {
 	}
 	records := make([]scanRecord, 0, len(names))
 	for _, name := range names {
-		if !strings.HasSuffix(name, ".json") {
+		if !strings.HasSuffix(name, ".json") || name == "index.json" {
 			continue
 		}
 		var record scanRecord

@@ -21,19 +21,20 @@ export type AccentPreset = {
 };
 
 export const THEME_MODES: { id: ThemeMode; label: string; previewBg: string; previewBorder: string }[] = [
-  { id: "light", label: "Light", previewBg: "#ffffff", previewBorder: "#d0d7de" },
+  { id: "light", label: "Light", previewBg: "#ffffff", previewBorder: "#d8d6d0" },
   { id: "blush", label: "Blush", previewBg: "#fdf5f7", previewBorder: "#e8cfd6" },
-  { id: "dark", label: "Dark", previewBg: "#16181c", previewBorder: "#2d3139" },
+  { id: "dark", label: "Dark", previewBg: "#111318", previewBorder: "#272c38" },
 ];
 
 export const FONT_SIZE_PRESETS: { id: FontSizePreset; label: string; px: number }[] = [
-  { id: "compact", label: "Compact", px: 13 },
-  { id: "default", label: "Default", px: 14.5 },
-  { id: "large", label: "Large", px: 16 },
+  { id: "compact", label: "Compact", px: 13.5 },
+  { id: "default", label: "Default", px: 15 },
+  { id: "large", label: "Large", px: 16.5 },
   { id: "xlarge", label: "Extra large", px: 18 },
 ];
 
 export const ACCENT_PRESETS: AccentPreset[] = [
+  { id: "prussian", label: "Prussian Indigo", hex: "#274c77" },
   { id: "steel", label: "Steel Blue", hex: "#2563eb" },
   { id: "rose", label: "Blush Rose", hex: "#d4547c" },
   { id: "sage", label: "Sage", hex: "#2f855a" },
@@ -45,7 +46,7 @@ export const ACCENT_PRESETS: AccentPreset[] = [
 export const DEFAULT_THEME: ThemeConfig = {
   mode: "light",
   fontSize: "default",
-  accent: "#2563eb",
+  accent: "#274c77",
   language: DEFAULT_LOCALE,
   wallpaperDataUrl: null,
   wallpaperName: null,

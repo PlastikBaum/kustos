@@ -8,6 +8,7 @@ export {
 
 export type {
     AppearanceDTO,
+    CachedDiskAnalysis,
     CandidateSummary,
     CustomRuleInput,
     CustomRuleTestResult,
@@ -16,6 +17,10 @@ export type {
     DiskExtensionUsage,
     DiskFileUsage,
     DiskFolderUsage,
+    DuplicateFile,
+    DuplicateGroup,
+    DuplicateScanRequest,
+    DuplicateScanResult,
     ExecutionDetail,
     ExecutionEvent,
     ExecutionItem,
@@ -38,6 +43,8 @@ export type {
     ScanListEntry,
     ScanPage,
     ScanPageRequest,
+    ScanSelectRequest,
+    ScanSelectResult,
     ScanStartRequest,
     ScanStartResult,
     TrustedKeySummary,

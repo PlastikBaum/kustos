@@ -8,6 +8,10 @@ import type {
   DiskCategoryUsage,
   DiskFileUsage,
   DiskFolderUsage,
+  DuplicateFile,
+  DuplicateGroup,
+  DuplicateScanRequest,
+  DuplicateScanResult,
   ExecutionDetail,
   ExecutionSummary,
   GeneratedRuleDraft,
@@ -28,6 +32,8 @@ import type {
   ScanListEntry,
   ScanPage,
   ScanPageRequest,
+  ScanSelectRequest,
+  ScanSelectResult,
   ScanStartRequest,
   ScanStartResult,
   TrustedKeySummary,
@@ -78,6 +84,10 @@ export type {
   DiskCategoryUsage,
   DiskFileUsage,
   DiskFolderUsage,
+  DuplicateFile,
+  DuplicateGroup,
+  DuplicateScanRequest,
+  DuplicateScanResult,
   ExecutionDetail,
   ExecutionSummary,
   GeneratedRuleDraft,
@@ -100,6 +110,8 @@ export type {
   ScanListEntry,
   ScanPage,
   ScanPageRequest,
+  ScanSelectRequest,
+  ScanSelectResult,
   ScanStartRequest,
   ScanStartResult,
   TrustedKeySummary,
@@ -116,6 +128,15 @@ export type {
  * The only module allowed to import generated Wails bindings.
  * UI code depends on this facade so it can be tested with a mock later.
  */
+export type QuarantineCleanupProgress = {
+  done: number;
+  total: number;
+  purged: number;
+  failed: number;
+  bytes: number;
+  currentPath?: string;
+};
+
 export const bridge = {
   info: () => KustosService.Info(),
   getAppearance: () => KustosService.GetAppearance(),
@@ -123,6 +144,8 @@ export const bridge = {
   onlineStatus: () => KustosService.OnlineStatus(),
   listVolumes: () => KustosService.ListVolumes(),
   analyseVolume: (mountPoint: string) => KustosService.AnalyseVolume(mountPoint),
+  getCachedVolumeAnalysis: (mountPoint: string) =>
+    KustosService.GetCachedVolumeAnalysis(mountPoint),
   cancelDiskAnalysis: () => KustosService.CancelDiskAnalysis(),
   onDiskAnalysisProgress: (handler: (progress: DiskAnalysisProgress) => void) =>
     Events.On("kustos:disk-analysis-progress", (event) => {
@@ -146,6 +169,7 @@ export const bridge = {
   revealPath: (path: string) => KustosService.RevealPath(path),
   listPresets: () => KustosService.ListPresets(),
   listScans: () => KustosService.ListScans(),
+  deleteScan: (scanID: string) => KustosService.DeleteScan(scanID),
   listPlans: () => KustosService.ListPlans(),
   listExecutions: () => KustosService.ListExecutions(),
   getExecution: (executionID: string) => KustosService.GetExecution(executionID),
@@ -162,6 +186,8 @@ export const bridge = {
   setQuarantineRetentionDays: (days: number) => KustosService.SetQuarantineRetentionDays(days),
   previewQuarantineCleanup: () => KustosService.PreviewQuarantineCleanup(),
   purgeExpiredQuarantine: (phrase: string) => KustosService.PurgeExpiredQuarantine(phrase),
+  previewAllQuarantineCleanup: () => KustosService.PreviewAllQuarantineCleanup(),
+  purgeAllQuarantine: (phrase: string) => KustosService.PurgeAllQuarantine(phrase),
   prepareElevationJob: (planID: string, token: string) =>
     KustosService.PrepareElevationJob(planID, token),
   launchElevationJob: (jobID: string) => KustosService.LaunchElevationJob(jobID),
@@ -197,9 +223,14 @@ export const bridge = {
   testCustomRule: (input: CustomRuleInput) => KustosService.TestCustomRule(input),
   startScan: (request: ScanStartRequest) => KustosService.StartScan(request),
   getScanPage: (request: ScanPageRequest) => KustosService.GetScanPage(request),
+  selectScanCandidates: (request: ScanSelectRequest) =>
+    KustosService.SelectScanCandidates(request),
+  findDuplicates: (request: DuplicateScanRequest) =>
+    KustosService.FindDuplicates(request),
   cancelScan: (scanID: string) => KustosService.CancelScan(scanID),
   buildPlan: (request: PlanRequest) => KustosService.BuildPlan(request),
   getPlan: (planID: string) => KustosService.GetPlan(planID),
+  discardPlan: (planID: string) => KustosService.DiscardPlan(planID),
   planChallenge: (planID: string) => KustosService.PlanChallenge(planID),
   confirmPlan: (planID: string, answer: string) => KustosService.ConfirmPlan(planID, answer),
   executePlan: (planID: string, token: string) => KustosService.ExecutePlan(planID, token),
@@ -207,5 +238,9 @@ export const bridge = {
   onExecutionProgress: (handler: (progress: ExecutionProgress) => void) =>
     Events.On("kustos:execution-progress", (event) => {
       handler(event.data as ExecutionProgress);
+    }),
+  onQuarantineCleanupProgress: (handler: (progress: QuarantineCleanupProgress) => void) =>
+    Events.On("kustos:quarantine-cleanup-progress", (event) => {
+      handler(event.data as QuarantineCleanupProgress);
     }),
 };

@@ -73,8 +73,10 @@ describe("owned UI primitives", () => {
       />,
     );
     const select = screen.getByRole("combobox", { name: "Profile" });
-    await user.selectOptions(select, "office");
+    await user.click(select);
+    await user.click(screen.getByRole("option", { name: "Office" }));
     expect(onChange).toHaveBeenCalledTimes(1);
+    expect(select.getAttribute("data-value")).toBe("office");
   });
 
   it("Textarea accepts multiline input", async () => {

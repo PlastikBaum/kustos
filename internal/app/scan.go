@@ -52,16 +52,36 @@ type ScanPageRequest struct {
 	Offset   int    `json:"offset"`
 	Limit    int    `json:"limit"`
 	Query    string `json:"query,omitempty"`
+	Domain   string `json:"domain,omitempty"`
 	Risk     string `json:"risk,omitempty"`
 	RuleID   string `json:"ruleId,omitempty"`
 	MinBytes int64  `json:"minBytes,omitempty"`
 	SortBy   string `json:"sortBy,omitempty"`
 }
 
+// ScanSelectRequest resolves matching candidate IDs across an entire scan
+// session so the UI can batch-select by domain, rule, or risk across all pages.
+type ScanSelectRequest struct {
+	ScanID   string `json:"scanId"`
+	Domain   string `json:"domain,omitempty"`
+	RuleID   string `json:"ruleId,omitempty"`
+	Risk     string `json:"risk,omitempty"`
+	Query    string `json:"query,omitempty"`
+	MinBytes int64  `json:"minBytes,omitempty"`
+}
+
+// ScanSelectResult returns matching candidate IDs and aggregate byte total.
+type ScanSelectResult struct {
+	IDs   []string `json:"ids"`
+	Count int      `json:"count"`
+	Bytes int64    `json:"bytes"`
+}
+
 // RuleBreakdown summarises matched candidates and bytes for one rule across the
 // entire scan.
 type RuleBreakdown struct {
 	RuleID     string      `json:"ruleId"`
+	Domain     string      `json:"domain"`
 	Candidates int         `json:"candidates"`
 	Bytes      int64       `json:"bytes"`
 	Risk       domain.Risk `json:"risk"`
@@ -172,10 +192,26 @@ type ScanManager struct {
 
 	mu              sync.RWMutex
 	sessions        map[string]*scanSession
+	indexed         map[string]ScanListEntry
 	policyVersions  []domain.PresetVersion
 	policySignature string
 	archive         scanArchive
+	restoreOnce     sync.Once
+	restoreLoader   func()
 	progressHook    func(ScanProgressEvent)
+}
+
+// SetLazyRestore registers a one-time restore loader that runs automatically
+// before the first read (List/GetPage/Snapshot) and may also be pre-warmed in
+// a background goroutine so startup stays instant.
+func (m *ScanManager) SetLazyRestore(loader func()) {
+	m.restoreLoader = loader
+}
+
+func (m *ScanManager) ensureRestored() {
+	if m.restoreLoader != nil {
+		m.restoreOnce.Do(m.restoreLoader)
+	}
 }
 
 // SetProgressHook registers an optional callback invoked on throttled scan
@@ -200,6 +236,7 @@ func NewScanManager(scanner engine.Scanner, clock engine.Clock, idGenerator func
 		clock:       clock,
 		idGenerator: idGenerator,
 		sessions:    make(map[string]*scanSession),
+		indexed:     make(map[string]ScanListEntry),
 	}
 }
 
@@ -239,6 +276,55 @@ func (m *ScanManager) SetArchive(archive scanArchive) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.archive = archive
+}
+
+// RestoreIndex imports lightweight scan summaries without loading full
+// candidate arrays into memory. Individual scans are loaded on demand when
+// opened via GetPage, SelectCandidates, or Snapshot.
+func (m *ScanManager) RestoreIndex(entries []ScanListEntry) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.indexed == nil {
+		m.indexed = make(map[string]ScanListEntry, len(entries))
+	}
+	for _, entry := range entries {
+		if !validStoredID(entry.ScanID) {
+			continue
+		}
+		if _, live := m.sessions[entry.ScanID]; live {
+			continue
+		}
+		m.indexed[entry.ScanID] = entry
+	}
+}
+
+func (m *ScanManager) ensureSessionLoaded(scanID string) error {
+	m.ensureRestored()
+	m.mu.RLock()
+	_, loaded := m.sessions[scanID]
+	archive := m.archive
+	m.mu.RUnlock()
+	if loaded {
+		return nil
+	}
+	if archive == nil {
+		return ErrScanNotFound
+	}
+	record, found, err := archive.LoadOne(scanID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrScanNotFound
+	}
+	session := restoreSession(record, m.clock)
+	m.mu.Lock()
+	if _, exists := m.sessions[scanID]; !exists {
+		m.sessions[scanID] = session
+	}
+	delete(m.indexed, scanID)
+	m.mu.Unlock()
+	return nil
 }
 
 // Restore imports terminal sessions from an archive. Extra sessions are
@@ -373,6 +459,9 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 	if request.Offset < 0 {
 		return ScanPage{}, errors.New("scan page offset must not be negative")
 	}
+	if err := m.ensureSessionLoaded(request.ScanID); err != nil {
+		return ScanPage{}, err
+	}
 	limit := request.Limit
 	if limit <= 0 {
 		limit = defaultScanPageLimit
@@ -423,9 +512,45 @@ func (m *ScanManager) GetPage(request ScanPageRequest) (ScanPage, error) {
 	}, nil
 }
 
+// SelectCandidates returns all candidate IDs matching the requested domain,
+// rule, risk, size, or query filters across the entire scan session.
+func (m *ScanManager) SelectCandidates(request ScanSelectRequest) (ScanSelectResult, error) {
+	if err := m.ensureSessionLoaded(request.ScanID); err != nil {
+		return ScanSelectResult{}, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	session, ok := m.sessions[request.ScanID]
+	if !ok {
+		return ScanSelectResult{}, ErrScanNotFound
+	}
+	matched := filterAndSortCandidates(session.candidates, ScanPageRequest{
+		ScanID:   request.ScanID,
+		Query:    request.Query,
+		Domain:   request.Domain,
+		Risk:     request.Risk,
+		RuleID:   request.RuleID,
+		MinBytes: request.MinBytes,
+	})
+	ids := make([]string, 0, len(matched))
+	var totalBytes int64
+	for _, c := range matched {
+		ids = append(ids, c.ID)
+		totalBytes += c.Size
+	}
+	return ScanSelectResult{
+		IDs:   ids,
+		Count: len(ids),
+		Bytes: totalBytes,
+	}, nil
+}
+
 // Snapshot returns a full copy of a scan session for internal use by the plan
 // builder. The result is never sent wholesale through Wails.
 func (m *ScanManager) Snapshot(scanID string) (ScanSnapshot, error) {
+	if err := m.ensureSessionLoaded(scanID); err != nil {
+		return ScanSnapshot{}, err
+	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	session, ok := m.sessions[scanID]
@@ -451,11 +576,12 @@ func (m *ScanManager) Snapshot(scanID string) (ScanSnapshot, error) {
 	}, nil
 }
 
-// List returns scan summaries newest first, including restored sessions.
+// List returns scan summaries newest first, including indexed/restored sessions.
 func (m *ScanManager) List() []ScanListEntry {
+	m.ensureRestored()
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	entries := make([]ScanListEntry, 0, len(m.sessions))
+	entries := make([]ScanListEntry, 0, len(m.sessions)+len(m.indexed))
 	for _, session := range m.sessions {
 		entries = append(entries, ScanListEntry{
 			ScanID:           session.id,
@@ -468,6 +594,12 @@ func (m *ScanManager) List() []ScanListEntry {
 			CompletedAt:      session.completedAt,
 			Error:            session.err,
 		})
+	}
+	for id, entry := range m.indexed {
+		if _, live := m.sessions[id]; live {
+			continue
+		}
+		entries = append(entries, entry)
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		if entries[i].StartedAt.Equal(entries[j].StartedAt) {
@@ -490,6 +622,28 @@ func (m *ScanManager) Cancel(scanID string) error {
 	return nil
 }
 
+// Delete removes a stored scan session from memory, index, and disk without
+// touching any scanned files or execution journals.
+func (m *ScanManager) Delete(scanID string) error {
+	if !validStoredID(scanID) {
+		return fmt.Errorf("invalid scan id %q", scanID)
+	}
+	m.mu.Lock()
+	session, hasSession := m.sessions[scanID]
+	delete(m.sessions, scanID)
+	delete(m.indexed, scanID)
+	archive := m.archive
+	m.mu.Unlock()
+
+	if hasSession && session != nil && session.cancel != nil {
+		session.cancel()
+	}
+	if archive != nil {
+		return archive.Delete(scanID)
+	}
+	return nil
+}
+
 // Wait blocks until the session finishes or ctx is done. It does not turn a
 // failed scan into an error; inspect GetPage.Status and GetPage.Error instead.
 func (m *ScanManager) Wait(ctx context.Context, scanID string) error {
@@ -507,8 +661,43 @@ func (m *ScanManager) Wait(ctx context.Context, scanID string) error {
 	}
 }
 
+// RuleDomain maps a rule ID to its high-level cleanup domain.
+func RuleDomain(ruleID string) string {
+	lower := strings.ToLower(strings.TrimSpace(ruleID))
+	switch {
+	case strings.HasPrefix(lower, "core.browser"):
+		return "browsers"
+	case strings.HasPrefix(lower, "core."):
+		return "system"
+	case strings.HasPrefix(lower, "dev."):
+		return "developer"
+	case strings.HasPrefix(lower, "office."):
+		return "office"
+	case strings.HasPrefix(lower, "custom.") || strings.HasPrefix(lower, "user."):
+		return "custom"
+	default:
+		return "other"
+	}
+}
+
+func candidateMatchesDomain(c domain.Candidate, target string) bool {
+	if len(c.RuleIDs) == 0 {
+		return target == "other"
+	}
+	for _, id := range c.RuleIDs {
+		if RuleDomain(id) == target {
+			return true
+		}
+	}
+	return false
+}
+
 func filterAndSortCandidates(all []domain.Candidate, req ScanPageRequest) []domain.Candidate {
 	query := strings.ToLower(strings.TrimSpace(req.Query))
+	domainFilter := strings.ToLower(strings.TrimSpace(req.Domain))
+	if domainFilter == "all" {
+		domainFilter = ""
+	}
 	risk := strings.TrimSpace(req.Risk)
 	if risk == "all" {
 		risk = ""
@@ -517,7 +706,7 @@ func filterAndSortCandidates(all []domain.Candidate, req ScanPageRequest) []doma
 	if ruleID == "all" {
 		ruleID = ""
 	}
-	needsFilter := query != "" || risk != "" || ruleID != "" || req.MinBytes > 0
+	needsFilter := query != "" || domainFilter != "" || risk != "" || ruleID != "" || req.MinBytes > 0
 
 	var out []domain.Candidate
 	if !needsFilter && (req.SortBy == "" || req.SortBy == "default") {
@@ -528,6 +717,9 @@ func filterAndSortCandidates(all []domain.Candidate, req ScanPageRequest) []doma
 	} else {
 		out = make([]domain.Candidate, 0, len(all))
 		for _, c := range all {
+			if domainFilter != "" && !candidateMatchesDomain(c, domainFilter) {
+				continue
+			}
 			if risk != "" && string(c.Risk) != risk {
 				continue
 			}
@@ -614,7 +806,7 @@ func computeScanBreakdown(all []domain.Candidate) ScanBreakdown {
 		}
 		entry, ok := byRule[primaryRule]
 		if !ok {
-			entry = &RuleBreakdown{RuleID: primaryRule, Risk: c.Risk}
+			entry = &RuleBreakdown{RuleID: primaryRule, Domain: RuleDomain(primaryRule), Risk: c.Risk}
 			byRule[primaryRule] = entry
 		}
 		entry.Candidates++

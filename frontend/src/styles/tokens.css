@@ -1,26 +1,35 @@
 :root {
   color-scheme: light;
 
-  /* Light (default) — crisp, airy desktop palette */
-  --bg: #ffffff;
-  --bg-deep: #f6f7f9;
+  /* Light (default) — Spatial Canvas: cool mist backdrop + crisp floating Bento cards */
+  --canvas: #f2f4f8;
+  --rail-bg: #ebeef4;
+  --bg: #f2f4f8;
+  --bg-deep: #ebeef4;
   --panel: #ffffff;
-  --panel-strong: #f2f4f7;
-  --border: #e5e7eb;
-  --border-strong: #cfd5dd;
-  --text: #181a1f;
-  --muted: #525866;
-  --faint: #7c8494;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-text: #1d4ed8;
+  --panel-strong: #f6f8fb;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+  --text: #111827;
+  --muted: #475569;
+  --faint: #64748b;
+  --accent: #274c77;
+  --accent-hover: #1e3d61;
+  --accent-text: #274c77;
   --accent-on: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.1);
+  --accent-soft: rgba(39, 76, 119, 0.11);
   --surface-hover: rgba(15, 23, 42, 0.045);
   --surface-active: rgba(15, 23, 42, 0.08);
   --surface-translucent: rgba(255, 255, 255, 0.86);
-  --chrome-translucent: rgba(246, 247, 249, 0.82);
-  --table-head-translucent: rgba(242, 244, 247, 0.94);
+  --chrome-translucent: rgba(235, 238, 244, 0.82);
+  --table-head-translucent: rgba(242, 244, 248, 0.94);
+
+  /* Spatial elevation & sculpted dark CTA */
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.035);
+  --pill-shadow: 0 2px 8px rgba(15, 23, 42, 0.075), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --cta-dark-bg: #1d2430;
+  --cta-dark-hover: #283244;
+  --cta-dark-text: #f8fafc;
 
   /* Semantic risk colours */
   --safe: #1a7f4b;
@@ -28,14 +37,14 @@
   --danger: #cf222e;
   --protected: #57606a;
 
-  /* Shape and type */
-  --font-base: 14.5px;
-  --radius: 6px;
-  --radius-sm: 5px;
-  --radius-md: 6px;
-  --font-sans: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  /* Shape and type — crisp VS Code / Antigravity clarity */
+  --font-base: 15px;
+  --radius: 12px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", system-ui, -apple-system, sans-serif;
   --font-display: var(--font-sans);
-  --font-mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 
   /* Spacing */
   --space-1: 4px;
@@ -47,12 +56,12 @@
 
   /* Owned UI primitives */
   --ui-bg: #ffffff;
-  --ui-bg-hover: #f3f4f6;
-  --ui-bg-active: #e5e7eb;
+  --ui-bg-hover: #f3f5f8;
+  --ui-bg-active: #e7ebf1;
   --ui-input-bg: #ffffff;
-  --ui-border: #d4d8e0;
+  --ui-border: #d5dbe4;
   --ui-border-strong: #b4bcc8;
-  --ui-focus: rgba(37, 99, 235, 0.45);
+  --ui-focus: rgba(39, 76, 119, 0.42);
   --ui-danger: #cf222e;
   --ui-danger-bg: rgba(207, 34, 46, 0.08);
   --ui-warning-bg: rgba(154, 103, 0, 0.09);
@@ -69,29 +78,37 @@
   --density-scale: 1;
 
   /* Motion */
-  --motion-fast: 100ms;
-  --motion-base: 150ms;
+  --motion-fast: 110ms;
+  --motion-base: 160ms;
 }
 
 :root[data-theme="blush"] {
   color-scheme: light;
 
-  --bg: #fffbfc;
-  --bg-deep: #faf0f3;
-  --panel: #fffbfc;
-  --panel-strong: #f6e7ec;
-  --border: #eddbe1;
-  --border-strong: #dfc3cd;
-  --text: #2a1c21;
-  --muted: #6c535c;
-  --faint: #957b84;
+  --canvas: #f8eff2;
+  --rail-bg: #f3e6eb;
+  --bg: #f8eff2;
+  --bg-deep: #f3e6eb;
+  --panel: #ffffff;
+  --panel-strong: #fcf5f7;
+  --border: rgba(96, 36, 56, 0.09);
+  --border-strong: rgba(96, 36, 56, 0.18);
+  --text: #24171c;
+  --muted: #5f4650;
+  --faint: #7d626d;
   --surface-hover: rgba(168, 56, 96, 0.05);
   --surface-active: rgba(168, 56, 96, 0.09);
   --surface-translucent: rgba(255, 251, 252, 0.86);
-  --chrome-translucent: rgba(250, 240, 243, 0.82);
+  --chrome-translucent: rgba(243, 230, 235, 0.82);
   --table-head-translucent: rgba(246, 231, 236, 0.94);
 
-  --ui-bg: #fffbfc;
+  --card-shadow: 0 1px 2px rgba(64, 24, 38, 0.04), 0 6px 20px rgba(64, 24, 38, 0.035);
+  --pill-shadow: 0 2px 8px rgba(64, 24, 38, 0.08), 0 1px 2px rgba(64, 24, 38, 0.04);
+  --cta-dark-bg: #2a1c21;
+  --cta-dark-hover: #3c282f;
+  --cta-dark-text: #fffbfc;
+
+  --ui-bg: #ffffff;
   --ui-bg-hover: #f7eaee;
   --ui-bg-active: #efdae1;
   --ui-input-bg: #ffffff;
@@ -104,37 +121,46 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #141517;
-  --bg-deep: #101113;
-  --panel: #1a1c1f;
-  --panel-strong: #202328;
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text: #eceef1;
-  --muted: #98a0aa;
-  --faint: #6c737f;
-  --surface-hover: rgba(255, 255, 255, 0.05);
-  --surface-active: rgba(255, 255, 255, 0.09);
-  --surface-translucent: rgba(20, 22, 26, 0.84);
-  --chrome-translucent: rgba(16, 17, 19, 0.8);
-  --table-head-translucent: rgba(26, 29, 34, 0.94);
+  /* Night Sky — deep obsidian canvas + elevated twilight Bento cards */
+  --canvas: #0e1117;
+  --rail-bg: #12161f;
+  --bg: #0e1117;
+  --bg-deep: #12161f;
+  --panel: #161b24;
+  --panel-strong: #1c222e;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --text: #f1f5f9;
+  --muted: #a3afc2;
+  --faint: #7d899d;
+  --surface-hover: rgba(255, 255, 255, 0.055);
+  --surface-active: rgba(255, 255, 255, 0.1);
+  --surface-translucent: rgba(22, 27, 36, 0.84);
+  --chrome-translucent: rgba(18, 22, 31, 0.82);
+  --table-head-translucent: rgba(28, 34, 46, 0.94);
+
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --pill-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  --cta-dark-bg: #e8edf5;
+  --cta-dark-hover: #ffffff;
+  --cta-dark-text: #0f141d;
 
   --safe: #5bb98b;
   --caution: #d9a441;
   --danger: #e06c6c;
   --protected: #8f9db2;
 
-  --ui-bg: #1e2024;
-  --ui-bg-hover: #26292f;
-  --ui-bg-active: #2c3037;
-  --ui-input-bg: #111316;
-  --ui-border: rgba(255, 255, 255, 0.12);
-  --ui-border-strong: rgba(255, 255, 255, 0.22);
+  --ui-bg: #1b212c;
+  --ui-bg-hover: #232a37;
+  --ui-bg-active: #2b3343;
+  --ui-input-bg: #11151d;
+  --ui-border: rgba(255, 255, 255, 0.11);
+  --ui-border-strong: rgba(255, 255, 255, 0.2);
   --ui-danger: #c95656;
   --ui-danger-bg: rgba(224, 108, 108, 0.12);
   --ui-warning-bg: rgba(217, 164, 65, 0.12);
   --ui-success-bg: rgba(91, 185, 139, 0.12);
   --ui-info-bg: rgba(152, 160, 170, 0.1);
-  --ui-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --ui-backdrop: rgba(0, 0, 0, 0.56);
+  --ui-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --ui-backdrop: rgba(0, 0, 0, 0.58);
 }

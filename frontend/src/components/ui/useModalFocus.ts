@@ -35,7 +35,21 @@ export function useModalFocus<T extends HTMLElement>(
         (element) => element.getAttribute("aria-hidden") !== "true",
       );
 
-    const initial = initialFocusRef?.current ?? focusable()[0] ?? container;
+    const items = focusable();
+    const primaryFooterBtn = container.querySelector<HTMLElement>(
+      ".k-dialog__footer .k-button--primary:not([disabled]), .k-drawer__footer .k-button--primary:not([disabled])",
+    );
+    const bodyTextInput = container.querySelector<HTMLElement>(
+      ".k-dialog__body input:not([type='checkbox']):not([type='radio']):not([disabled]), .k-dialog__body textarea:not([disabled])",
+    );
+    const firstNonClose = items.find((element) => !element.classList.contains("k-dialog__close"));
+    const initial =
+      initialFocusRef?.current ??
+      bodyTextInput ??
+      primaryFooterBtn ??
+      firstNonClose ??
+      items[0] ??
+      container;
     initial?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {

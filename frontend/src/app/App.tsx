@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog } from "../components/ui";
+import { Button, Dialog, MenuIcons } from "../components/ui";
 import CommandConsole from "../components/CommandConsole";
 import VimCommandBar from "../components/VimCommandBar";
 import ShortcutsHelpDialog from "../components/ShortcutsHelpDialog";
@@ -34,13 +34,14 @@ import {
   type ScanListEntry,
   type VolumeUsage,
 } from "../lib/bridge";
-import TitleBar from "./TitleBar";
+import TitleBar, { type ChromeTab } from "./TitleBar";
 import OverviewPage from "../features/overview/OverviewPage";
 import ScanPage from "../features/scan/ScanPage";
 import ReviewPage from "../features/review/ReviewPage";
 import HistoryPage from "../features/history/HistoryPage";
 import RulesPage from "../features/rules/RulesPage";
 import SettingsPage from "../features/settings/SettingsPage";
+import QuarantinePage from "../features/quarantine/QuarantinePage";
 import StorageAnalysisWindow, {
   type StorageTab,
 } from "../features/storage/StorageAnalysisWindow";
@@ -63,13 +64,16 @@ import {
   type ThemeConfig,
 } from "../lib/theme";
 
-type SectionId = "overview" | "scan" | "review" | "history" | "rules";
-
-const navSections: { id: SectionId; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "history", label: "History" },
-  { id: "rules", label: "Regelwerk" },
-];
+type SectionId = "overview" | "scan" | "review" | "history" | "rules" | "quarantine";
+type WorkspaceTabKind = SectionId | "storage" | "settings";
+type WorkspaceTab = {
+  id: string;
+  kind: WorkspaceTabKind;
+  pinned?: boolean;
+  mountPoint?: string;
+  scanId?: string | null;
+  scanIndex?: number;
+};
 
 function KustosBrandMark() {
   return (
@@ -120,40 +124,13 @@ function KustosBrandMark() {
   );
 }
 
-function NavIcon({ id }: { id: SectionId }) {
-  if (id === "history") {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <circle cx="8" cy="8" r="5.5" />
-        <path d="M8 4.6V8l2.4 1.5" />
-      </svg>
-    );
-  }
-  if (id === "rules") {
-    return (
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M2.5 5h4M10.5 5h3M2.5 11h2M7 11h6.5" />
-        <circle cx="8.5" cy="5" r="1.5" />
-        <circle cx="5" cy="11" r="1.5" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" />
-      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1" />
-      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1" />
-      <rect x="9" y="9" width="4.5" height="4.5" rx="1" />
-    </svg>
-  );
-}
-
 const pageMeta: Record<SectionId, { label: string }> = {
   overview: { label: "Overview" },
   scan: { label: "Scan" },
   review: { label: "Review" },
   history: { label: "History" },
   rules: { label: "Regelwerk" },
+  quarantine: { label: "Quarantine" },
 };
 
 export default function App() {
@@ -171,6 +148,7 @@ export default function App() {
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [policyBusy, setPolicyBusy] = useState(false);
   const [cleanupPreview, setCleanupPreview] = useState<QuarantineCleanupPreview | null>(null);
+  const [cleanupMode, setCleanupMode] = useState<"expired" | "all">("expired");
   const [cleanupResult, setCleanupResult] = useState<QuarantineCleanupResult | null>(null);
   const [cleanupError, setCleanupError] = useState<string | null>(null);
   const [cleanupBusy, setCleanupBusy] = useState(false);
@@ -207,7 +185,100 @@ export default function App() {
   const logIdRef = useRef(1);
   const [reloadToken, setReloadToken] = useState(0);
   const [backStack, setBackStack] = useState<SectionId[]>([]);
+  const [openTabs, setOpenTabs] = useState<WorkspaceTab[]>([
+    { id: "home", kind: "overview", pinned: true },
+  ]);
+  const [activeScanTabId, setActiveScanTabId] = useState<string | null>(null);
+  const scanTabSeqRef = useRef(1);
   const [theme, setTheme] = useState<ThemeConfig>(() => loadTheme());
+
+  const ensureTab = useCallback((tab: WorkspaceTab) => {
+    setOpenTabs((prev) => (prev.some((item) => item.id === tab.id) ? prev : [...prev, tab]));
+  }, []);
+
+  const openScanTab = useCallback(
+    (opts?: { scanId?: string | null; preferNew?: boolean; pushHistory?: boolean }) => {
+      const targetScanId = opts?.scanId ?? null;
+      const preferNew = opts?.preferNew ?? false;
+      const pushHistory = opts?.pushHistory ?? true;
+
+      setSettingsOpen(false);
+      setStorageOpen(false);
+
+      if (targetScanId) {
+        const existing = openTabs.find((tab) => tab.kind === "scan" && tab.scanId === targetScanId);
+        if (existing) {
+          setActiveScanTabId(existing.id);
+          setScanId(targetScanId);
+        } else {
+          const seq = scanTabSeqRef.current++;
+          const id = `scan:${seq}`;
+          setOpenTabs((prev) => [...prev, { id, kind: "scan", scanId: targetScanId, scanIndex: seq }]);
+          setActiveScanTabId(id);
+          setScanId(targetScanId);
+        }
+      } else if (preferNew) {
+        const existingBlank = openTabs.find((tab) => tab.kind === "scan" && !tab.scanId);
+        if (existingBlank) {
+          setActiveScanTabId(existingBlank.id);
+          setScanId(null);
+        } else {
+          const seq = scanTabSeqRef.current++;
+          const id = `scan:${seq}`;
+          setOpenTabs((prev) => [...prev, { id, kind: "scan", scanId: null, scanIndex: seq }]);
+          setActiveScanTabId(id);
+          setScanId(null);
+        }
+      } else {
+        const currentActive = openTabs.find((tab) => tab.kind === "scan" && tab.id === activeScanTabId);
+        if (currentActive) {
+          setScanId(currentActive.scanId ?? null);
+        } else {
+          const latestScan = [...openTabs].reverse().find((tab) => tab.kind === "scan");
+          if (latestScan) {
+            setActiveScanTabId(latestScan.id);
+            setScanId(latestScan.scanId ?? null);
+          } else {
+            const seq = scanTabSeqRef.current++;
+            const id = `scan:${seq}`;
+            setOpenTabs((prev) => [...prev, { id, kind: "scan", scanId: null, scanIndex: seq }]);
+            setActiveScanTabId(id);
+            setScanId(null);
+          }
+        }
+      }
+
+      setSection((current) => {
+        if (current === "scan") {
+          return current;
+        }
+        if (pushHistory) {
+          setBackStack((previous) => [...previous, current]);
+        } else {
+          setBackStack([]);
+        }
+        return "scan";
+      });
+    },
+    [openTabs, activeScanTabId],
+  );
+
+  const bindScanTab = useCallback((tabId: string, nextScanId: string) => {
+    setScanId(nextScanId);
+    setOpenTabs((prev) =>
+      prev.map((tab) => (tab.id === tabId ? { ...tab, scanId: nextScanId } : tab)),
+    );
+  }, []);
+
+  const activeTabId = settingsOpen
+    ? "settings"
+    : storageOpen
+      ? `storage:${storageMount || volumes[0]?.mountPoint || "drive"}`
+      : section === "overview"
+        ? "home"
+        : section === "scan" && activeScanTabId
+          ? activeScanTabId
+          : section;
 
   const showVimNotice = useCallback((message: string, ok = true) => {
     setVimStatus({ text: message, ok });
@@ -288,34 +359,48 @@ export default function App() {
     setError(null);
     async function load() {
       try {
-        const [
-          nextInfo,
-          nextPresets,
-          nextPolicy,
-          nextVolumes,
-          nextScans,
-          nextOnline,
-          nextAppearance,
-          nextQuarantine,
-        ] = await Promise.all([
+        const [nextInfo, nextPresets, nextPolicy] = await Promise.all([
           bridge.info(),
           bridge.listPresets(),
           bridge.getPolicySettings(),
-          bridge.listVolumes().catch(() => [] as VolumeUsage[]),
-          bridge.listScans().catch(() => [] as ScanListEntry[]),
-          bridge.onlineStatus().catch(() => null),
-          bridge.getAppearance().catch(() => null),
-          bridge.quarantineSummary().catch(() => null),
         ]);
         if (!cancelled) {
           setInfo(nextInfo);
           setPresets(nextPresets ?? []);
           setPolicySettings(nextPolicy);
-          setVolumes(nextVolumes ?? []);
-          setRecentScans(nextScans ?? []);
-          setOnlineStatus(nextOnline);
-          setQuarantineSummary(nextQuarantine);
-          if (nextAppearance) {
+          setLoading(false);
+        }
+
+        // Load slower disk/journal/appearance metadata in the background so the
+        // shell is interactive immediately.
+        void bridge
+          .listVolumes()
+          .then((nextVolumes) => {
+            if (!cancelled) setVolumes(nextVolumes ?? []);
+          })
+          .catch(() => {});
+        void bridge
+          .listScans()
+          .then((nextScans) => {
+            if (!cancelled) setRecentScans(nextScans ?? []);
+          })
+          .catch(() => {});
+        void bridge
+          .onlineStatus()
+          .then((nextOnline) => {
+            if (!cancelled) setOnlineStatus(nextOnline);
+          })
+          .catch(() => {});
+        void bridge
+          .quarantineSummary()
+          .then((nextQuarantine) => {
+            if (!cancelled) setQuarantineSummary(nextQuarantine);
+          })
+          .catch(() => {});
+        void bridge
+          .getAppearance()
+          .then((nextAppearance) => {
+            if (cancelled || !nextAppearance) return;
             if (nextAppearance.persisted) {
               const synced = normalizeTheme(nextAppearance);
               setTheme(synced);
@@ -326,14 +411,11 @@ export default function App() {
                 persistAppearanceToBackend(local);
               }
             }
-          }
-        }
+          })
+          .catch(() => {});
       } catch (cause) {
         if (!cancelled) {
           setError(cause instanceof Error ? cause.message : String(cause));
-        }
-      } finally {
-        if (!cancelled) {
           setLoading(false);
         }
       }
@@ -345,6 +427,15 @@ export default function App() {
   }, [reloadToken]);
 
   const navigate = useCallback((next: SectionId, pushHistory = false) => {
+    if (next === "scan") {
+      openScanTab({ pushHistory });
+      return;
+    }
+    setSettingsOpen(false);
+    setStorageOpen(false);
+    if (next !== "overview") {
+      ensureTab({ id: next, kind: next });
+    }
     setSection((current) => {
       if (next === current) {
         return current;
@@ -356,9 +447,17 @@ export default function App() {
       }
       return next;
     });
-  }, []);
+  }, [ensureTab, openScanTab]);
 
   const goBack = useCallback(() => {
+    if (settingsOpen) {
+      setSettingsOpen(false);
+      return;
+    }
+    if (storageOpen) {
+      setStorageOpen(false);
+      return;
+    }
     setBackStack((previous) => {
       if (previous.length === 0) {
         return previous;
@@ -367,7 +466,91 @@ export default function App() {
       setSection(prevSection);
       return previous.slice(0, -1);
     });
-  }, []);
+  }, [settingsOpen, storageOpen]);
+
+  const openSettingsTab = useCallback(
+    (tab?: "appearance" | "scope" | "profile" | "execution" | "storage") => {
+      if (tab) {
+        setSettingsTab(tab);
+      }
+      setStorageOpen(false);
+      ensureTab({ id: "settings", kind: "settings" });
+      setSettingsOpen(true);
+    },
+    [ensureTab],
+  );
+
+  const selectWorkspaceTab = useCallback(
+    (tabId: string) => {
+      const target = openTabs.find((tab) => tab.id === tabId);
+      if (!target) {
+        return;
+      }
+      if (target.kind === "settings") {
+        setStorageOpen(false);
+        setSettingsOpen(true);
+        return;
+      }
+      if (target.kind === "storage") {
+        setSettingsOpen(false);
+        if (target.mountPoint) {
+          setStorageMount(target.mountPoint);
+        }
+        setStorageOpen(true);
+        return;
+      }
+      if (target.kind === "scan") {
+        setSettingsOpen(false);
+        setStorageOpen(false);
+        setActiveScanTabId(target.id);
+        setScanId(target.scanId ?? null);
+        setSection("scan");
+        return;
+      }
+      setSettingsOpen(false);
+      setStorageOpen(false);
+      setSection(target.kind);
+    },
+    [openTabs],
+  );
+
+  const closeWorkspaceTab = useCallback(
+    (tabId: string) => {
+      const target = openTabs.find((tab) => tab.id === tabId);
+      if (!target || target.pinned) {
+        return;
+      }
+      const nextTabs = openTabs.filter((tab) => tab.id !== tabId);
+      setOpenTabs(nextTabs);
+      if (activeTabId === tabId) {
+        const idx = openTabs.findIndex((tab) => tab.id === tabId);
+        const fallback = nextTabs[Math.max(0, idx - 1)] ?? nextTabs[0];
+        if (!fallback || fallback.kind === "overview") {
+          setSettingsOpen(false);
+          setStorageOpen(false);
+          setSection("overview");
+        } else if (fallback.kind === "settings") {
+          setStorageOpen(false);
+          setSettingsOpen(true);
+        } else if (fallback.kind === "storage") {
+          setSettingsOpen(false);
+          if (fallback.mountPoint) setStorageMount(fallback.mountPoint);
+          setStorageOpen(true);
+        } else if (fallback.kind === "scan") {
+          setSettingsOpen(false);
+          setStorageOpen(false);
+          setActiveScanTabId(fallback.id);
+          setScanId(fallback.scanId ?? null);
+          setSection("scan");
+        } else {
+          setSettingsOpen(false);
+          setStorageOpen(false);
+          setSection(fallback.kind);
+        }
+      }
+    },
+    [openTabs, activeTabId],
+  );
 
   const dispatchScanCommand = useCallback(
     (action: string, value?: string): { ok: boolean; message: string } => {
@@ -447,13 +630,16 @@ export default function App() {
 
   const openStorageAnalysis = useCallback(
     (mountPoint?: string, tab: StorageTab = "categories") => {
+      const targetMount = mountPoint || volumes[0]?.mountPoint || "drive";
       if (mountPoint) {
         setStorageMount(mountPoint);
       }
       setStorageTab(tab);
+      setSettingsOpen(false);
+      ensureTab({ id: `storage:${targetMount}`, kind: "storage", mountPoint: targetMount });
       setStorageOpen(true);
     },
-    [],
+    [ensureTab, volumes],
   );
 
   const handleScanFolder = useCallback(
@@ -1618,7 +1804,7 @@ export default function App() {
   ]);
 
   useEffect(() => {
-    if (section !== "history" || loading) {
+    if ((section !== "history" && section !== "quarantine") || loading) {
       return;
     }
     let cancelled = false;
@@ -1647,11 +1833,23 @@ export default function App() {
     };
   }, [section, loading, reloadToken]);
 
-  const isTask = section === "scan" || section === "review";
-
   const handleOpenHistoryScan = (scanID: string) => {
-    setScanId(scanID);
-    navigate("scan", true);
+    openScanTab({ scanId: scanID, pushHistory: true });
+  };
+
+  const handleDeleteHistoryScan = async (scanID: string) => {
+    setHistoryError(null);
+    try {
+      await bridge.deleteScan(scanID);
+      setHistoryScans((previous) => previous.filter((entry) => entry.scanId !== scanID));
+      setRecentScans((previous) => previous.filter((entry) => entry.scanId !== scanID));
+      const matchingTabs = openTabs.filter((tab) => tab.kind === "scan" && tab.scanId === scanID);
+      for (const tab of matchingTabs) {
+        closeWorkspaceTab(tab.id);
+      }
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : String(cause));
+    }
   };
 
   const handleOpenHistoryPlan = async (planID: string) => {
@@ -1660,6 +1858,20 @@ export default function App() {
       const nextPlan = await bridge.getPlan(planID);
       setPlan(nextPlan);
       navigate("review", true);
+    } catch (cause) {
+      setHistoryError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+
+  const handleDiscardPlan = async (planID: string) => {
+    setHistoryError(null);
+    try {
+      await bridge.discardPlan(planID);
+      setHistoryPlans((previous) => previous.filter((entry) => entry.id !== planID));
+      if (plan?.id === planID) {
+        setPlan(null);
+        navigate("scan", true);
+      }
     } catch (cause) {
       setHistoryError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -1771,9 +1983,24 @@ export default function App() {
   const handlePreviewCleanup = async () => {
     setCleanupError(null);
     setCleanupResult(null);
+    setCleanupMode("expired");
     setCleanupBusy(true);
     try {
       setCleanupPreview(await bridge.previewQuarantineCleanup());
+    } catch (cause) {
+      setCleanupError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
+  const handlePreviewAllCleanup = async () => {
+    setCleanupError(null);
+    setCleanupResult(null);
+    setCleanupMode("all");
+    setCleanupBusy(true);
+    try {
+      setCleanupPreview(await bridge.previewAllQuarantineCleanup());
     } catch (cause) {
       setCleanupError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -1785,10 +2012,24 @@ export default function App() {
     setCleanupError(null);
     setCleanupBusy(true);
     try {
-      const result = await bridge.purgeExpiredQuarantine(phrase);
+      const result =
+        cleanupMode === "all"
+          ? await bridge.purgeAllQuarantine(phrase)
+          : await bridge.purgeExpiredQuarantine(phrase);
       setCleanupResult(result);
       setCleanupPreview(null);
-      setQuarantineSummary(await bridge.quarantineSummary().catch(() => null));
+      const [nextSummary, nextExecutions, nextVolumes] = await Promise.all([
+        bridge.quarantineSummary().catch(() => null),
+        bridge.listExecutions().catch(() => null),
+        bridge.listVolumes().catch(() => null),
+      ]);
+      setQuarantineSummary(nextSummary);
+      if (nextExecutions) {
+        setHistoryExecutions(nextExecutions);
+      }
+      if (nextVolumes) {
+        setVolumes(nextVolumes);
+      }
     } catch (cause) {
       setCleanupError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -1888,18 +2129,126 @@ export default function App() {
     [theme.language],
   );
 
+  useEffect(() => {
+    if (settingsOpen) {
+      ensureTab({ id: "settings", kind: "settings" });
+    }
+  }, [settingsOpen, ensureTab]);
+
+  useEffect(() => {
+    const onTabHotkeys = (event: KeyboardEvent) => {
+      if (event.altKey && event.key === "ArrowLeft") {
+        event.preventDefault();
+        goBack();
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+      const lower = event.key.toLowerCase();
+      if (lower === "t") {
+        event.preventDefault();
+        openScanTab({ preferNew: true, pushHistory: true });
+        return;
+      }
+      if (lower === "w" && activeTabId !== "home") {
+        event.preventDefault();
+        closeWorkspaceTab(activeTabId);
+        return;
+      }
+      if (lower === "l") {
+        event.preventDefault();
+        setConsoleOpen(true);
+        return;
+      }
+      if (event.key >= "1" && event.key <= "9") {
+        const idx = Number(event.key) - 1;
+        if (idx < openTabs.length) {
+          event.preventDefault();
+          selectWorkspaceTab(openTabs[idx].id);
+        }
+      }
+    };
+    window.addEventListener("keydown", onTabHotkeys);
+    return () => window.removeEventListener("keydown", onTabHotkeys);
+  }, [activeTabId, closeWorkspaceTab, goBack, openScanTab, openTabs, selectWorkspaceTab]);
+
   const options = [
-    { id: "reload", label: t("menu.reload"), onSelect: () => setReloadToken((value) => value + 1) },
+    {
+      id: "new-scan",
+      label: t("action.newScan"),
+      icon: MenuIcons.plus,
+      shortcut: "Ctrl+T",
+      onSelect: () => {
+        openScanTab({ preferNew: true, pushHistory: true });
+      },
+    },
+    {
+      id: "storage",
+      label: t("storage.title"),
+      icon: MenuIcons.drive,
+      onSelect: () => openStorageAnalysis(volumes[0]?.mountPoint, "categories"),
+    },
+    {
+      id: "relocations",
+      label: t("overview.drives.relocationAdvice"),
+      icon: MenuIcons.relocate,
+      onSelect: () => openStorageAnalysis(volumes[0]?.mountPoint, "relocations"),
+    },
+    {
+      id: "history",
+      label: t("nav.history"),
+      icon: MenuIcons.history,
+      shortcut: "g h",
+      dividerBefore: true,
+      onSelect: () => navigate("history", true),
+    },
+    {
+      id: "rules",
+      label: t("nav.rules"),
+      icon: MenuIcons.sliders,
+      shortcut: "g r",
+      onSelect: () => navigate("rules", true),
+    },
+    {
+      id: "settings",
+      label: t("nav.settings"),
+      icon: MenuIcons.settings,
+      shortcut: "Ctrl+,",
+      onSelect: () => openSettingsTab(),
+    },
+    {
+      id: "shortcuts",
+      label: t("nav.shortcuts"),
+      icon: MenuIcons.inspect,
+      shortcut: "?",
+      dividerBefore: true,
+      onSelect: () => setShortcutsOpen(true),
+    },
+    {
+      id: "reload",
+      label: t("menu.reload"),
+      icon: MenuIcons.refresh,
+      shortcut: "r",
+      onSelect: () => setReloadToken((value) => value + 1),
+    },
     {
       id: "data-folder",
       label: t("menu.openDataFolder"),
+      icon: MenuIcons.folder,
       onSelect: () => {
         void bridge.openDataFolder().catch((cause) => {
           setPolicyError(cause instanceof Error ? cause.message : String(cause));
         });
       },
     },
-    { id: "about", label: t("nav.about"), onSelect: () => setAboutOpen(true) },
+    {
+      id: "about",
+      label: t("nav.about"),
+      icon: MenuIcons.info,
+      dividerBefore: true,
+      onSelect: () => setAboutOpen(true),
+    },
   ];
 
   const navLabel = (id: SectionId) => {
@@ -1914,8 +2263,62 @@ export default function App() {
         return t("nav.history");
       case "rules":
         return t("nav.rules");
+      case "quarantine":
+        return t("quarantine.title");
     }
   };
+
+  const scanTabCount = openTabs.filter((tab) => tab.kind === "scan").length;
+  const chromeTabs: ChromeTab[] = openTabs.map((tab) => {
+    switch (tab.kind) {
+      case "overview":
+        return { id: tab.id, label: t("nav.overview"), pinned: true };
+      case "scan": {
+        let label = t("nav.scan");
+        if (scanTabCount > 1) {
+          label = tab.scanId
+            ? `${t("nav.scan")} #${tab.scanIndex ?? ""}`.trim()
+            : t("action.newScan");
+        }
+        return { id: tab.id, label, icon: MenuIcons.scan };
+      }
+      case "review":
+        return { id: tab.id, label: t("nav.review"), icon: MenuIcons.shield };
+      case "history":
+        return { id: tab.id, label: t("nav.history"), icon: MenuIcons.history };
+      case "rules":
+        return { id: tab.id, label: t("nav.rules"), icon: MenuIcons.sliders };
+      case "quarantine":
+        return { id: tab.id, label: t("quarantine.title"), icon: MenuIcons.shield };
+      case "settings":
+        return { id: tab.id, label: t("nav.settings"), icon: MenuIcons.settings };
+      case "storage":
+        return {
+          id: tab.id,
+          label: tab.mountPoint && tab.mountPoint !== "drive"
+            ? `${tab.mountPoint} ${t("storage.title")}`
+            : t("storage.title"),
+          icon: MenuIcons.drive,
+        };
+    }
+  });
+
+  const activeBreadcrumb = settingsOpen
+    ? t("nav.settings")
+    : storageOpen
+      ? `${storageMount || volumes[0]?.mountPoint || ""} ${t("storage.title")}`.trim()
+      : section === "overview"
+        ? t("nav.overview")
+        : section === "rules" && theme.language === "en-GB"
+          ? "Regelwerk rules"
+          : navLabel(section);
+
+  const quarantineBadge =
+    policySettings?.executionStrategy !== "recycle-bin" &&
+    quarantineSummary &&
+    quarantineSummary.items > 0
+      ? formatBytes(quarantineSummary.bytes)
+      : null;
 
   return (
     <I18nProvider
@@ -1925,100 +2328,41 @@ export default function App() {
       <div className="wallpaper-layer" aria-hidden="true" />
       <div className="wallpaper-scrim" aria-hidden="true" />
       <div className="window-shell">
-        <TitleBar options={options} />
-        <div className={`app-shell${consoleOpen ? " has-console" : ""}`}>
-          <aside className="sidebar">
-            <div className="sidebar-brand" aria-label="Kustos">
-              <span className="sidebar-brand__mark" aria-hidden="true">
-                <KustosBrandMark />
-              </span>
-              <span className="sidebar-brand__text">
-                <span className="sidebar-brand__name">Kustos</span>
-                <span className="sidebar-brand__sub">Regelwerk</span>
-              </span>
-            </div>
-
-            <nav className="nav" aria-label="Main navigation">
-          {navSections.map((entry) => (
-            <button
-              key={entry.id}
-              type="button"
-              className={`nav-button${section === entry.id ? " is-active" : ""}`}
-              aria-current={section === entry.id ? "page" : undefined}
-              onClick={() => navigate(entry.id)}
-            >
-              <span className="nav-icon"><NavIcon id={entry.id} /></span>
-              <span>{navLabel(entry.id)}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="sidebar-bottom">
-          <button
-            type="button"
-            className={`nav-button nav-button--settings${settingsOpen ? " is-active" : ""}`}
-            title={`${t("nav.settings")} (Ctrl+,)`}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 16 16">
-                <circle cx="8" cy="8" r="2.2" />
-                <path d="M8 2.2v1.4M8 12.4v1.4M2.2 8h1.4M12.4 8h1.4M3.9 3.9l1 1M11.1 11.1l1 1M12.1 3.9l-1 1M4.9 11.1l-1 1" />
-              </svg>
-            </span>
-            <span>{t("nav.settings")}</span>
-            <span className="nav-shortcut" aria-hidden="true">Ctrl+,</span>
-          </button>
-
-          <div className="sidebar-foot">
-            <span className="status-dot" aria-hidden="true" />
-            <span>{t("status.localOnly")}</span>
-            <span className="sidebar-version">{info ? `v${info.version}` : "loading"}</span>
-          </div>
-        </div>
-          </aside>
-
+        <TitleBar
+          brandMark={<KustosBrandMark />}
+          tabs={chromeTabs}
+          activeTabId={activeTabId}
+          onSelectTab={selectWorkspaceTab}
+          onCloseTab={closeWorkspaceTab}
+          breadcrumb={activeBreadcrumb}
+          canGoBack={settingsOpen || storageOpen || backStack.length > 0}
+          onBack={goBack}
+          onRefresh={() => setReloadToken((value) => value + 1)}
+          refreshLabel={t("action.refresh")}
+          consoleOpen={consoleOpen}
+          consoleLabel={t("titlebar.searchPlaceholder")}
+          onToggleConsole={() => setConsoleOpen((open) => !open)}
+          quarantineBadge={quarantineBadge}
+          quarantineTitle={t("quarantine.title")}
+          onOpenQuarantine={() => navigate("quarantine", true)}
+          isDark={theme.mode === "dark"}
+          themeLabel={t("titlebar.toggleTheme")}
+          onToggleTheme={() =>
+            handleThemeChange({
+              ...theme,
+              mode: theme.mode === "dark" ? "light" : "dark",
+            })
+          }
+          options={options}
+        />
+        <div className={`app-shell app-shell--full${consoleOpen ? " has-console" : ""}`}>
           <main
-            className={`main${activePane === "main" ? " is-pane-active" : ""}`}
+            className={`main${activePane === "main" ? " is-pane-active" : ""}${!settingsOpen && !storageOpen && section === "overview" ? " main--canvas" : ""}${!settingsOpen && !storageOpen && (section === "scan" || section === "review" || section === "history") ? " main--locked" : ""}${storageOpen ? " main--storage" : ""}`}
             onMouseDown={() => setActivePane("main")}
           >
-        <header className="topbar">
-          <div className="topbar-heading">
-            {!settingsOpen ? (
-              <button
-                type="button"
-                className="page-back"
-                aria-label="Back"
-                title={backStack.length === 0 ? "No previous page" : "Back"}
-                disabled={backStack.length === 0}
-                onClick={goBack}
-              >
-                <svg viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M10 3 5 8l5 5" />
-                </svg>
-              </button>
+            {!settingsOpen && !storageOpen ? (
+              <h1 className="sr-only">{activeBreadcrumb}</h1>
             ) : null}
-            <div>
-              <h1>{section === "rules" && theme.language === "en-GB" ? "Regelwerk rules" : navLabel(section)}</h1>
-            </div>
-          </div>
-          <div className="topbar-meta">
-            <button
-              type="button"
-              className={`topbar-cmd-trigger${consoleOpen ? " is-active" : ""}`}
-              title={`${t("console.title")} (Ctrl+K)`}
-              onClick={() => setConsoleOpen((open) => !open)}
-            >
-              <span>{t("nav.console")}</span>
-              <span className="kbd-seq" aria-hidden="true">
-                <kbd className="kbd-key">Ctrl</kbd>
-                <kbd className="kbd-key">K</kbd>
-              </span>
-            </button>
-            {isTask ? <span className="pill">Task</span> : null}
-            <span className="topbar-version">{info ? `${info.os}/${info.arch}` : "—"}</span>
-          </div>
-        </header>
 
         <div className="content">
           {loading && (
@@ -2037,7 +2381,61 @@ export default function App() {
             </section>
           )}
 
-          {!loading && !error && info && (
+          {!loading && !error && info && settingsOpen && (
+            <div className="settings-embedded">
+              <header className="settings-window__bar">
+                <div className="settings-window__title">
+                  <h1 id="settings-window-heading">{t("settings.title")}</h1>
+                </div>
+              </header>
+              <SettingsPage
+                info={info}
+                policy={policySettings}
+                onlineStatus={onlineStatus}
+                theme={theme}
+                initialTab={settingsTab}
+                onThemeChange={handleThemeChange}
+                busy={policyBusy}
+                error={policyError}
+                cleanupPreview={cleanupPreview}
+                cleanupResult={cleanupResult}
+                cleanupBusy={cleanupBusy}
+                cleanupError={cleanupError}
+                onProfileChange={handleProfileChange}
+                onConfirmationLevelChange={handleConfirmationLevelChange}
+                onExecutionStrategyChange={handleExecutionStrategyChange}
+                onRetentionChange={handleRetentionChange}
+                onPreviewCleanup={handlePreviewCleanup}
+                onPreviewAllCleanup={handlePreviewAllCleanup}
+                cleanupMode={cleanupMode}
+                onCloseCleanup={handleCloseCleanup}
+                onPurgeCleanup={handlePurgeCleanup}
+                onScopeChange={handleScopeChange}
+                quarantineSummary={quarantineSummary}
+                onExportProfile={handleExportProfile}
+                onImportProfile={handleImportProfile}
+                profileBundleBusy={profileBundleBusy}
+                profileBundleNotice={profileBundleNotice}
+                profileBundleError={profileBundleError}
+              />
+            </div>
+          )}
+
+          {!loading && !error && info && !settingsOpen && storageOpen && (
+            <StorageAnalysisWindow
+              open={storageOpen}
+              embedded
+              volumes={volumes}
+              initialMountPoint={storageMount}
+              initialTab={storageTab}
+              onClose={() => closeWorkspaceTab(activeTabId)}
+              onScanFolder={handleScanFolder}
+              onCreateRuleForFolder={handleCreateRuleForFolder}
+              onCreateRuleForFile={handleCreateRuleForFile}
+            />
+          )}
+
+          {!loading && !error && info && !settingsOpen && !storageOpen && (
             <>
               {section === "overview" && (
                 <OverviewPage
@@ -2050,30 +2448,37 @@ export default function App() {
                   plan={plan}
                   executionStrategy={policySettings?.executionStrategy}
                   onOpenScan={() => navigate("scan", true)}
+                  onOpenHistory={() => navigate("history", true)}
                   onOpenHistoryScan={handleOpenHistoryScan}
                   onOpenReview={() => navigate("review", true)}
                   onOpenRules={() => navigate("rules", true)}
-                  onOpenSettingsExecution={() => {
-                    setSettingsTab("execution");
-                    setSettingsOpen(true);
-                  }}
+                  onOpenSettingsExecution={() => openSettingsTab("execution")}
                   onOpenStorageAnalysis={openStorageAnalysis}
                 />
               )}
-              {section === "scan" && (
-                <ScanPage
-                  presets={presets}
-                  policyRules={policySettings?.rules}
-                  initialScanId={scanId}
-                  defaultPresetIds={policySettings?.defaultPresetIds}
-                  onScanStarted={setScanId}
-                  onOpenRules={() => navigate("rules", true)}
-                  onPlanBuilt={(nextPlan) => {
-                    setPlan(nextPlan);
-                    navigate("review", true);
-                  }}
-                />
-              )}
+              {openTabs
+                .filter((tab) => tab.kind === "scan")
+                .map((tab) => {
+                  const isActiveScan = section === "scan" && tab.id === activeScanTabId;
+                  return (
+                    <div key={tab.id} className="scan-tab-panel" hidden={!isActiveScan}>
+                      <ScanPage
+                        presets={presets}
+                        policyRules={policySettings?.rules}
+                        initialScanId={tab.scanId ?? null}
+                        defaultPresetIds={policySettings?.defaultPresetIds}
+                        active={isActiveScan && !settingsOpen && !storageOpen}
+                        onScanStarted={(nextId) => bindScanTab(tab.id, nextId)}
+                        onNewScanTab={() => openScanTab({ preferNew: true, pushHistory: true })}
+                        onOpenRules={() => navigate("rules", true)}
+                        onPlanBuilt={(nextPlan) => {
+                          setPlan(nextPlan);
+                          navigate("review", true);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               {section === "review" && (
                 <ReviewPage
                   plan={plan}
@@ -2081,6 +2486,7 @@ export default function App() {
                   elevated={info.elevated}
                   onOpenScan={() => navigate("scan", true)}
                   onOpenHistory={() => navigate("history", true)}
+                  onDiscardPlan={handleDiscardPlan}
                 />
               )}
               {section === "history" && (
@@ -2093,7 +2499,9 @@ export default function App() {
                   executionError={executionError}
                   error={historyError}
                   onOpenScan={handleOpenHistoryScan}
+                  onDeleteScan={handleDeleteHistoryScan}
                   onOpenPlan={handleOpenHistoryPlan}
+                  onDiscardPlan={handleDiscardPlan}
                   onOpenExecution={handleOpenExecution}
                   onCloseExecution={handleCloseExecution}
                   onUndoExecution={handleUndoExecution}
@@ -2111,6 +2519,29 @@ export default function App() {
                   onPackToggle={handlePackToggle}
                   onResetRules={handleResetRules}
                   onPresetImported={handlePresetImported}
+                />
+              )}
+              {section === "quarantine" && (
+                <QuarantinePage
+                  summary={quarantineSummary}
+                  policy={policySettings}
+                  executions={historyExecutions}
+                  busy={executionBusy}
+                  cleanupPreview={cleanupPreview}
+                  cleanupMode={cleanupMode}
+                  cleanupResult={cleanupResult}
+                  cleanupBusy={cleanupBusy}
+                  cleanupError={cleanupError}
+                  onPreviewExpired={handlePreviewCleanup}
+                  onPreviewAll={handlePreviewAllCleanup}
+                  onCloseCleanup={handleCloseCleanup}
+                  onPurgeCleanup={handlePurgeCleanup}
+                  onOpenExecution={(id) => {
+                    navigate("history", true);
+                    void handleOpenExecution(id);
+                  }}
+                  onUndoExecution={handleUndoExecution}
+                  onOpenSettingsExecution={() => openSettingsTab("execution")}
                 />
               )}
             </>
@@ -2140,83 +2571,6 @@ export default function App() {
           onClose={() => setVimBarOpen(false)}
         />
       </div>
-
-      {settingsOpen && info ? (
-        <div
-          className="settings-window-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !cleanupPreview) {
-              setSettingsOpen(false);
-            }
-          }}
-        >
-          <div
-            className="settings-window"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-window-heading"
-          >
-            <header className="settings-window__bar">
-              <div className="settings-window__title">
-                <button
-                  type="button"
-                  className="page-back"
-                  aria-label="Back"
-                  title="Close settings"
-                  onClick={() => setSettingsOpen(false)}
-                >
-                  <svg viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M10 3 5 8l5 5" />
-                  </svg>
-                </button>
-                <h1 id="settings-window-heading">{t("settings.title")}</h1>
-              </div>
-              <Button size="sm" onClick={() => setSettingsOpen(false)}>
-                {t("action.done")}
-              </Button>
-            </header>
-            <SettingsPage
-              info={info}
-              policy={policySettings}
-              onlineStatus={onlineStatus}
-              theme={theme}
-              initialTab={settingsTab}
-              onThemeChange={handleThemeChange}
-              busy={policyBusy}
-              error={policyError}
-              cleanupPreview={cleanupPreview}
-              cleanupResult={cleanupResult}
-              cleanupBusy={cleanupBusy}
-              cleanupError={cleanupError}
-              onProfileChange={handleProfileChange}
-              onConfirmationLevelChange={handleConfirmationLevelChange}
-              onExecutionStrategyChange={handleExecutionStrategyChange}
-              onRetentionChange={handleRetentionChange}
-              onPreviewCleanup={handlePreviewCleanup}
-              onCloseCleanup={handleCloseCleanup}
-              onPurgeCleanup={handlePurgeCleanup}
-              onScopeChange={handleScopeChange}
-              quarantineSummary={quarantineSummary}
-              onExportProfile={handleExportProfile}
-              onImportProfile={handleImportProfile}
-              profileBundleBusy={profileBundleBusy}
-              profileBundleNotice={profileBundleNotice}
-              profileBundleError={profileBundleError}
-            />
-          </div>
-        </div>
-      ) : null}
-
-      <StorageAnalysisWindow
-        open={storageOpen}
-        volumes={volumes}
-        initialMountPoint={storageMount}
-        initialTab={storageTab}
-        onClose={() => setStorageOpen(false)}
-        onScanFolder={handleScanFolder}
-        onCreateRuleForFolder={handleCreateRuleForFolder}
-        onCreateRuleForFile={handleCreateRuleForFile}
-      />
 
       <ShortcutsHelpDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 

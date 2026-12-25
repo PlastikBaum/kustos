@@ -24,6 +24,11 @@ func (s *Service) ListScans() []ScanListEntry {
 	return s.scans.List()
 }
 
+// DeleteScan removes a saved scan record from local history without touching user files.
+func (s *Service) DeleteScan(scanID string) error {
+	return s.scans.Delete(scanID)
+}
+
 // ListPlans returns valid plans for the current policy, newest first.
 func (s *Service) ListPlans() ([]PlanListEntry, error) {
 	plans, err := s.plans.List()

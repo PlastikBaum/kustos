@@ -48,6 +48,8 @@ type Props = {
   onExecutionStrategyChange: (strategy: string) => void | Promise<void>;
   onRetentionChange: (days: number) => void | Promise<void>;
   onPreviewCleanup: () => void | Promise<void>;
+  onPreviewAllCleanup?: () => void | Promise<void>;
+  cleanupMode?: "expired" | "all";
   onCloseCleanup: () => void;
   onPurgeCleanup: (phrase: string) => void | Promise<void>;
   onScopeChange: (roots: string[], extensions: string[]) => void | Promise<void>;
@@ -91,6 +93,8 @@ export default function SettingsPage({
   onExecutionStrategyChange,
   onRetentionChange,
   onPreviewCleanup,
+  onPreviewAllCleanup,
+  cleanupMode = "expired",
   onCloseCleanup,
   onPurgeCleanup,
   onScopeChange,
@@ -575,17 +579,18 @@ export default function SettingsPage({
           </Badge>
         </div>
         <p className="muted panel-intro">
-          {onlineStatus?.offlineNotice ||
-            "Optional account sign-in lets you sync appearance, profiles, rule overrides, and subscribed Regelwerk packs across devices. Scan results, file paths, and execution journals never leave this device."}
+          {onlineStatus?.available && onlineStatus.offlineNotice
+            ? onlineStatus.offlineNotice
+            : t("settings.online.notice")}
         </p>
         <dl className="detail-grid">
           <div>
             <dt>{t("settings.online.provider")}</dt>
-            <dd>{onlineStatus?.providerName ?? t("status.localOnly")}</dd>
+            <dd>{onlineStatus?.available ? onlineStatus.providerName : t("status.localOnly")}</dd>
           </div>
           <div>
             <dt>{t("settings.online.status")}</dt>
-            <dd>{onlineStatus?.accountLabel || "Not connected"}</dd>
+            <dd>{onlineStatus?.accountLabel || t("settings.online.notConnected")}</dd>
           </div>
           <div>
             <dt>{t("settings.online.sync")}</dt>
@@ -621,13 +626,15 @@ export default function SettingsPage({
         {quarantineSummary ? (
           <div className="quarantine-usage-banner" aria-label="Quarantine storage summary">
             <strong>
-              Quarantine currently holds {quarantineSummary.items} item
-              {quarantineSummary.items === 1 ? "" : "s"} ({formatBytes(quarantineSummary.bytes)})
+              {t("settings.execution.quarantineHolds", {
+                items: quarantineSummary.items,
+                size: formatBytes(quarantineSummary.bytes),
+              })}
             </strong>
             <span className="muted">
               {quarantineSummary.executions > 0
-                ? `Across ${quarantineSummary.executions} execution${quarantineSummary.executions === 1 ? "" : "s"}`
-                : "No active quarantined files on disk."}
+                ? t("settings.execution.acrossExecutions", { count: quarantineSummary.executions })
+                : t("settings.execution.noQuarantine")}
             </span>
           </div>
         ) : null}
@@ -635,7 +642,7 @@ export default function SettingsPage({
           <Field
             label={t("settings.execution.strategy")}
             htmlFor="settings-execution-strategy"
-            hint="Windows decides whether a recycle-bin item is preserved; Kustos only verifies the source disappears."
+            hint={t("settings.execution.strategyHint")}
           >
             <Select
               id="settings-execution-strategy"
@@ -648,7 +655,7 @@ export default function SettingsPage({
           <Field
             label={t("settings.execution.confirmation")}
             htmlFor="settings-confirmation-level"
-            hint="Strict requires the dangerous phrase for every risk level."
+            hint={t("settings.execution.confirmHint")}
           >
             <Select
               id="settings-confirmation-level"
@@ -661,7 +668,7 @@ export default function SettingsPage({
           <Field
             label={t("settings.execution.retention")}
             htmlFor="settings-quarantine-retention"
-            hint="Retention only controls the explicit cleanup preview. Nothing is removed automatically."
+            hint={t("settings.execution.retentionHint")}
           >
             <Select
               id="settings-quarantine-retention"
@@ -694,6 +701,16 @@ export default function SettingsPage({
             >
               {t("settings.execution.previewCleanup")}
             </Button>
+            {onPreviewAllCleanup ? (
+              <Button
+                variant="danger"
+                loading={cleanupBusy}
+                disabled={!policy || busy || !quarantineSummary || quarantineSummary.items === 0}
+                onClick={() => void onPreviewAllCleanup()}
+              >
+                {t("settings.execution.emptyNow")}
+              </Button>
+            ) : null}
           </div>
         </div>
       </section>
@@ -752,24 +769,24 @@ export default function SettingsPage({
             <dd>{info.buildDate}</dd>
           </div>
           <div>
-            <dt>Platform</dt>
+            <dt>{t("settings.app.platform")}</dt>
             <dd>{info.os} / {info.arch}</dd>
           </div>
           <div>
-            <dt>Elevation</dt>
-            <dd>{info.elevated ? "Elevated" : "Standard user"}</dd>
+            <dt>{t("settings.app.elevation")}</dt>
+            <dd>{info.elevated ? t("settings.app.elevated") : t("settings.app.standardUser")}</dd>
           </div>
           <div>
             <dt>Go</dt>
             <dd>{info.goVersion}</dd>
           </div>
           <div>
-            <dt>Rule system</dt>
+            <dt>{t("settings.app.ruleSystem")}</dt>
             <dd>{info.ruleSystem}</dd>
           </div>
           <div>
-            <dt>Telemetry</dt>
-            <dd>None</dd>
+            <dt>{t("settings.app.telemetry")}</dt>
+            <dd>{t("settings.app.none")}</dd>
           </div>
         </dl>
       </section>
@@ -787,16 +804,22 @@ export default function SettingsPage({
             onCloseCleanup();
           }
         }}
-        title="Cleanup expired quarantine"
+        title={
+          cleanupMode === "all"
+            ? t("settings.cleanup.emptyTitle")
+            : t("settings.cleanup.title")
+        }
         description={
           cleanupPreview
-            ? `Retention ${cleanupPreview.retentionDays} day${cleanupPreview.retentionDays === 1 ? "" : "s"} · ${cleanupPreview.total} expired item${cleanupPreview.total === 1 ? "" : "s"}`
-            : "Quarantine cleanup"
+            ? cleanupMode === "all"
+              ? `${cleanupPreview.total} item${cleanupPreview.total === 1 ? "" : "s"} · ${formatBytes(cleanupPreview.bytes)}`
+              : `Retention ${cleanupPreview.retentionDays} day${cleanupPreview.retentionDays === 1 ? "" : "s"} · ${cleanupPreview.total} expired item${cleanupPreview.total === 1 ? "" : "s"}`
+            : t("settings.cleanup.title")
         }
         footer={
           <>
             <Button disabled={cleanupBusy} onClick={onCloseCleanup}>
-              Close
+              {t("action.close")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
             </Button>
             {cleanupPreview && cleanupPreview.total > 0 ? (
               <Button
@@ -808,7 +831,8 @@ export default function SettingsPage({
                 }
                 onClick={() => void onPurgeCleanup(cleanupPhrase)}
               >
-                Delete {cleanupPreview.total} item{cleanupPreview.total === 1 ? "" : "s"} permanently
+                Delete {cleanupPreview.total} item{cleanupPreview.total === 1 ? "" : "s"} permanently{" "}
+                <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
               </Button>
             ) : null}
           </>
@@ -821,9 +845,10 @@ export default function SettingsPage({
         ) : null}
         {cleanupPreview ? (
           <>
-            <Alert tone="danger" title="Irreversible cleanup">
-              This permanently deletes only expired Kustos quarantine items. It cannot be undone.
-              Windows Recycle Bin items are never included.
+            <Alert tone="danger" title={t("settings.cleanup.irreversibleTitle")}>
+              {cleanupMode === "all"
+                ? t("settings.cleanup.emptyBody")
+                : t("settings.cleanup.irreversibleBody")}
             </Alert>
             <dl className="detail-grid">
               <div>
@@ -845,7 +870,7 @@ export default function SettingsPage({
             </dl>
 
             {cleanupPreview.total === 0 ? (
-              <p className="muted">No expired Kustos quarantine items are available.</p>
+              <p className="muted">{t("settings.cleanup.noneExpired")}</p>
             ) : (
               <>
                 <ScrollBox maxHeight={240} className="data-table-wrap" ariaLabel="Expired quarantine items">
@@ -886,6 +911,16 @@ export default function SettingsPage({
                     autoComplete="off"
                     spellCheck={false}
                     onChange={(event) => setCleanupPhrase(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !cleanupBusy &&
+                        cleanupPhrase.trim() === cleanupPreview.phrase
+                      ) {
+                        event.preventDefault();
+                        void onPurgeCleanup(cleanupPhrase);
+                      }
+                    }}
                   />
                 </Field>
                 <code className="challenge-phrase">{cleanupPreview.phrase}</code>

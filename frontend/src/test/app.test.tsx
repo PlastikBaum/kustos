@@ -13,8 +13,8 @@ describe("Kustos shell", () => {
       await screen.findByRole("heading", { name: "Local cleanup workspace" }),
     ).toBeTruthy();
     expect(screen.getByText("Storage free")).toBeTruthy();
-    expect(screen.getByText("Active rules")).toBeTruthy();
-    expect(screen.getByText("Held in quarantine")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open scan" })).toBeTruthy();
+    expect(screen.getByText("C:\\")).toBeTruthy();
   });
 
   it("opens Settings from the sidebar button and supports Ctrl+, shortcut", async () => {
@@ -35,36 +35,45 @@ describe("Kustos shell", () => {
     expect(screen.getByText("Disk storage")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Analyse" }));
-    expect(analyseVolumeSpy).toHaveBeenCalledWith("C:\\");
     expect(await screen.findByRole("heading", { name: "Disk Storage Analysis" })).toBeTruthy();
+    expect(analyseVolumeSpy).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Analyse drive" }));
+    expect(analyseVolumeSpy).toHaveBeenCalledWith("C:\\");
     expect(await screen.findByText("Executables & Libraries")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Extension" }));
+    await user.click(screen.getByLabelText("Breakdown mode"));
+    await user.click(document.querySelector('[role="option"][data-value="extension"]') as HTMLElement);
     expect(await screen.findByText(".dll")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Domain" }));
+    await user.click(screen.getByLabelText("Breakdown mode"));
+    await user.click(document.querySelector('[role="option"][data-value="domain"]') as HTMLElement);
     expect(await screen.findByText("Apps & Programmes")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
 
     await user.click(screen.getByRole("button", { name: "Options" }));
     await user.click(screen.getByRole("menuitem", { name: "Open data folder" }));
     expect(openDataFolderSpy).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
 
     expect(await screen.findByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Back" })).toBeTruthy();
 
     await user.click(screen.getByRole("tab", { name: "Profile" }));
-    await user.selectOptions(screen.getByLabelText("Default scan profile"), "office");
+    await user.click(screen.getByLabelText("Default scan profile"));
+    await user.click(document.querySelector('[role="option"][data-value="office"]') as HTMLElement);
     expect(profileSpy).toHaveBeenCalledWith("office");
 
     await user.click(screen.getByRole("tab", { name: "Execution" }));
-    await user.selectOptions(screen.getByLabelText("Confirmation level"), "strict");
+    await user.click(screen.getByLabelText("Confirmation level"));
+    await user.click(document.querySelector('[role="option"][data-value="strict"]') as HTMLElement);
     expect(confirmationSpy).toHaveBeenCalledWith("strict");
 
-    await user.selectOptions(screen.getByLabelText("Execution strategy"), "recycle-bin");
+    await user.click(screen.getByLabelText("Execution strategy"));
+    await user.click(document.querySelector('[role="option"][data-value="recycle-bin"]') as HTMLElement);
     expect(strategySpy).toHaveBeenCalledWith("recycle-bin");
 
-    await user.selectOptions(screen.getByLabelText("Quarantine retention"), "30");
+    await user.click(screen.getByLabelText("Quarantine retention"));
+    await user.click(document.querySelector('[role="option"][data-value="30"]') as HTMLElement);
     expect(retentionSpy).toHaveBeenCalledWith(30);
 
     await user.click(screen.getByRole("button", { name: "Preview quarantine cleanup" }));
@@ -112,14 +121,17 @@ describe("Kustos shell", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    await user.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     expect(await screen.findByRole("heading", { name: "Recent executions" })).toBeTruthy();
     expect(screen.getByText("exec_ui")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Open execution" }));
     expect(await screen.findByRole("heading", { name: "Execution exec_ui" })).toBeTruthy();
     expect(screen.getAllByText("cand_test_1").length).toBeGreaterThan(0);
-    expect(screen.getByText("Append-only audit")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: /Audit log/i }));
+    expect(screen.getByLabelText("Execution audit events")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Restore 1 item" }));
     expect(undoExecutionSpy).toHaveBeenCalledWith("exec_ui");
@@ -135,11 +147,14 @@ describe("Kustos shell", () => {
 
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    await user.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     await screen.findByText("exec_keep");
     expect(screen.getByText("exec_recycle")).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText("Execution strategy filter"), "recycle-bin");
+    await user.click(screen.getByLabelText("Execution strategy filter"));
+    await user.click(document.querySelector('[role="option"][data-value="recycle-bin"]') as HTMLElement);
     expect(screen.queryByText("exec_keep")).toBeNull();
     expect(screen.getByText("exec_recycle")).toBeTruthy();
 
@@ -156,7 +171,9 @@ describe("Kustos shell", () => {
 
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    await user.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     await screen.findByRole("heading", { name: "Recent executions" });
     await user.click(await screen.findByRole("button", { name: "Open execution" }));
     expect(await screen.findByText("Managed by Windows")).toBeTruthy();
@@ -169,9 +186,11 @@ describe("Kustos shell", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
     expect(await screen.findByRole("heading", { name: "Recent scans" })).toBeTruthy();
     expect(screen.getByText("scan_ui")).toBeTruthy();
+    await user.click(screen.getByRole("tab", { name: /Recent plans/i }));
     expect(screen.getByRole("heading", { name: "Recent plans" })).toBeTruthy();
     expect(screen.getByText("plan_ui")).toBeTruthy();
 

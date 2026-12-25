@@ -154,6 +154,37 @@ func (s *Store) AppendJSONLine(relative string, value any) error {
 	return nil
 }
 
+// AppendRaw durably appends pre-encoded bytes (e.g. batched NDJSON lines) with
+// a single open, write, sync, and close.
+func (s *Store) AppendRaw(relative string, data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	path, err := s.resolve(relative)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create journal directory: %w", err)
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("open journal: %w", err)
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("append journal: %w", err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("sync journal: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("close journal: %w", err)
+	}
+	return nil
+}
+
 // ReadJSONLines scans a data file line by line. Missing files are treated as
 // empty. A malformed line is passed to the callback so the caller can fail
 // loudly rather than silently dropping journal entries.

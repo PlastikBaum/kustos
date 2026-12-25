@@ -125,6 +125,15 @@ func (s *FilePlanStore) List() ([]domain.Plan, error) {
 	return plans, nil
 }
 
+// Delete removes a stored plan file from disk without touching execution journals
+// or any user files.
+func (s *FilePlanStore) Delete(planID string) error {
+	if !validStoredID(planID) {
+		return fmt.Errorf("%w: %s", ErrPlanNotFound, planID)
+	}
+	return s.store.Remove(planPath(planID))
+}
+
 func planPath(planID string) string {
 	return "plans/" + planID + ".json"
 }

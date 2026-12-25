@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ type PlanStore interface {
 	Save(plan domain.Plan) error
 	Get(planID string) (domain.Plan, error)
 	List() ([]domain.Plan, error)
+	Delete(planID string) error
 }
 
 // MemoryPlanStore is a concurrency-safe in-memory PlanStore.
@@ -107,6 +109,14 @@ func (s *MemoryPlanStore) List() ([]domain.Plan, error) {
 	}
 	sort.Slice(plans, func(i, j int) bool { return plans[i].CreatedAt.After(plans[j].CreatedAt) })
 	return plans, nil
+}
+
+// Delete removes a stored plan by ID. It is safe when the plan no longer exists.
+func (s *MemoryPlanStore) Delete(planID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.plans, planID)
+	return nil
 }
 
 func verifyStoredPlan(plan domain.Plan) error {
@@ -345,20 +355,91 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 		return nil, nil, errors.New("plan manager requires a protection policy")
 	}
 
-	preconditions := make([]domain.CandidatePrecondition, 0, len(selected))
-	warnings := make([]string, 0)
-	seenFileIDs := make(map[string]string)
-	for _, candidate := range selected {
-		if err := ctx.Err(); err != nil {
-			return nil, nil, err
-		}
+	// Pre-check protection and stat all candidates concurrently with a bounded
+	// worker pool so large selections (tens of thousands of files) freeze in
+	// seconds instead of blocking on sequential syscalls.
+	type statOutcome struct {
+		stat domain.FileEntry
+		err  error
+	}
+	outcomes := make([]statOutcome, len(selected))
+	for i, candidate := range selected {
 		if protection.IsProtected(candidate.Path) {
 			return nil, nil, fmt.Errorf("candidate %q is in a protected path", candidate.ID)
 		}
-		stat, err := m.environment.FS.Stat(ctx, candidate.Path)
-		if err != nil {
-			return nil, nil, fmt.Errorf("stat candidate %q: %w", candidate.ID, err)
+		_ = i
+	}
+
+	workers := runtime.NumCPU()
+	if workers < 4 {
+		workers = 4
+	}
+	if workers > 8 {
+		workers = 8
+	}
+	if len(selected) < workers {
+		workers = len(selected)
+	}
+	statCtx, cancelStat := context.WithCancel(ctx)
+	defer cancelStat()
+	jobs := make(chan int, workers*2)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for idx := range jobs {
+				if statCtx.Err() != nil {
+					continue
+				}
+				st, err := m.environment.FS.Stat(statCtx, selected[idx].Path)
+				outcomes[idx] = statOutcome{stat: st, err: err}
+				if err != nil {
+					cancelStat()
+				}
+			}
+		}()
+	}
+	for i := range selected {
+		if statCtx.Err() != nil {
+			break
 		}
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+
+	// Cache process checks by unique app-name list so we never shell out or
+	// enumerate processes tens of thousands of times for identical rules.
+	type procResult struct {
+		running []string
+		err     error
+	}
+	procCache := make(map[string]procResult)
+	checkApps := func(apps []string) ([]string, error) {
+		if len(apps) == 0 {
+			return nil, nil
+		}
+		key := strings.Join(apps, "\x00")
+		if cached, ok := procCache[key]; ok {
+			return cached.running, cached.err
+		}
+		running, err := m.environment.Process.Running(ctx, apps)
+		procCache[key] = procResult{running: running, err: err}
+		return running, err
+	}
+
+	preconditions := make([]domain.CandidatePrecondition, 0, len(selected))
+	warnings := make([]string, 0)
+	seenFileIDs := make(map[string]string, len(selected))
+	for i, candidate := range selected {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		if outcomes[i].err != nil {
+			return nil, nil, fmt.Errorf("stat candidate %q: %w", candidate.ID, outcomes[i].err)
+		}
+		stat := outcomes[i].stat
 		if stat.IsReparse {
 			return nil, nil, fmt.Errorf("candidate %q is a reparse point", candidate.ID)
 		}
@@ -398,7 +479,7 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: tree root checked; hard links inside the tree are not fully validated", candidate.ID))
 		}
 
-		running, err := m.environment.Process.Running(ctx, candidate.Requires.AppClosed)
+		running, err := checkApps(candidate.Requires.AppClosed)
 		if err != nil {
 			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: process check failed: %v", candidate.ID, err))
 		} else if len(running) > 0 {
@@ -424,33 +505,37 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 }
 
 func findOverlap(candidates []domain.Candidate) (string, string, bool) {
-	for i := 0; i < len(candidates); i++ {
-		for j := i + 1; j < len(candidates); j++ {
-			if candidatesOverlap(candidates[i], candidates[j]) {
-				return candidates[i].ID, candidates[j].ID, true
+	sep := string(os.PathSeparator)
+	seenPaths := make(map[string]string, len(candidates))
+	treeRoots := make(map[string]string)
+	keys := make([]string, len(candidates))
+
+	for i, c := range candidates {
+		k := paths.Key(c.Path)
+		keys[i] = k
+		if prevID, exists := seenPaths[k]; exists {
+			return prevID, c.ID, true
+		}
+		seenPaths[k] = c.ID
+		if c.Scope == domain.ScopeTree {
+			root := strings.TrimSuffix(k, sep)
+			treeRoots[root] = c.ID
+		}
+	}
+
+	if len(treeRoots) == 0 {
+		return "", "", false
+	}
+
+	for i, c := range candidates {
+		k := keys[i]
+		for idx := strings.LastIndexByte(k, os.PathSeparator); idx > 0; idx = strings.LastIndexByte(k[:idx], os.PathSeparator) {
+			if treeID, exists := treeRoots[k[:idx]]; exists && treeID != c.ID {
+				return treeID, c.ID, true
 			}
 		}
 	}
 	return "", "", false
-}
-
-func candidatesOverlap(a, b domain.Candidate) bool {
-	if paths.Key(a.Path) == paths.Key(b.Path) {
-		return true
-	}
-	if a.Scope == domain.ScopeTree && pathContains(a.Path, b.Path) {
-		return true
-	}
-	if b.Scope == domain.ScopeTree && pathContains(b.Path, a.Path) {
-		return true
-	}
-	return false
-}
-
-func pathContains(parent, child string) bool {
-	parentKey := strings.TrimSuffix(paths.Key(parent), string(os.PathSeparator))
-	childKey := paths.Key(child)
-	return childKey != parentKey && strings.HasPrefix(childKey, parentKey+string(os.PathSeparator))
 }
 
 func dedupeStrings(items []string) []string {

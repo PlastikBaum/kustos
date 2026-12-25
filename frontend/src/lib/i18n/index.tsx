@@ -8,6 +8,8 @@ import { DEFAULT_LOCALE, LOCALE_OPTIONS, normalizeLocale, type Locale } from "./
 
 export { DEFAULT_LOCALE, LOCALE_OPTIONS, isValidLocaleInput, normalizeLocale, type Locale, type LocaleOption } from "./types";
 export type { TranslationKey, TranslationMap } from "./en-GB";
+export { translateCategory, translateRelocation, translateRisk, translateStatus, translateStrategy } from "./enums";
+export { translatePresetDesc, translatePresetName, translateRuleDesc, translateRuleName } from "./rules";
 
 export const TRANSLATIONS: Record<Locale, TranslationMap> = {
   "en-GB": enGB,

@@ -33,7 +33,7 @@ describe("application pages", () => {
     await user.click(screen.getByRole("button", { name: "Build plan (1)" }));
 
     expect(startScan).toHaveBeenCalledWith({ presetIds: ["builtin.core"] });
-    expect(getScanPage).toHaveBeenCalledWith({ scanId: "scan_ui", offset: 0, limit: 20 });
+    expect(getScanPage).toHaveBeenCalledWith({ scanId: "scan_ui", offset: 0, limit: 100 });
     expect(buildPlan).toHaveBeenCalledWith({ scanId: "scan_ui", selected: ["cand_test_1"] });
     expect(onPlanBuilt).toHaveBeenCalledWith(plan);
   });
@@ -56,8 +56,8 @@ describe("application pages", () => {
       candidates: [first, second],
       breakdown: {
         byRule: [
-          { ruleId: "dev.npm-cache", candidates: 1, bytes: 15 * 1024 * 1024, risk: Risk.RiskCaution },
-          { ruleId: "core.temp", candidates: 1, bytes: 1024, risk: Risk.RiskSafe },
+          { ruleId: "dev.npm-cache", domain: "developer", candidates: 1, bytes: 15 * 1024 * 1024, risk: Risk.RiskCaution },
+          { ruleId: "core.temp", domain: "system", candidates: 1, bytes: 1024, risk: Risk.RiskSafe },
         ],
         riskSafeBytes: 1024,
         riskCautionBytes: 15 * 1024 * 1024,
@@ -69,16 +69,18 @@ describe("application pages", () => {
     render(<ScanPage presets={samplePresets()} initialScanId="scan_ui" onPlanBuilt={vi.fn()} />);
     expect(await screen.findByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText("Filter by risk"), Risk.RiskSafe);
+    await user.click(screen.getByLabelText("Filter by risk"));
+    await user.click(document.querySelector(`[role="option"][data-value="${Risk.RiskSafe}"]`) as HTMLElement);
     expect(screen.getByRole("checkbox", { name: /cache\.bin/ })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /large\.tgz/ })).toBeNull();
 
-    // Clicking a Caution rule in composition automatically clears the conflicting Safe risk filter.
+    // Clicking a Caution rule in the Breakdown sidebar automatically clears the conflicting Safe risk filter.
     await user.click(screen.getByRole("button", { name: /dev\.npm-cache/ }));
     expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /cache\.bin/ })).toBeNull();
 
-    await user.selectOptions(screen.getByLabelText("Minimum size"), String(100 * 1024 * 1024));
+    await user.click(screen.getByLabelText("Minimum size"));
+    await user.click(document.querySelector(`[role="option"][data-value="${100 * 1024 * 1024}"]`) as HTMLElement);
     expect(screen.getByText("No items match these filters.")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Remove minimum size filter" }));
@@ -254,7 +256,8 @@ describe("application pages", () => {
     await user.click(checkbox);
     expect(onRuleToggle).toHaveBeenCalledWith("builtin.core", "core.user-temp", false);
 
-    await user.selectOptions(screen.getByLabelText("User temporary files risk"), Risk.RiskDangerous);
+    await user.click(screen.getByLabelText("User temporary files risk"));
+    await user.click(document.querySelector(`[role="option"][data-value="${Risk.RiskDangerous}"]`) as HTMLElement);
     expect(onRuleRisk).toHaveBeenCalledWith("builtin.core", "core.user-temp", Risk.RiskDangerous);
 
     await user.click(screen.getByRole("button", { name: "Disable all" }));

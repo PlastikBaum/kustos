@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "../../lib/i18n";
+import {
+  translatePresetDesc,
+  translatePresetName,
+  translateRisk,
+  translateRuleDesc,
+  translateRuleName,
+  useI18n,
+} from "../../lib/i18n";
 import {
   Alert,
   Badge,
@@ -137,8 +144,14 @@ export default function RulesPage({
   onResetRules,
   onPresetImported,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const localizedRiskOptions = (defaultRisk: Risk) =>
+    riskOptions(defaultRisk).map((opt) => ({
+      ...opt,
+      label: translateRisk(locale, opt.value),
+    }));
   const [subTab, setSubTab] = useState<"rules" | "custom" | "packs">("rules");
+  const [presetsModalOpen, setPresetsModalOpen] = useState(false);
   const [customRules, setCustomRules] = useState<CustomRuleInput[]>([]);
   const [customBusy, setCustomBusy] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
@@ -493,9 +506,7 @@ export default function RulesPage({
             </Button>
           </div>
           <p className="muted panel-intro">
-            Create declarative rules for your own folders on any drive. Custom rules are stored in
-            the local <span className="mono">user.custom</span> pack, validated against Kustos
-            hard-protection rules, and still require a reviewed plan before anything is moved.
+            {t("rules.customIntro")}
           </p>
 
           {customError && !editorOpen ? (
@@ -506,8 +517,7 @@ export default function RulesPage({
 
           {customRules.length === 0 ? (
             <p className="muted">
-              No custom rules yet. Click <strong>New custom rule</strong> to target a folder, file
-              extensions, or age threshold on any drive.
+              {t("rules.customEmpty")}
             </p>
           ) : (
             <div className="data-table-wrap">
@@ -902,70 +912,27 @@ export default function RulesPage({
         <>
           <section className="section">
             <div className="panel-head">
-              <div>
-                <p className="eyebrow">{t("rules.kicker")}</p>
-                <h3>{t("rules.presets")}</h3>
+              <h3>{t("rules.overrides")}</h3>
+              <div className="action-row" style={{ marginTop: 0 }}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPresetsModalOpen(true)}
+                >
+                  {t("rules.presets")} ({presets.length})
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy || !policy || policy.ruleOverrideCount === 0}
+                  onClick={() => void onResetRules()}
+                >
+                  {t("rules.resetOverrides")}
+                </Button>
               </div>
-              <span className="pill">{presets.length} packs</span>
             </div>
             <p className="muted panel-intro">
-              {t("rules.presetsIntro")}
-            </p>
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("rules.col.preset")}</th>
-                    <th>{t("rules.col.packId")}</th>
-                    <th>{t("rules.col.version")}</th>
-                    <th className="num">{t("rules.col.rules")}</th>
-                    <th>{t("rules.col.source")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {presets.map((preset) => (
-                    <tr key={preset.id}>
-                      <td>
-                        <strong>{preset.name}</strong>
-                        {preset.description ? (
-                          <div className="muted" style={{ fontSize: "0.82rem", marginTop: "2px" }}>
-                            {preset.description}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td className="mono">{preset.id}</td>
-                      <td className="mono">v{preset.version}</td>
-                      <td className="num">{preset.ruleCount}</td>
-                      <td>
-                        <span className="pill">
-                          {preset.id.startsWith("builtin.") ? t("rules.source.builtin") : t("rules.source.user")}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="section">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">{t("rules.localPolicy")}</p>
-                <h3>{t("rules.overrides")}</h3>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={busy || !policy || policy.ruleOverrideCount === 0}
-                onClick={() => void onResetRules()}
-              >
-                {t("rules.resetOverrides")}
-              </Button>
-            </div>
-            <p className="muted panel-intro">
-              Enable or disable individual rules. Changes are stored locally and apply to future
-              scans; they never grant permission to execute a plan.
+              {t("rules.overridesIntro")}
             </p>
 
             {error ? (
@@ -988,7 +955,7 @@ export default function RulesPage({
                         <span className="preset-id">{preset.id}</span>
                         <div className="policy-group__actions">
                           <span className="muted">
-                            {enabledCount}/{presetRules.length} enabled
+                            {t("rules.enabledCount", { enabled: enabledCount, total: presetRules.length })}
                           </span>
                           <Button
                             variant="ghost"
@@ -997,7 +964,7 @@ export default function RulesPage({
                             title="Enabling all rules includes elevated-risk rules; plan confirmation still applies."
                             onClick={() => void onPackToggle(preset.id, !allEnabled)}
                           >
-                            {allEnabled ? "Disable all" : "Enable all"}
+                            {allEnabled ? t("rules.disableAll") : t("rules.enableAll")}
                           </Button>
                         </div>
                       </div>
@@ -1010,15 +977,15 @@ export default function RulesPage({
                               onCheckedChange={(checked) =>
                                 void onRuleToggle(rule.presetId, rule.ruleId, checked)
                               }
-                              label={rule.ruleName}
-                              description={rule.description}
+                              label={translateRuleName(locale, rule.ruleId, rule.ruleName)}
+                              description={translateRuleDesc(locale, rule.ruleId, rule.description ?? "")}
                             />
                             <div className="policy-rule__meta">
                               <Select
                                 aria-label={`${rule.ruleName} risk`}
                                 value={rule.risk}
                                 disabled={busy}
-                                options={riskOptions(rule.defaultRisk)}
+                                options={localizedRiskOptions(rule.defaultRisk)}
                                 onChange={(event) =>
                                   void onRuleRisk(
                                     rule.presetId,
@@ -1029,11 +996,11 @@ export default function RulesPage({
                               />
                               {rule.risk !== rule.defaultRisk ? (
                                 <span className="muted">
-                                  raised from {titleCase(rule.defaultRisk)}
+                                  {t("rules.raisedFrom", { risk: translateRisk(locale, rule.defaultRisk) })}
                                 </span>
                               ) : null}
                               {!rule.defaultEnabled ? (
-                                <span className="muted">off by default</span>
+                                <span className="muted">{t("rules.offByDefault")}</span>
                               ) : null}
                             </div>
                           </div>
@@ -1045,6 +1012,54 @@ export default function RulesPage({
               </div>
             )}
           </section>
+
+          <Dialog
+            open={presetsModalOpen}
+            onOpenChange={setPresetsModalOpen}
+            title={t("rules.presets")}
+            description={t("rules.presetsIntro")}
+            footer={
+              <Button size="sm" onClick={() => setPresetsModalOpen(false)}>
+                {t("action.close")}
+              </Button>
+            }
+          >
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t("rules.col.preset")}</th>
+                    <th>{t("rules.col.packId")}</th>
+                    <th>{t("rules.col.version")}</th>
+                    <th className="num">{t("rules.col.rules")}</th>
+                    <th>{t("rules.col.source")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {presets.map((preset) => (
+                    <tr key={preset.id}>
+                      <td>
+                        <strong>{translatePresetName(locale, preset.id, preset.name)}</strong>
+                        {preset.description ? (
+                          <div className="muted" style={{ fontSize: "0.82rem", marginTop: "2px" }}>
+                            {translatePresetDesc(locale, preset.id, preset.description)}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="mono">{preset.id}</td>
+                      <td className="mono">v{preset.version}</td>
+                      <td className="num">{preset.ruleCount}</td>
+                      <td>
+                        <span className="meta-count">
+                          {preset.id.startsWith("builtin.") ? t("rules.source.builtin") : t("rules.source.user")}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Dialog>
         </>
       )}
     </>

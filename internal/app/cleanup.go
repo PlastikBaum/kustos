@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
+	"sync"
 	"time"
 
 	"kustos/internal/store"
@@ -45,9 +48,22 @@ type QuarantineCleanupPreview struct {
 
 // QuarantineCleanupResult reports the outcome of an explicit purge.
 type QuarantineCleanupResult struct {
-	Purged int   `json:"purged"`
-	Failed int   `json:"failed"`
-	Bytes  int64 `json:"bytes"`
+	Purged       int       `json:"purged"`
+	Failed       int       `json:"failed"`
+	Bytes        int64     `json:"bytes"`
+	ExecutionIDs []string  `json:"executionIds,omitempty"`
+	CompletedAt  time.Time `json:"completedAt,omitempty"`
+}
+
+// QuarantineCleanupProgress is streamed during quarantine deletion so the UI
+// can show live deleted counts, freed bytes, and the active path.
+type QuarantineCleanupProgress struct {
+	Done        int    `json:"done"`
+	Total       int    `json:"total"`
+	Purged      int    `json:"purged"`
+	Failed      int    `json:"failed"`
+	Bytes       int64  `json:"bytes"`
+	CurrentPath string `json:"currentPath,omitempty"`
 }
 
 // QuarantineSummary reports how much disk space and how many active items are
@@ -59,24 +75,69 @@ type QuarantineSummary struct {
 	OldestAt   time.Time `json:"oldestAt,omitempty"`
 }
 
+const (
+	quarantineSummaryCacheVersion = 1
+	quarantineSummaryCacheRelPath = "executions/quarantine-summary.json"
+)
+
+type quarantineSummaryCache struct {
+	Version     int               `json:"version"`
+	Fingerprint string            `json:"fingerprint"`
+	Summary     QuarantineSummary `json:"summary"`
+}
+
+func journalDirFingerprint(st *store.Store) string {
+	dir := filepath.Join(st.Dir(), "executions")
+	dirEntries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(dirEntries))
+	for _, de := range dirEntries {
+		if de.IsDir() || !strings.HasSuffix(de.Name(), ".jsonl") {
+			continue
+		}
+		info, err := de.Info()
+		if err != nil {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s:%d:%d", de.Name(), info.Size(), info.ModTime().UnixNano()))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, "|")
+}
+
 // QuarantineSummary scans append-only execution journals to count active
 // (applied, non-restored, non-purged) Kustos quarantine items.
 func (e *QuarantineExecutor) QuarantineSummary() (QuarantineSummary, error) {
+	var fileStore *store.Store
+	var fingerprint string
+	if fj, ok := e.journal.(*FileJournal); ok && fj.store != nil {
+		fileStore = fj.store
+		fingerprint = journalDirFingerprint(fileStore)
+		var cached quarantineSummaryCache
+		if found, err := fileStore.ReadJSON(quarantineSummaryCacheRelPath, &cached); err == nil && found &&
+			cached.Version == quarantineSummaryCacheVersion && cached.Fingerprint == fingerprint {
+			return cached.Summary, nil
+		}
+	}
+
 	summary := QuarantineSummary{}
 	entries, err := e.journal.List()
 	if err != nil {
 		return summary, err
 	}
-	seenExecution := make(map[string]bool)
-	for _, listed := range entries {
-		if seenExecution[listed.ExecutionID] {
-			continue
-		}
-		seenExecution[listed.ExecutionID] = true
-		executionEntries, err := e.journal.Read(listed.ExecutionID)
-		if err != nil {
-			return QuarantineSummary{}, err
-		}
+	byExec := make(map[string][]JournalEntry)
+	for _, entry := range entries {
+		byExec[entry.ExecutionID] = append(byExec[entry.ExecutionID], entry)
+	}
+
+	type pendingCheck struct {
+		execID      string
+		application JournalEntry
+	}
+	checks := make([]pendingCheck, 0)
+	for execID, executionEntries := range byExec {
 		lastByCandidate := make(map[string]JournalEntry)
 		applicationByCandidate := make(map[string]JournalEntry)
 		for _, entry := range executionEntries {
@@ -88,7 +149,6 @@ func (e *QuarantineExecutor) QuarantineSummary() (QuarantineSummary, error) {
 				applicationByCandidate[entry.CandidateID] = entry
 			}
 		}
-		execHasActive := false
 		for candidateID, last := range lastByCandidate {
 			if last.Status == JournalRolledBack || last.Status == JournalPurged {
 				continue
@@ -100,19 +160,56 @@ func (e *QuarantineExecutor) QuarantineSummary() (QuarantineSummary, error) {
 			if !e.isQuarantinePath(application.Source, application.Destination) {
 				continue
 			}
-			if _, statErr := e.fs.Stat(context.Background(), application.Destination); statErr != nil {
-				continue
-			}
-			execHasActive = true
-			summary.Items++
-			summary.Bytes += application.Size
-			if summary.OldestAt.IsZero() || application.Timestamp.Before(summary.OldestAt) {
-				summary.OldestAt = application.Timestamp
-			}
+			checks = append(checks, pendingCheck{execID: execID, application: application})
 		}
-		if execHasActive {
-			summary.Executions++
+	}
+
+	exists := make([]bool, len(checks))
+	if len(checks) > 0 {
+		workers := 8
+		if len(checks) < workers {
+			workers = len(checks)
 		}
+		jobs := make(chan int, len(checks))
+		for i := range checks {
+			jobs <- i
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for w := 0; w < workers; w++ {
+			go func() {
+				defer wg.Done()
+				for i := range jobs {
+					if _, statErr := e.fs.Stat(context.Background(), checks[i].application.Destination); statErr == nil {
+						exists[i] = true
+					}
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
+	activeExecs := make(map[string]bool)
+	for i, chk := range checks {
+		if !exists[i] {
+			continue
+		}
+		activeExecs[chk.execID] = true
+		summary.Items++
+		summary.Bytes += chk.application.Size
+		if summary.OldestAt.IsZero() || chk.application.Timestamp.Before(summary.OldestAt) {
+			summary.OldestAt = chk.application.Timestamp
+		}
+	}
+	summary.Executions = len(activeExecs)
+
+	if fileStore != nil {
+		_ = fileStore.WriteJSON(quarantineSummaryCacheRelPath, quarantineSummaryCache{
+			Version:     quarantineSummaryCacheVersion,
+			Fingerprint: fingerprint,
+			Summary:     summary,
+		})
 	}
 	return summary, nil
 }
@@ -120,33 +217,36 @@ func (e *QuarantineExecutor) QuarantineSummary() (QuarantineSummary, error) {
 // PreviewQuarantineCleanup finds applied quarantine items older than the
 // configured retention window. It is pure: no file or journal is modified.
 func (e *QuarantineExecutor) PreviewQuarantineCleanup(retentionDays int) (QuarantineCleanupPreview, error) {
-	return e.previewCleanup(retentionDays, e.clock.Now())
+	return e.previewCleanup(retentionDays, e.clock.Now(), false)
 }
 
-func (e *QuarantineExecutor) previewCleanup(retentionDays int, now time.Time) (QuarantineCleanupPreview, error) {
+// PreviewAllQuarantineCleanup finds all active Kustos quarantine items regardless
+// of age so the user can explicitly empty quarantine after typing the confirmation phrase.
+func (e *QuarantineExecutor) PreviewAllQuarantineCleanup() (QuarantineCleanupPreview, error) {
+	return e.previewCleanup(0, e.clock.Now(), true)
+}
+
+func (e *QuarantineExecutor) previewCleanup(retentionDays int, now time.Time, includeAll bool) (QuarantineCleanupPreview, error) {
 	preview := QuarantineCleanupPreview{
 		RetentionDays: retentionDays,
 		Cutoff:        now,
 		Items:         []QuarantineCleanupItem{},
 	}
-	if retentionDays <= 0 {
+	if !includeAll && retentionDays <= 0 {
 		return preview, nil
 	}
-	preview.Cutoff = now.Add(-time.Duration(retentionDays) * 24 * time.Hour)
+	if !includeAll {
+		preview.Cutoff = now.Add(-time.Duration(retentionDays) * 24 * time.Hour)
+	}
 	entries, err := e.journal.List()
 	if err != nil {
 		return QuarantineCleanupPreview{}, err
 	}
-	seenExecution := make(map[string]bool)
-	for _, listed := range entries {
-		if seenExecution[listed.ExecutionID] {
-			continue
-		}
-		seenExecution[listed.ExecutionID] = true
-		executionEntries, err := e.journal.Read(listed.ExecutionID)
-		if err != nil {
-			return QuarantineCleanupPreview{}, err
-		}
+	byExec := make(map[string][]JournalEntry)
+	for _, entry := range entries {
+		byExec[entry.ExecutionID] = append(byExec[entry.ExecutionID], entry)
+	}
+	for _, executionEntries := range byExec {
 		completed := false
 		lastByCandidate := make(map[string]JournalEntry)
 		applicationByCandidate := make(map[string]JournalEntry)
@@ -181,7 +281,7 @@ func (e *QuarantineExecutor) previewCleanup(retentionDays int, now time.Time) (Q
 			if application.Destination == "" || !e.isQuarantinePath(application.Source, application.Destination) {
 				continue
 			}
-			if application.Timestamp.After(preview.Cutoff) {
+			if !includeAll && application.Timestamp.After(preview.Cutoff) {
 				continue
 			}
 			preview.Items = append(preview.Items, QuarantineCleanupItem{
@@ -212,65 +312,242 @@ func (e *QuarantineExecutor) previewCleanup(retentionDays int, now time.Time) (Q
 // after the caller types the exact preview phrase. Recycle-bin items and items
 // no longer in the current policy are never touched.
 func (e *QuarantineExecutor) PurgeExpiredQuarantine(ctx context.Context, phrase string, retentionDays int) (QuarantineCleanupResult, error) {
+	return e.PurgeExpiredQuarantineWithProgress(ctx, phrase, retentionDays, nil)
+}
+
+// PurgeExpiredQuarantineWithProgress is PurgeExpiredQuarantine plus live progress callbacks.
+func (e *QuarantineExecutor) PurgeExpiredQuarantineWithProgress(ctx context.Context, phrase string, retentionDays int, onProgress func(QuarantineCleanupProgress)) (QuarantineCleanupResult, error) {
 	preview, err := e.PreviewQuarantineCleanup(retentionDays)
 	if err != nil {
 		return QuarantineCleanupResult{}, err
 	}
+	return e.purgeWithPreview(ctx, phrase, preview, onProgress)
+}
+
+// PurgeAllQuarantine permanently deletes all active Kustos quarantine items
+// after the caller types the exact preview phrase.
+func (e *QuarantineExecutor) PurgeAllQuarantine(ctx context.Context, phrase string) (QuarantineCleanupResult, error) {
+	return e.PurgeAllQuarantineWithProgress(ctx, phrase, nil)
+}
+
+// PurgeAllQuarantineWithProgress is PurgeAllQuarantine plus live progress callbacks.
+func (e *QuarantineExecutor) PurgeAllQuarantineWithProgress(ctx context.Context, phrase string, onProgress func(QuarantineCleanupProgress)) (QuarantineCleanupResult, error) {
+	preview, err := e.PreviewAllQuarantineCleanup()
+	if err != nil {
+		return QuarantineCleanupResult{}, err
+	}
+	return e.purgeWithPreview(ctx, phrase, preview, onProgress)
+}
+
+type batchJournal interface {
+	AppendBatch(entries []JournalEntry) error
+}
+
+func (e *QuarantineExecutor) appendBatch(entries []JournalEntry) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	if bj, ok := e.journal.(batchJournal); ok {
+		return bj.AppendBatch(entries)
+	}
+	for _, entry := range entries {
+		if err := e.append(entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *QuarantineExecutor) purgeWithPreview(ctx context.Context, phrase string, preview QuarantineCleanupPreview, onProgress func(QuarantineCleanupProgress)) (QuarantineCleanupResult, error) {
 	if preview.Total == 0 {
 		return QuarantineCleanupResult{}, ErrNoExpiredQuarantine
 	}
 	if subtle.ConstantTimeCompare([]byte(phrase), []byte(preview.Phrase)) != 1 {
 		return QuarantineCleanupResult{}, ErrCleanupPhrase
 	}
-	result := QuarantineCleanupResult{}
+
+	// Read each referenced execution journal ONCE (O(N) instead of O(N²)).
+	appliedByExec := make(map[string]map[string]JournalEntry)
 	for _, item := range preview.Items {
-		if err := ctx.Err(); err != nil {
-			return result, err
+		if _, loaded := appliedByExec[item.ExecutionID]; loaded {
+			continue
 		}
 		entries, err := e.journal.Read(item.ExecutionID)
 		if err != nil {
-			return result, err
+			return QuarantineCleanupResult{}, err
 		}
-		application, ok := findAppliedQuarantine(entries, item.CandidateID)
-		if !ok {
-			result.Failed++
-			continue
-		}
-		entry := application
-		entry.Action = "purge"
-		entry.Status = JournalPurgeIntent
-		entry.Error = ""
-		entry.Timestamp = e.clock.Now()
-		if err := e.append(entry); err != nil {
-			return result, err
-		}
-		if !e.isQuarantinePath(application.Source, application.Destination) {
-			result.Failed++
-			if err := e.append(e.purgeEntry(application, JournalPurgeFailed, "quarantine path is outside the quarantine root")); err != nil {
-				return result, err
+		lastByCand := make(map[string]JournalEntry)
+		appByCand := make(map[string]JournalEntry)
+		for _, entry := range entries {
+			if entry.CandidateID == "" {
+				continue
 			}
-			continue
-		}
-		if err := e.actions.PermanentDelete(ctx, application.Destination); err != nil {
-			result.Failed++
-			if err := e.append(e.purgeEntry(application, JournalPurgeFailed, err.Error())); err != nil {
-				return result, err
+			lastByCand[entry.CandidateID] = entry
+			if entry.Status == JournalApplied && entry.Action == store.ExecutionStrategyQuarantine {
+				appByCand[entry.CandidateID] = entry
 			}
-			continue
 		}
-		if err := e.verifyDeleted(ctx, application.Destination); err != nil {
-			result.Failed++
-			if err := e.append(e.purgeEntry(application, JournalPurgeFailed, "post-purge verification failed: "+err.Error())); err != nil {
-				return result, err
+		valid := make(map[string]JournalEntry, len(appByCand))
+		for candID, app := range appByCand {
+			last := lastByCand[candID]
+			if last.Status == JournalApplied && last.Action == store.ExecutionStrategyQuarantine {
+				valid[candID] = app
 			}
-			continue
 		}
-		if err := e.append(e.purgeEntry(application, JournalPurged, "")); err != nil {
-			return result, err
-		}
-		result.Purged++
-		result.Bytes += application.Size
+		appliedByExec[item.ExecutionID] = valid
 	}
+
+	if onProgress != nil {
+		firstPath := ""
+		if len(preview.Items) > 0 {
+			firstPath = preview.Items[0].Source
+			if firstPath == "" {
+				firstPath = preview.Items[0].Destination
+			}
+		}
+		onProgress(QuarantineCleanupProgress{
+			Done:        0,
+			Total:       preview.Total,
+			CurrentPath: firstPath,
+		})
+	}
+
+	execIDs := make([]string, 0, len(appliedByExec))
+	for execID := range appliedByExec {
+		execIDs = append(execIDs, execID)
+	}
+	sort.Strings(execIDs)
+
+	// Process items in chunks of 512: write intent batch, delete in parallel
+	// across 8 workers, write outcome batch, emit live progress.
+	const chunkSize = 512
+	result := QuarantineCleanupResult{
+		ExecutionIDs: execIDs,
+	}
+	doneCount := 0
+	lastEmit := time.Now()
+
+	for start := 0; start < len(preview.Items); start += chunkSize {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		end := start + chunkSize
+		if end > len(preview.Items) {
+			end = len(preview.Items)
+		}
+		chunk := preview.Items[start:end]
+
+		type workItem struct {
+			app   JournalEntry
+			valid bool
+		}
+		work := make([]workItem, len(chunk))
+		intents := make([]JournalEntry, 0, len(chunk))
+		for i, item := range chunk {
+			app, ok := appliedByExec[item.ExecutionID][item.CandidateID]
+			if !ok {
+				continue
+			}
+			work[i] = workItem{app: app, valid: true}
+			entry := app
+			entry.Action = "purge"
+			entry.Status = JournalPurgeIntent
+			entry.Error = ""
+			entry.Timestamp = e.clock.Now()
+			intents = append(intents, entry)
+		}
+		if err := e.appendBatch(intents); err != nil {
+			return result, err
+		}
+
+		outcomes := make([]JournalEntry, len(chunk))
+		hasOutcome := make([]bool, len(chunk))
+		purgedFlags := make([]bool, len(chunk))
+
+		workers := 8
+		if len(chunk) < workers {
+			workers = len(chunk)
+		}
+		jobs := make(chan int, len(chunk))
+		for i := range chunk {
+			jobs <- i
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		wg.Add(workers)
+		for w := 0; w < workers; w++ {
+			go func() {
+				defer wg.Done()
+				for i := range jobs {
+					if !work[i].valid {
+						continue
+					}
+					app := work[i].app
+					if !e.isQuarantinePath(app.Source, app.Destination) {
+						outcomes[i] = e.purgeEntry(app, JournalPurgeFailed, "quarantine path is outside the quarantine root")
+						hasOutcome[i] = true
+						continue
+					}
+					if err := e.actions.PermanentDelete(ctx, app.Destination); err != nil {
+						outcomes[i] = e.purgeEntry(app, JournalPurgeFailed, err.Error())
+						hasOutcome[i] = true
+						continue
+					}
+					if err := e.verifyDeleted(ctx, app.Destination); err != nil {
+						outcomes[i] = e.purgeEntry(app, JournalPurgeFailed, "post-purge verification failed: "+err.Error())
+						hasOutcome[i] = true
+						continue
+					}
+					outcomes[i] = e.purgeEntry(app, JournalPurged, "")
+					hasOutcome[i] = true
+					purgedFlags[i] = true
+				}
+			}()
+		}
+		wg.Wait()
+
+		outcomeBatch := make([]JournalEntry, 0, len(chunk))
+		for i := range chunk {
+			doneCount++
+			if !work[i].valid {
+				result.Failed++
+				continue
+			}
+			if hasOutcome[i] {
+				outcomeBatch = append(outcomeBatch, outcomes[i])
+			}
+			if purgedFlags[i] {
+				result.Purged++
+				result.Bytes += work[i].app.Size
+			} else {
+				result.Failed++
+			}
+		}
+		if err := e.appendBatch(outcomeBatch); err != nil {
+			return result, err
+		}
+		if onProgress != nil && (time.Since(lastEmit) >= 120*time.Millisecond || doneCount == preview.Total) {
+			lastEmit = time.Now()
+			currentPath := ""
+			if len(chunk) > 0 {
+				lastItem := chunk[len(chunk)-1]
+				currentPath = lastItem.Source
+				if currentPath == "" {
+					currentPath = lastItem.Destination
+				}
+			}
+			onProgress(QuarantineCleanupProgress{
+				Done:        doneCount,
+				Total:       preview.Total,
+				Purged:      result.Purged,
+				Failed:      result.Failed,
+				Bytes:       result.Bytes,
+				CurrentPath: currentPath,
+			})
+		}
+	}
+
+	result.CompletedAt = e.clock.Now()
 	return result, nil
 }
 

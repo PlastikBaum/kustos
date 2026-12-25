@@ -161,7 +161,11 @@ func (s *Service) AnalyseVolumeWithProgress(mountPoint string, onProgress func(D
 		}
 	}
 
-	return analyseVolumePathWithWalker(parentCtx, walker, cleaned, diskAnalysisTimeout, diskAnalysisMaxFiles, emit)
+	analysis, err := analyseVolumePathWithWalker(parentCtx, walker, cleaned, diskAnalysisTimeout, diskAnalysisMaxFiles, emit)
+	if err == nil && isVolumeRootPath(cleaned) {
+		s.saveDiskAnalysisCache(cleaned, analysis)
+	}
+	return analysis, err
 }
 
 type dirWalkResult struct {

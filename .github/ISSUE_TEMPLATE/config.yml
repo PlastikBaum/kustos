@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Beta Tester Guide
+    url: https://github.com/PlastikBaum/kustos/blob/main/TESTING.md
+    about: Read the 5-minute test script, safety notes, and SmartScreen instructions.

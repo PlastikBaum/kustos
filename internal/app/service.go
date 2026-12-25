@@ -152,13 +152,12 @@ func newService(loaded []domain.Preset, settings store.Settings, settingsStore *
 	if settingsStore != nil {
 		archive := newFileScanArchive(settingsStore)
 		scans.SetArchive(archive)
-		records, err := archive.LoadAll()
-		if err != nil {
-			return nil, err
-		}
-		if err := scans.Restore(records); err != nil {
-			return nil, err
-		}
+		scans.SetLazyRestore(func() {
+			if entries, err := archive.LoadIndex(); err == nil && len(entries) > 0 {
+				scans.RestoreIndex(entries)
+			}
+		})
+		go scans.ensureRestored()
 	}
 	service.scans = scans
 	service.planner = NewPlanManager(scans, service.plans, local.SystemClock{}, nil, PlanEnvironment{
@@ -252,6 +251,11 @@ func (s *Service) GetScanPage(request ScanPageRequest) (ScanPage, error) {
 	return s.scans.GetPage(request)
 }
 
+// SelectScanCandidates resolves matching candidate IDs across an entire scan session.
+func (s *Service) SelectScanCandidates(request ScanSelectRequest) (ScanSelectResult, error) {
+	return s.scans.SelectCandidates(request)
+}
+
 // CancelScan requests cancellation of a running scan session.
 func (s *Service) CancelScan(scanID string) error {
 	return s.scans.Cancel(scanID)
@@ -265,6 +269,11 @@ func (s *Service) BuildPlan(request engine.PlanRequest) (domain.Plan, error) {
 // GetPlan returns an immutable plan by ID.
 func (s *Service) GetPlan(planID string) (domain.Plan, error) {
 	return s.plans.Get(planID)
+}
+
+// DiscardPlan removes a stored unreviewed plan by ID without touching files or journals.
+func (s *Service) DiscardPlan(planID string) error {
+	return s.plans.Delete(planID)
 }
 
 // PlanChallenge issues a confirmation phrase for a plan.

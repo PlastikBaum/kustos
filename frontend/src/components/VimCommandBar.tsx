@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../lib/i18n";
 import { filterCommands, type PaletteCommand } from "../lib/commands";
 
 type Props = {
@@ -26,6 +27,7 @@ export default function VimCommandBar({
   onExecute,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const [value, setValue] = useState("");
   const [historyIndex, setHistoryIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -129,7 +131,7 @@ export default function VimCommandBar({
               setHistoryIndex(-1);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="scan start · filter risk safe · rules · theme dark · console · help"
+            placeholder={t("vim.placeholder")}
             aria-label="Vim command input"
             autoComplete="off"
             spellCheck={false}
@@ -140,7 +142,7 @@ export default function VimCommandBar({
             </span>
           ) : (
             <span className="vim-cmdbar__hint">
-              Enter run · Tab complete · Esc cancel
+              {t("vim.hint")}
             </span>
           )}
         </>

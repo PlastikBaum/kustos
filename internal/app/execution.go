@@ -136,6 +136,13 @@ func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(en
 		return ExecutionSummary{}, sumErr
 	}
 	summary.ReclaimedBytes = reclaimedDelta
+	// Immediately reset disk analysis cache for all affected drives so the user
+	// never sees pre-cleanup numbers after a cleanup completes.
+	affectedPaths := make([]string, 0, len(plan.Candidates))
+	for _, c := range plan.Candidates {
+		affectedPaths = append(affectedPaths, c.Path)
+	}
+	s.InvalidateDiskAnalysisCache(affectedPaths...)
 	return summary, nil
 }
 
@@ -184,7 +191,46 @@ func (s *Service) PurgeExpiredQuarantine(phrase string) (QuarantineCleanupResult
 	if s.executor == nil {
 		return QuarantineCleanupResult{}, ErrExecutionUnavailable
 	}
-	return s.executor.PurgeExpiredQuarantine(context.Background(), phrase, s.currentQuarantineRetentionDays())
+	res, err := s.executor.PurgeExpiredQuarantineWithProgress(
+		context.Background(),
+		phrase,
+		s.currentQuarantineRetentionDays(),
+		func(p QuarantineCleanupProgress) {
+			s.emitEvent("kustos:quarantine-cleanup-progress", p)
+		},
+	)
+	if err == nil {
+		s.InvalidateDiskAnalysisCache()
+	}
+	return res, err
+}
+
+// PreviewAllQuarantineCleanup lists every active Kustos quarantine item so the
+// user can explicitly empty quarantine after typing the confirmation phrase.
+func (s *Service) PreviewAllQuarantineCleanup() (QuarantineCleanupPreview, error) {
+	if s.executor == nil {
+		return QuarantineCleanupPreview{}, ErrExecutionUnavailable
+	}
+	return s.executor.PreviewAllQuarantineCleanup()
+}
+
+// PurgeAllQuarantine permanently deletes all active Kustos quarantine items
+// after the caller types the exact preview phrase.
+func (s *Service) PurgeAllQuarantine(phrase string) (QuarantineCleanupResult, error) {
+	if s.executor == nil {
+		return QuarantineCleanupResult{}, ErrExecutionUnavailable
+	}
+	res, err := s.executor.PurgeAllQuarantineWithProgress(
+		context.Background(),
+		phrase,
+		func(p QuarantineCleanupProgress) {
+			s.emitEvent("kustos:quarantine-cleanup-progress", p)
+		},
+	)
+	if err == nil {
+		s.InvalidateDiskAnalysisCache()
+	}
+	return res, err
 }
 
 // UndoExecution restores applied quarantine items and returns the updated
@@ -197,6 +243,7 @@ func (s *Service) UndoExecution(executionID string) (ExecutionSummary, error) {
 	if err := s.executor.Undo(context.Background(), executionID, nil); err != nil {
 		return ExecutionSummary{}, err
 	}
+	s.InvalidateDiskAnalysisCache()
 	return s.executionSummary(executionID)
 }
 
@@ -250,6 +297,7 @@ func (s *Service) UndoExecutionItem(executionID, candidateID string) (ExecutionD
 	if err := s.executor.UndoItem(context.Background(), executionID, candidateID); err != nil {
 		return ExecutionDetail{}, err
 	}
+	s.InvalidateDiskAnalysisCache()
 	return s.GetExecution(executionID)
 }
 

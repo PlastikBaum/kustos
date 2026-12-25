@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button } from "../../components/ui";
+import { Button, ContextMenu, MenuIcons, type ContextMenuState } from "../../components/ui";
 import { useI18n } from "../../lib/i18n";
 import {
   type Info,
@@ -10,10 +10,8 @@ import {
   type ScanListEntry,
   type VolumeUsage,
 } from "../../lib/bridge";
-import { formatBytes, formatDateTime, shortHash } from "../../lib/format";
+import { formatBytes, shortHash } from "../../lib/format";
 import type { StorageTab } from "../storage/StorageAnalysisWindow";
-
-type WorkflowTone = "success" | "info" | "warning";
 
 type Props = {
   info: Info;
@@ -25,6 +23,7 @@ type Props = {
   plan: Plan | null;
   executionStrategy?: string;
   onOpenScan: () => void;
+  onOpenHistory?: () => void;
   onOpenHistoryScan?: (scanID: string) => void;
   onOpenReview: () => void;
   onOpenRules: () => void;
@@ -32,310 +31,214 @@ type Props = {
   onOpenStorageAnalysis?: (mountPoint?: string, tab?: StorageTab) => void;
 };
 
-const workflow: { step: string; title: string; detail: string; status: string; tone: WorkflowTone }[] = [
-  {
-    step: "01",
-    title: "Scan",
-    detail: "Enumerate candidates from enabled Regelwerk rules. Read-only.",
-    status: "Available",
-    tone: "success",
-  },
-  {
-    step: "02",
-    title: "Select and build plan",
-    detail: "Freeze selected candidates into an immutable plan with preconditions and hash.",
-    status: "Available",
-    tone: "success",
-  },
-  {
-    step: "03",
-    title: "Review and confirm",
-    detail: "Inspect evidence and type the confirmation phrase. This issues a single-use token.",
-    status: "Available",
-    tone: "info",
-  },
-  {
-    step: "04",
-    title: "Execute and verify",
-    detail: "Move confirmed items to Kustos quarantine or Windows Recycle Bin with audit logging.",
-    status: "Available",
-    tone: "success",
-  },
-];
+function LichtjahrEmblem() {
+  return (
+    <div className="home-emblem" aria-hidden="true">
+      <svg className="home-emblem__orbit" viewBox="0 0 112 112">
+        <defs>
+          <linearGradient id="lj-home-ring" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.48" />
+            <stop offset="55%" stopColor="var(--accent)" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.4" />
+          </linearGradient>
+        </defs>
+        <circle cx="56" cy="56" r="46" fill="none" stroke="url(#lj-home-ring)" strokeWidth="1.25" />
+        <circle
+          cx="56"
+          cy="56"
+          r="37"
+          fill="none"
+          stroke="var(--border-strong)"
+          strokeWidth="1"
+          strokeDasharray="3 5"
+          opacity="0.65"
+        />
+        <circle cx="94" cy="32" r="2.6" fill="var(--accent)" opacity="0.88" />
+        <circle cx="20" cy="79" r="1.8" fill="var(--accent)" opacity="0.55" />
+      </svg>
+      <svg className="home-emblem__mark" viewBox="0 0 1024 1024">
+        <defs>
+          <linearGradient id="home-k-stem" x1="0" y1="0" x2="0.2" y2="1">
+            <stop offset="0%" stopColor="#3B6EA5" />
+            <stop offset="52%" stopColor="#274C77" />
+            <stop offset="100%" stopColor="#1E3A5F" />
+          </linearGradient>
+          <linearGradient id="home-k-lower" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#2563EB" />
+            <stop offset="100%" stopColor="#4F46E5" />
+          </linearGradient>
+          <linearGradient id="home-k-ribbon" x1="0" y1="0.85" x2="1" y2="0.05">
+            <stop offset="0%" stopColor="#0284C7" />
+            <stop offset="52%" stopColor="#0EA5E9" />
+            <stop offset="100%" stopColor="#38BDF8" />
+          </linearGradient>
+        </defs>
+        <rect x="208" y="136" width="168" height="752" rx="44" ry="44" fill="url(#home-k-stem)" />
+        <path
+          d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z"
+          fill="url(#home-k-lower)"
+        />
+        <path
+          d="M 208 648 C 208 556, 266 488, 376 446 C 464 412, 526 364, 594 276 L 664 184 C 684 156, 712 136, 748 136 L 818 136 C 844 136, 856 168, 838 192 L 664 418 C 582 524, 494 570, 384 604 C 296 632, 240 682, 208 748 Z"
+          fill="url(#home-k-ribbon)"
+        />
+      </svg>
+    </div>
+  );
+}
+
+function DriveCardIcon({ tone }: { tone: string }) {
+  return (
+    <svg className={`home-drive-svg ${tone}`} viewBox="0 0 28 28" aria-hidden="true">
+      <rect
+        x="3.5"
+        y="7.5"
+        width="21"
+        height="13"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path d="M7.5 14h6.5" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" opacity="0.6" />
+      <circle cx="19.5" cy="14" r="1.8" className="home-drive-svg__led" />
+    </svg>
+  );
+}
 
 export default function OverviewPage({
-  info,
-  presets,
-  policy = null,
-  quarantineSummary = null,
   volumes = [],
-  recentScans = [],
   plan,
-  executionStrategy = "quarantine",
   onOpenScan,
-  onOpenHistoryScan,
   onOpenReview,
-  onOpenRules,
-  onOpenSettingsExecution,
   onOpenStorageAnalysis,
 }: Props) {
   const { t } = useI18n();
-  const [showWorkflow, setShowWorkflow] = useState(false);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
-  const recycleBin = executionStrategy === "recycle-bin";
-  const latestScan = recentScans[0] ?? null;
   const totalFree = volumes.reduce((sum, v) => sum + v.freeBytes, 0);
+  const totalUsed = volumes.reduce((sum, v) => sum + v.usedBytes, 0);
   const totalCapacity = volumes.reduce((sum, v) => sum + v.totalBytes, 0);
-  const driveC = volumes.find((v) => v.mountPoint.toUpperCase().startsWith("C:"));
+  const usedPct = totalCapacity > 0 ? Math.min(100, (totalUsed / totalCapacity) * 100) : 0;
 
-  const allRules = policy?.rules ?? [];
-  const enabledRuleCount = allRules.filter((r) => r.enabled).length;
-  const totalRuleCount = allRules.length || info.ruleCount;
+  const headline =
+    totalCapacity > 0
+      ? `${formatBytes(totalFree)} ${t("overview.drives.free")}`
+      : t("overview.title");
 
   return (
-    <>
-      <section className="section overview-head">
-        <div>
-          <h2>{t("overview.title")}</h2>
-          <p className="muted overview-lede">
-            {t("overview.subtitle")}
-          </p>
-        </div>
-        <div className="hero-actions">
-          <Button variant="primary" onClick={onOpenScan}>
-            {t("action.startScan")}
-          </Button>
-        </div>
-      </section>
+    <div className="home-canvas">
+      <h2 className="sr-only">{t("overview.title")}</h2>
+      <span className="sr-only">{t("overview.drives.title")}</span>
 
-      {plan ? (
-        <section className="section pending-plan" aria-label="Pending plan">
-          <div className="pending-plan__body">
-            <div>
-              <p className="eyebrow">{t("overview.pendingReview")}</p>
-              <h3>Plan {shortHash(plan.hash, 16)} is waiting for review</h3>
-              <p className="muted">
-                The frozen selection is ready. Open it as a separate task to inspect preconditions
-                and confirmation.
-              </p>
+      <section className="home-stage" aria-label={t("overview.title")}>
+        <LichtjahrEmblem />
+
+        <div className="home-stage__status">
+          <span className="home-stage__kicker">{t("overview.metric.free")}</span>
+          <p className="home-stage__headline">{headline}</p>
+
+          {totalCapacity > 0 ? (
+            <div
+              className="home-horizon"
+              title={`${formatBytes(totalUsed)} / ${formatBytes(totalCapacity)} (${usedPct.toFixed(0)}%)`}
+              aria-hidden="true"
+            >
+              <span
+                className={`home-horizon__fill${usedPct >= 90 ? " is-danger" : usedPct >= 80 ? " is-warning" : ""}`}
+                style={{ width: `${usedPct}%` }}
+              />
             </div>
-            <Button variant="primary" onClick={onOpenReview}>
-              {t("overview.openReview")}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+          ) : null}
+        </div>
 
-      <section className="metric-band" aria-label="Workspace summary">
-        <button
-          type="button"
-          className="metric metric--interactive"
-          onClick={() => onOpenStorageAnalysis?.(driveC?.mountPoint ?? volumes[0]?.mountPoint, "categories")}
-        >
-          <span className="metric-label">{t("overview.metric.free")}</span>
-          <strong>{totalCapacity > 0 ? formatBytes(totalFree) : "—"}</strong>
-          <span className="metric-note">
-            {driveC
-              ? `Drive C: ${formatBytes(driveC.freeBytes)} free`
-              : `${volumes.length} ${volumes.length === 1 ? "volume" : "volumes"}`}
-          </span>
-        </button>
+        <div className="home-stage__actions">
+          <button type="button" className="bento-cta" onClick={onOpenScan}>
+            <span className="bento-cta__icon" aria-hidden="true">
+              {MenuIcons.sparkles}
+            </span>
+            <span>{t("action.startScan")}</span>
+          </button>
 
-        <button
-          type="button"
-          className="metric metric--interactive"
-          onClick={() => {
-            if (latestScan && onOpenHistoryScan) {
-              onOpenHistoryScan(latestScan.scanId);
-            } else {
-              onOpenScan();
-            }
-          }}
-        >
-          <span className="metric-label">{t("overview.metric.lastScan")}</span>
-          <strong>
-            {latestScan ? formatBytes(latestScan.candidateSummary.bytes) : t("overview.metric.noScanYet")}
-          </strong>
-          <span className="metric-note">
-            {latestScan
-              ? `${latestScan.candidateSummary.candidates} items · reopen scan`
-              : t("overview.metric.runScanHint")}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="metric metric--interactive"
-          onClick={() => onOpenSettingsExecution?.()}
-        >
-          <span className="metric-label">
-            {recycleBin ? t("overview.metric.executionMode") : t("overview.metric.quarantine")}
-          </span>
-          <strong>
-            {recycleBin
-              ? t("overview.metric.recycleBin")
-              : quarantineSummary && quarantineSummary.items > 0
-                ? formatBytes(quarantineSummary.bytes)
-                : t("overview.metric.empty")}
-          </strong>
-          <span className="metric-note">
-            {recycleBin
-              ? "restorable in Explorer"
-              : quarantineSummary && quarantineSummary.items > 0
-                ? `${quarantineSummary.items} item${quarantineSummary.items === 1 ? "" : "s"} · manage in Settings`
-                : "0 quarantined items"}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          className="metric metric--interactive"
-          onClick={onOpenRules}
-        >
-          <span className="metric-label">{t("overview.metric.rules")}</span>
-          <strong>
-            {enabledRuleCount} / {totalRuleCount}
-          </strong>
-          <span className="metric-note">
-            across {presets.length || info.presetCount} Regelwerk packs
-          </span>
-        </button>
+          {plan ? (
+            <div className="home-pending-pill" role="region" aria-label="Pending plan">
+              <span className="bento-pending__dot" aria-hidden="true" />
+              <span>{t("overview.pendingReview")}</span>
+              <span className="mono muted">{shortHash(plan.hash, 10)}</span>
+              <Button variant="ghost" size="sm" onClick={onOpenReview}>
+                {t("overview.openReview")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       {volumes.length > 0 ? (
-        <section className="section" aria-label="Disk storage">
-          <div className="panel-head">
-            <div>
-              <h3>{t("overview.drives.title")}</h3>
-            </div>
-            <div className="overview-disk-head-actions">
-              <span className="muted volume-summary-meta">
-                {formatBytes(totalFree)} {t("overview.drives.free")} / {formatBytes(totalCapacity)} ({volumes.length})
-              </span>
-              {onOpenStorageAnalysis ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onOpenStorageAnalysis(driveC?.mountPoint ?? volumes[0].mountPoint, "relocations")}
+        <section className="home-drives-grid" aria-label={t("overview.drives.title")}>
+          {volumes.map((volume) => {
+            const pct = Math.max(0, Math.min(100, volume.usedPercent));
+            const tone = pct >= 92 ? "is-danger" : pct >= 80 ? "is-warning" : "";
+            return (
+              <div
+                key={volume.mountPoint}
+                className="home-drive-card"
+                onDoubleClick={() => onOpenStorageAnalysis?.(volume.mountPoint, "categories")}
+                onContextMenu={(event) => {
+                  if (!onOpenStorageAnalysis) return;
+                  event.preventDefault();
+                  setContextMenu({
+                    x: event.clientX,
+                    y: event.clientY,
+                    items: [
+                      {
+                        id: "analyse",
+                        label: t("action.analyse"),
+                        icon: MenuIcons.drive,
+                        onSelect: () => onOpenStorageAnalysis(volume.mountPoint, "categories"),
+                      },
+                      {
+                        id: "relocations",
+                        label: t("overview.drives.relocationAdvice"),
+                        icon: MenuIcons.relocate,
+                        onSelect: () => onOpenStorageAnalysis(volume.mountPoint, "relocations"),
+                      },
+                    ],
+                  });
+                }}
+              >
+                <button
+                  type="button"
+                  className="home-drive-card__btn"
+                  aria-label={t("action.analyse")}
+                  title={`${volume.mountPoint}${volume.label ? ` ${volume.label}` : ""} · ${formatBytes(volume.freeBytes)} ${t("overview.drives.free")} (${pct.toFixed(0)}%)`}
+                  onClick={() => onOpenStorageAnalysis?.(volume.mountPoint, "categories")}
                 >
-                  {t("overview.drives.relocationAdvice")}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          <div className="volume-list">
-            {volumes.map((volume) => {
-              const pct = Math.max(0, Math.min(100, volume.usedPercent));
-              const fillTone =
-                pct >= 92
-                  ? "volume-bar__fill--danger"
-                  : pct >= 80
-                    ? "volume-bar__fill--warning"
-                    : "";
-
-              return (
-                <div className="volume-row" key={volume.mountPoint}>
-                  <div className="volume-row__head">
-                    <div className="volume-row__identity">
+                  <span className="home-drive-card__icon" aria-hidden="true">
+                    <DriveCardIcon tone={tone} />
+                  </span>
+                  <span className="home-drive-card__body">
+                    <span className="home-drive-card__top">
                       <strong className="mono">{volume.mountPoint}</strong>
-                      {volume.label ? <span>{volume.label}</span> : null}
-                      {volume.fileSystem ? <span className="pill">{volume.fileSystem}</span> : null}
-                    </div>
-                    <div className="volume-row__stats">
-                      <strong>{formatBytes(volume.freeBytes)} {t("overview.drives.free")}</strong>
-                      <span className="muted">
-                        {formatBytes(volume.usedBytes)} / {formatBytes(volume.totalBytes)} (
-                        {pct.toFixed(1)}%)
-                      </span>
-                      {onOpenStorageAnalysis ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => onOpenStorageAnalysis(volume.mountPoint, "categories")}
-                        >
-                          {t("action.analyse")}
-                        </Button>
+                      {volume.label ? (
+                        <span className="home-drive-card__label">{volume.label}</span>
                       ) : null}
-                    </div>
-                  </div>
-                  <div className="volume-bar" aria-hidden="true">
-                    <span
-                      className={`volume-bar__fill ${fillTone}`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                    </span>
+                    <span className="home-drive-card__bar" aria-hidden="true">
+                      <span className={`home-tile__bar-fill ${tone}`} style={{ width: `${pct}%` }} />
+                    </span>
+                    <span className="home-drive-card__sub">
+                      <strong>{formatBytes(volume.freeBytes)} {t("overview.drives.free")}</strong>
+                      <span className="muted"> · {pct.toFixed(0)}%</span>
+                    </span>
+                  </span>
+                </button>
+              </div>
+            );
+          })}
         </section>
       ) : null}
 
-      {recentScans.length > 0 ? (
-        <section className="section" aria-label="Recent scans">
-          <div className="panel-head">
-            <h3>{t("overview.recentScans")}</h3>
-            <Button variant="ghost" size="sm" onClick={onOpenScan}>
-              {t("action.newScan")}
-            </Button>
-          </div>
-          <div className="history-list">
-            {recentScans.slice(0, 3).map((scan) => (
-              <div key={scan.scanId} className="history-row">
-                <div className="history-row__identity">
-                  <span className="mono">{scan.scanId}</span>
-                  <span className="muted">{formatDateTime(scan.startedAt)}</span>
-                </div>
-                <div className="history-row__meta">
-                  <Badge tone="neutral">
-                    {scan.candidateSummary.candidates} items ·{" "}
-                    {formatBytes(scan.candidateSummary.bytes)}
-                  </Badge>
-                  {onOpenHistoryScan ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => onOpenHistoryScan(scan.scanId)}
-                    >
-                      {t("action.reopen")}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <section className="section overview-workflow-disclosure">
-        <div className="panel-head">
-          <button
-            type="button"
-            className="overview-disclosure-btn"
-            aria-expanded={showWorkflow}
-            onClick={() => setShowWorkflow((open) => !open)}
-          >
-            <span>{showWorkflow ? "▾" : "▸"} {t("overview.howItWorks")}</span>
-          </button>
-          <Button variant="ghost" size="sm" onClick={onOpenRules}>
-            {t("overview.manageRules")}
-          </Button>
-        </div>
-        {showWorkflow ? (
-          <div className="steps">
-            {workflow.map((item) => (
-              <div className="step" key={item.step}>
-                <div className="step__head">
-                  <span className="step__index">{item.step}</span>
-                  <strong>{item.title}</strong>
-                  <span className={`step__dot step__dot--${item.tone}`} aria-hidden="true" />
-                </div>
-                <p className="muted">{item.detail}</p>
-              </div>
-            ))}
-          </div>
-        ) : null}
-      </section>
-    </>
+      <ContextMenu state={contextMenu} onClose={() => setContextMenu(null)} />
+    </div>
   );
 }

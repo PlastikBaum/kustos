@@ -14,10 +14,12 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     await user.click(screen.getByRole("button", { name: "Analyse" }));
 
     expect(await screen.findByRole("heading", { name: "Disk Storage Analysis" })).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Analyse drive" }));
     expect(await screen.findByText("Program Files")).toBeTruthy();
 
     // Hand off folder to Regelwerk -> Custom rules -> New rule
-    await user.click(screen.getByRole("button", { name: "Rule" }));
+    await user.click(screen.getByRole("button", { name: "Actions for Program Files" }));
+    await user.click(screen.getByRole("menuitem", { name: "Rule" }));
     expect(await screen.findByRole("heading", { name: "Regelwerk rules" })).toBeTruthy();
 
     const testBtn = await screen.findByRole("button", { name: "Test rule (read-only)" });
@@ -32,7 +34,9 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
 
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    await user.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     await user.click(await screen.findByRole("button", { name: "Open execution" }));
 
     const restoreBtn = await screen.findByRole("button", { name: "Restore" });
@@ -54,7 +58,8 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
-    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Options" }));
+    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Profile" }));
 
     await user.click(screen.getByRole("button", { name: "Export profile…" }));
@@ -73,13 +78,16 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
 
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
     await user.click(screen.getByRole("button", { name: "Analyse" }));
+    await user.click(await screen.findByRole("button", { name: "Analyse drive" }));
     await screen.findByText("Executables & Libraries");
 
     await user.click(screen.getByRole("tab", { name: /Largest Files/i }));
-    await user.click(screen.getByRole("button", { name: "Inspect" }));
+    await user.click(screen.getAllByRole("button", { name: /^Actions for /i })[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Inspect" }));
     expect(await screen.findByText("Exact size")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Rule" }));
+    await user.click(screen.getAllByRole("button", { name: /^Actions for /i })[0]);
+    await user.click(screen.getByRole("menuitem", { name: "Rule" }));
     expect(await screen.findByRole("heading", { name: "Regelwerk rules" })).toBeTruthy();
     expect(await screen.findByLabelText(/Rule name/i)).toBeTruthy();
   });

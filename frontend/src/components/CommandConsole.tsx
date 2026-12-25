@@ -205,8 +205,7 @@ export default function CommandConsole({
               <div className="cmd-console__welcome">
                 <p className="cmd-console__welcome-title">{t("console.title")}</p>
                 <p className="muted">
-                  Type a command below to control Kustos without leaving the keyboard, or switch to{" "}
-                  <strong>Commands</strong> to browse every action.
+                  {t("console.welcomeBody")}
                 </p>
                 <div className="cmd-console__examples">
                   <button type="button" onClick={() => submit("status")}>
@@ -328,7 +327,7 @@ export default function CommandConsole({
             setHistoryIndex(-1);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Type command (Tab to complete, help for list)…"
+          placeholder={t("console.placeholder")}
           aria-label="Command console input"
           autoComplete="off"
           spellCheck={false}

@@ -60,7 +60,14 @@ export function Drawer({
             <h2 id={titleId}>{title}</h2>
             {description ? <p id={descriptionId}>{description}</p> : null}
           </div>
-          <Button variant="ghost" size="sm" aria-label="Close drawer" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="k-dialog__close"
+            aria-label="Close drawer"
+            title="Close (Esc)"
+            onClick={() => onOpenChange(false)}
+          >
             ×
           </Button>
         </header>
