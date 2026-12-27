@@ -81,6 +81,10 @@ func defaultRelocationSpecs() []relocationSpec {
 		return filepath.Join(append([]string{base}, elems...)...)
 	}
 
+	psWrap := func(target, action, label string) string {
+		return `New-Item -ItemType Directory -Force -Path "` + target + `" | Out-Null; ` + action + `; Write-Host "Done! ` + label + ` -> ` + target + `. Restart your terminal/app, then clean the old C: folder in Kustos." -ForegroundColor Green`
+	}
+
 	return []relocationSpec{
 		{
 			id:        "reloc.npm",
@@ -88,7 +92,7 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(localAppData, "npm-cache") },
 			targetSub: `Caches\npm-cache`,
 			envVar:    "NPM_CONFIG_CACHE",
-			cmdFn:     func(t string) string { return `npm config set cache "` + t + `"` },
+			cmdFn:     func(t string) string { return psWrap(t, `npm.cmd config set cache "`+t+`"`, "npm cache") },
 			rationale: "Moves future npm downloads off Drive C without breaking installed projects.",
 		},
 		{
@@ -97,7 +101,7 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(localAppData, "pnpm", "store") },
 			targetSub: `Caches\pnpm-store`,
 			envVar:    "PNPM_HOME",
-			cmdFn:     func(t string) string { return `pnpm config set store-dir "` + t + `"` },
+			cmdFn:     func(t string) string { return psWrap(t, `pnpm.cmd config set store-dir "`+t+`"`, "pnpm store") },
 			rationale: "Relocates pnpm's content-addressable package store to a larger drive.",
 		},
 		{
@@ -106,7 +110,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(localAppData, "pip", "Cache") },
 			targetSub: `Caches\pip`,
 			envVar:    "PIP_CACHE_DIR",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("PIP_CACHE_DIR", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("PIP_CACHE_DIR", "`+t+`", "User")`, "PIP_CACHE_DIR")
+			},
 			rationale: "Stores Python wheel downloads on another drive so Drive C stays clear.",
 		},
 		{
@@ -115,7 +121,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(localAppData, "uv", "cache") },
 			targetSub: `Caches\uv`,
 			envVar:    "UV_CACHE_DIR",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("UV_CACHE_DIR", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("UV_CACHE_DIR", "`+t+`", "User")`, "UV_CACHE_DIR")
+			},
 			rationale: "Redirects uv Python package caches off Drive C.",
 		},
 		{
@@ -124,7 +132,7 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, "go", "pkg", "mod") },
 			targetSub: `Caches\go-mod`,
 			envVar:    "GOMODCACHE",
-			cmdFn:     func(t string) string { return `go env -w GOMODCACHE="` + t + `"` },
+			cmdFn:     func(t string) string { return psWrap(t, `go env -w GOMODCACHE="`+t+`"`, "GOMODCACHE") },
 			rationale: "Moves downloaded Go modules off Drive C whilst keeping Go builds fast.",
 		},
 		{
@@ -133,7 +141,7 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(localAppData, "go-build") },
 			targetSub: `Caches\go-build`,
 			envVar:    "GOCACHE",
-			cmdFn:     func(t string) string { return `go env -w GOCACHE="` + t + `"` },
+			cmdFn:     func(t string) string { return psWrap(t, `go env -w GOCACHE="`+t+`"`, "GOCACHE") },
 			rationale: "Keeps Go's compiled build artefacts off the system drive.",
 		},
 		{
@@ -142,7 +150,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, ".cargo") },
 			targetSub: `Caches\cargo`,
 			envVar:    "CARGO_HOME",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("CARGO_HOME", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("CARGO_HOME", "`+t+`", "User")`, "CARGO_HOME")
+			},
 			rationale: "Relocates Rust crates and registry caches to a drive with more room.",
 		},
 		{
@@ -151,7 +161,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, ".gradle") },
 			targetSub: `Caches\gradle`,
 			envVar:    "GRADLE_USER_HOME",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("GRADLE_USER_HOME", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("GRADLE_USER_HOME", "`+t+`", "User")`, "GRADLE_USER_HOME")
+			},
 			rationale: "Moves JVM/Android Gradle wrapper and dependency caches off Drive C.",
 		},
 		{
@@ -160,7 +172,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, ".nuget", "packages") },
 			targetSub: `Caches\nuget-packages`,
 			envVar:    "NUGET_PACKAGES",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("NUGET_PACKAGES", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("NUGET_PACKAGES", "`+t+`", "User")`, "NUGET_PACKAGES")
+			},
 			rationale: "Relocates .NET NuGet packages without breaking project restores.",
 		},
 		{
@@ -169,7 +183,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, ".cache", "huggingface") },
 			targetSub: `AI-Caches\huggingface`,
 			envVar:    "HF_HOME",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("HF_HOME", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("HF_HOME", "`+t+`", "User")`, "HF_HOME")
+			},
 			rationale: "AI model weights often consume tens of gigabytes and are best stored on a secondary drive.",
 		},
 		{
@@ -178,7 +194,9 @@ func defaultRelocationSpecs() []relocationSpec {
 			pathFn:    func() string { return joinIf(userProfile, ".ollama", "models") },
 			targetSub: `AI-Caches\ollama-models`,
 			envVar:    "OLLAMA_MODELS",
-			cmdFn:     func(t string) string { return `[Environment]::SetEnvironmentVariable("OLLAMA_MODELS", "` + t + `", "User")` },
+			cmdFn: func(t string) string {
+				return psWrap(t, `[Environment]::SetEnvironmentVariable("OLLAMA_MODELS", "`+t+`", "User")`, "OLLAMA_MODELS")
+			},
 			rationale: "Local LLM weights grow quickly and can be relocated safely via OLLAMA_MODELS.",
 		},
 	}

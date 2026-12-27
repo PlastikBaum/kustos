@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { exportScanCandidatesCSV, exportScanCandidatesJSON } from "../../lib/export";
 import {
   translatePresetName,
   translateRisk,
   translateRuleName,
-  translateStatus,
   useI18n,
 } from "../../lib/i18n";
 import {
@@ -14,17 +14,22 @@ import {
   Checkbox,
   ContextMenu,
   Dialog,
+  DockWorkbench,
   Drawer,
   EmptyState,
   Input,
   Menu,
   MenuIcons,
+  NodeDotRail,
   PathDisplay,
   Progress,
+  TaskProgress,
   Select,
   VirtualList,
   type BadgeTone,
   type ContextMenuState,
+  type DockLayoutState,
+  type DotRailNode,
   type MenuItem,
 } from "../../components/ui";
 import {
@@ -35,7 +40,9 @@ import {
   type Plan,
   type PolicyRule,
   type PresetSummary,
+  type QuickCleanResult,
   type ScanPage as ScanPageResult,
+  type SystemGiant,
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime } from "../../lib/format";
 import { hasBlockingDialogOpen, isEditableTarget } from "../../lib/keybindings";
@@ -52,8 +59,22 @@ type Props = {
   onOpenRules?: () => void;
   initialScanId?: string | null;
   onScanStarted?: (scanId: string) => void;
+  onBusyChange?: (busy: boolean) => void;
   onNewScanTab?: () => void;
   active?: boolean;
+  uiMode?: "everyday" | "power";
+  safeCleanupMode?: "direct" | "quarantine";
+  systemGiants?: SystemGiant[];
+  dockLayout?: string;
+  onDockLayoutChange?: (nextJson: string) => void;
+  onAfterQuickClean?: () => void;
+};
+
+const DEFAULT_SCAN_DOCK: DockLayoutState = {
+  left: ["domains", "giants", "inspector"],
+  right: [],
+  top: [],
+  bottom: [],
 };
 
 function riskTone(risk: Risk): BadgeTone {
@@ -68,19 +89,6 @@ function riskTone(risk: Risk): BadgeTone {
       return "protected";
     default:
       return "neutral";
-  }
-}
-
-function statusTone(status: ScanStatus): BadgeTone {
-  switch (status) {
-    case ScanStatus.ScanStatusCompleted:
-      return "success";
-    case ScanStatus.ScanStatusCancelled:
-      return "warning";
-    case ScanStatus.ScanStatusFailed:
-      return "danger";
-    default:
-      return "info";
   }
 }
 
@@ -109,8 +117,15 @@ export default function ScanPage({
   onOpenRules,
   initialScanId = null,
   onScanStarted,
+  onBusyChange,
   onNewScanTab,
   active = true,
+  uiMode = "power",
+  safeCleanupMode = "direct",
+  systemGiants = [],
+  dockLayout = "",
+  onDockLayoutChange,
+  onAfterQuickClean,
 }: Props) {
   const { locale, t } = useI18n();
   const [selectedPresets, setSelectedPresets] = useState<Set<string>>(() => {
@@ -121,7 +136,18 @@ export default function ScanPage({
   const [scanId, setScanId] = useState<string | null>(initialScanId);
   const [scanTab, setScanTab] = useState<"candidates" | "quick">("candidates");
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [hiddenPanels, setHiddenPanels] = useState<Set<string>>(() => new Set());
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  const [filterPopoverPos, setFilterPopoverPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const [activeDotIdx, setActiveDotIdx] = useState(0);
+  const filterTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
+  const [ageDaysFilter, setAgeDaysFilter] = useState<string>("0");
+  const [selectedOnlyFilter, setSelectedOnlyFilter] = useState(false);
   const [newScanOpen, setNewScanOpen] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [quickCleanBusy, setQuickCleanBusy] = useState(false);
+  const [quickCleanResult, setQuickCleanResult] = useState<QuickCleanResult | null>(null);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [page, setPage] = useState<ScanPageResult | null>(null);
   const [offset, setOffset] = useState(0);
@@ -136,6 +162,9 @@ export default function ScanPage({
   const [batchBusy, setBatchBusy] = useState<string | null>(null);
   const [tipIndex, setTipIndex] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [stalledSec, setStalledSec] = useState(0);
+  const lastProgressSigRef = useRef<string>("");
+  const lastProgressAtRef = useRef<number>(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [domainFilter, setDomainFilter] = useState<string>("all");
@@ -145,6 +174,44 @@ export default function ScanPage({
   const [sortBy, setSortBy] = useState<string>("default");
   const [copiedPath, setCopiedPath] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const scanScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!filterPopoverOpen) return;
+    const reposition = () => {
+      const btn = filterTriggerRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const popWidth = 332;
+      const popHeight = 360;
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - popWidth - 12));
+      const fitsBelow = rect.bottom + 6 + popHeight <= window.innerHeight - 12;
+      const top = fitsBelow ? rect.bottom + 6 : Math.max(12, rect.top - popHeight - 6);
+      setFilterPopoverPos({ top, left });
+    };
+    reposition();
+    const onDocDown = (ev: MouseEvent) => {
+      const target = ev.target as Node;
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(target) &&
+        (!filterTriggerRef.current || !filterTriggerRef.current.contains(target))
+      ) {
+        setFilterPopoverOpen(false);
+      }
+    };
+    const onDocKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setFilterPopoverOpen(false);
+    };
+    document.addEventListener("mousedown", onDocDown);
+    document.addEventListener("keydown", onDocKey);
+    window.addEventListener("resize", reposition);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("keydown", onDocKey);
+      window.removeEventListener("resize", reposition);
+    };
+  }, [filterPopoverOpen]);
   const [revealError, setRevealError] = useState<string | null>(null);
   const [showRulePreview, setShowRulePreview] = useState(false);
   const [cursorIndex, setCursorIndex] = useState<number>(-1);
@@ -164,6 +231,35 @@ export default function ScanPage({
 
   const running = page?.status === ScanStatus.ScanStatusRunning;
   const scanInFlight = scanId !== null && (page === null || running);
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
+  useEffect(() => {
+    onBusyChangeRef.current?.(scanInFlight);
+    return () => onBusyChangeRef.current?.(false);
+  }, [scanInFlight]);
+
+  const progressSig = `${page?.progress.files ?? 0}:${page?.progress.bytes ?? 0}:${page?.total ?? 0}`;
+  useEffect(() => {
+    if (!scanInFlight) {
+      setStalledSec(0);
+      lastProgressSigRef.current = "";
+      return;
+    }
+    if (progressSig !== lastProgressSigRef.current) {
+      lastProgressSigRef.current = progressSig;
+      lastProgressAtRef.current = Date.now();
+      setStalledSec(0);
+    }
+  }, [scanInFlight, progressSig]);
+
+  useEffect(() => {
+    if (!scanInFlight) return;
+    const id = window.setInterval(() => {
+      const gap = Math.floor((Date.now() - lastProgressAtRef.current) / 1000);
+      setStalledSec(gap);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [scanInFlight]);
   const completed = page?.status === ScanStatus.ScanStatusCompleted;
   const candidates = page?.candidates ?? [];
   const warnings = page?.summary.warnings ?? [];
@@ -459,6 +555,19 @@ export default function ScanPage({
       if (minBytes > 0 && candidate.size < minBytes) {
         return false;
       }
+      const minAgeDays = Number(ageDaysFilter) || 0;
+      if (minAgeDays > 0 && candidate.modified) {
+        const modMs = Date.parse(candidate.modified);
+        if (!Number.isNaN(modMs)) {
+          const cutoff = Date.now() - minAgeDays * 86_400_000;
+          if (modMs > cutoff) {
+            return false;
+          }
+        }
+      }
+      if (selectedOnlyFilter && !selectedIds.has(candidate.id)) {
+        return false;
+      }
       if (needle) {
         const pathMatch = candidate.path.toLowerCase().includes(needle);
         const ruleMatch = (candidate.ruleIds ?? []).some((id) =>
@@ -481,7 +590,7 @@ export default function ScanPage({
       return [...filtered].sort((a, b) => a.path.localeCompare(b.path));
     }
     return filtered;
-  }, [candidates, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, sortBy]);
+  }, [candidates, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, ageDaysFilter, selectedOnlyFilter, selectedIds, sortBy]);
 
   const selectedSummary = useMemo(() => {
     const selected = candidates.filter((candidate) => selectedIds.has(candidate.id));
@@ -1003,14 +1112,44 @@ export default function ScanPage({
       return;
     }
     setError(null);
+    setPlanError(null);
     setBuilding(true);
     try {
       const plan = await bridge.buildPlan({ scanId, selected: Array.from(selectedIds) });
       onPlanBuilt(plan);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setPlanError(errorMessage(cause));
     } finally {
       setBuilding(false);
+    }
+  };
+
+  const runQuickCleanSafe = async () => {
+    if (!scanId || quickCleanBusy) {
+      return;
+    }
+    setError(null);
+    setPlanError(null);
+    setQuickCleanResult(null);
+    setQuickCleanBusy(true);
+    try {
+      const selected = await bridge.selectScanCandidates({ scanId, risk: Risk.RiskSafe });
+      const ids = selected.ids ?? [];
+      if (ids.length === 0) {
+        setError(t("scan.quickClean.none"));
+        return;
+      }
+      const res = await bridge.quickCleanSafeCandidates(
+        scanId,
+        ids,
+        safeCleanupMode === "direct",
+      );
+      setQuickCleanResult(res);
+      onAfterQuickClean?.();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setQuickCleanBusy(false);
     }
   };
 
@@ -1179,16 +1318,90 @@ export default function ScanPage({
             </button>
           </div>
           <div className="scan-topbar__actions">
-            {scanTab === "candidates" && domainGroups.length > 0 ? (
-              <button
-                type="button"
-                className={`icon-action-btn${sidebarOpen ? " is-active" : ""}`}
-                aria-label={sidebarOpen ? t("scan.sidebar.hide") : t("scan.sidebar.show")}
-                title={sidebarOpen ? t("scan.sidebar.hide") : t("scan.sidebar.show")}
-                onClick={() => setSidebarOpen((open) => !open)}
+            {completed && (breakdown?.riskSafeBytes ?? 0) > 0 && uiMode === "everyday" ? (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={quickCleanBusy}
+                disabled={quickCleanBusy}
+                onClick={() => void runQuickCleanSafe()}
               >
-                {MenuIcons.sidebar}
-              </button>
+                {t("scan.quickClean.button", { size: formatBytes(breakdown?.riskSafeBytes ?? 0) })}
+              </Button>
+            ) : null}
+            {scanTab === "candidates" && domainGroups.length > 0 ? (
+              <Menu
+                align="right"
+                ariaLabel={t("dock.panelsMenu")}
+                label={MenuIcons.sidebar}
+                items={[
+                  {
+                    id: "panel-domains",
+                    label: `${!hiddenPanels.has("domains") && sidebarOpen ? "✓ " : ""}${t("dock.panel.domains")}`,
+                    onSelect: () => {
+                      setSidebarOpen(true);
+                      setHiddenPanels((prev) => {
+                        const next = new Set(prev);
+                        if (next.has("domains")) next.delete("domains");
+                        else next.add("domains");
+                        return next;
+                      });
+                    },
+                  },
+                  ...(systemGiants.length > 0
+                    ? [
+                        {
+                          id: "panel-giants",
+                          label: `${!hiddenPanels.has("giants") && sidebarOpen ? "✓ " : ""}${t("dock.panel.giants")}`,
+                          onSelect: () => {
+                            setSidebarOpen(true);
+                            setHiddenPanels((prev) => {
+                              const next = new Set(prev);
+                              if (next.has("giants")) next.delete("giants");
+                              else next.add("giants");
+                              return next;
+                            });
+                          },
+                        },
+                      ]
+                    : []),
+                  {
+                    id: "panel-inspector",
+                    label: `${!hiddenPanels.has("inspector") && sidebarOpen ? "✓ " : ""}${t("dock.panel.inspector")}`,
+                    onSelect: () => {
+                      setSidebarOpen(true);
+                      setHiddenPanels((prev) => {
+                        const next = new Set(prev);
+                        if (next.has("inspector")) next.delete("inspector");
+                        else next.add("inspector");
+                        return next;
+                      });
+                    },
+                  },
+                  {
+                    id: "panel-hide-all",
+                    label: sidebarOpen ? t("dock.panelsHideAll") : t("dock.panelsShowAll"),
+                    dividerBefore: true,
+                    onSelect: () => {
+                      if (sidebarOpen) {
+                        setSidebarOpen(false);
+                      } else {
+                        setSidebarOpen(true);
+                        setHiddenPanels(new Set());
+                      }
+                    },
+                  },
+                  {
+                    id: "panel-reset",
+                    label: t("activity.resetDock"),
+                    onSelect: () => {
+                      setSidebarOpen(true);
+                      setHiddenPanels(new Set());
+                      onDockLayoutChange?.("");
+                    },
+                  },
+                ]}
+              />
             ) : null}
             {warnings.length > 0 ? (
               <button
@@ -1231,49 +1444,75 @@ export default function ScanPage({
       ) : null}
 
       {!scanId ? (
-      <section className="section">
-        <div className="panel-head">
-          <div>
-            <p className="eyebrow">{t("scan.kicker")}</p>
-            <h3>{t("scan.title")}</h3>
+      <section className="section scan-setup-section">
+        <div className="scan-setup-bar">
+          <div className="scan-setup-bar__title">
+            <span className="seg-dot seg-dot--safe" aria-hidden="true" />
+            <h3>{t("scan.setupTitle")}</h3>
+            <span className="sr-only">{t("scan.kicker")}</span>
           </div>
-          <Badge tone={page ? statusTone(page.status) : "neutral"}>
-            {page ? translateStatus(locale, page.status) : t("scan.notStarted")}
-          </Badge>
+          <span className="mono muted" style={{ fontSize: "0.78rem" }}>
+            {selectedPresets.size} / {presets.length}
+          </span>
         </div>
-        <p className="muted panel-intro">
-          {t("scan.intro")}
-        </p>
 
-        <div className="preset-choice-grid" aria-label="Preset selection">
+        <div className="scan-target-list" aria-label="Preset selection">
           {presets.map((preset) => {
             const packRules = policyRules
               ? policyRules.filter((rule) => rule.presetId === preset.id)
               : null;
             const packEnabled = packRules ? packRules.filter((rule) => rule.enabled).length : null;
-            const description =
+            const countLabel =
               packRules && packEnabled !== null
-                ? `${preset.id} · ${t("scan.packEnabled", { enabled: packEnabled, total: packRules.length })}`
-                : `${preset.id} · ${t("scan.packRules", { count: preset.ruleCount })}`;
+                ? `${packEnabled}/${packRules.length}`
+                : `${preset.ruleCount}`;
+            const lowerId = preset.id.toLowerCase();
+            const targetIcon = lowerId.includes("dev")
+              ? MenuIcons.code
+              : lowerId.includes("office")
+                ? MenuIcons.briefcase
+                : lowerId.includes("core")
+                  ? MenuIcons.layers
+                  : MenuIcons.sliders;
+            const targetTags = lowerId.includes("dev")
+              ? ["Go", "npm", "pnpm", "VS Code", "pip"]
+              : lowerId.includes("office")
+                ? ["OneDrive", "Teams", "Office Logs"]
+                : lowerId.includes("core")
+                  ? ["Temp", "Chrome", "Edge", "Thumbnails", "CrashDumps"]
+                  : [preset.id];
             return (
-              <Checkbox
-                key={preset.id}
-                checked={selectedPresets.has(preset.id)}
-                disabled={starting || scanInFlight}
-                onCheckedChange={(checked) =>
-                  setSelectedPresets((previous) => {
-                    const next = new Set(previous);
-                    if (checked) {
-                      next.add(preset.id);
-                    } else {
-                      next.delete(preset.id);
-                    }
-                    return next;
-                  })
-                }
-                label={translatePresetName(locale, preset.id, preset.name)}
-                description={description}
-              />
+              <div key={preset.id} className="scan-target-row">
+                <Checkbox
+                  checked={selectedPresets.has(preset.id)}
+                  disabled={starting || scanInFlight}
+                  onCheckedChange={(checked) =>
+                    setSelectedPresets((previous) => {
+                      const next = new Set(previous);
+                      if (checked) {
+                        next.add(preset.id);
+                      } else {
+                        next.delete(preset.id);
+                      }
+                      return next;
+                    })
+                  }
+                  label={translatePresetName(locale, preset.id, preset.name)}
+                />
+                <span className="scan-target-row__icon" aria-hidden="true">
+                  {targetIcon}
+                </span>
+                <span className="scan-target-row__tags">
+                  {targetTags.map((tag) => (
+                    <span key={tag} className="scan-app-tag">
+                      {tag}
+                    </span>
+                  ))}
+                </span>
+                <span className="mono faint scan-target-row__count">
+                  {t("scan.packRules", { count: countLabel })}
+                </span>
+              </div>
             );
           })}
         </div>
@@ -1354,21 +1593,96 @@ export default function ScanPage({
           </Alert>
         ) : null}
         {scanInFlight ? (
-          <div className="scan-progress">
-            <Progress indeterminate label="Scan progress" />
-            <span className="muted">
-              {t("scan.stat.filesDirs", {
-                files: page?.progress.files ?? 0,
-                dirs: page?.progress.dirs ?? 0,
-              })} · {formatBytes(page?.progress.bytes ?? 0)}
-            </span>
-          </div>
+          <TaskProgress
+            title={t("scan.working")}
+            showTimer
+            meta={`${t("scan.stat.filesDirs", {
+              files: page?.progress.files ?? 0,
+              dirs: page?.progress.dirs ?? 0,
+            })} · ${formatBytes(page?.progress.bytes ?? 0)}`}
+            cancelLabel={t("scan.cancelScan")}
+            onCancel={() => void cancelScan()}
+          />
         ) : null}
       </section>
       ) : null}
 
       {scanId ? (
         <section className="section scan-results-section">
+          {quickCleanResult ? (
+            quickCleanResult.failed > 0 ? (
+              <div className="plan-error-recovery" role="alert">
+                <div>
+                  <strong>{t("cleanup.partialFailureTitle", { failed: quickCleanResult.failed })}</strong>
+                  <p className="muted" style={{ margin: "3px 0 0" }}>
+                    {t("cleanup.partialFailureDesc", {
+                      cleaned: quickCleanResult.cleaned.toLocaleString(locale),
+                      size: formatBytes(quickCleanResult.bytes),
+                    })}
+                  </p>
+                </div>
+                <div className="plan-error-recovery__actions">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={quickCleanBusy}
+                    onClick={() => void runQuickCleanSafe()}
+                  >
+                    {t("cleanup.retryFailed")}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setQuickCleanResult(null)}>
+                    {t("cleanup.skipContinue")}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Alert tone="success" title={t("scan.quickClean.doneTitle")}>
+                {t("scan.quickClean.doneDesc", {
+                  count: quickCleanResult.cleaned.toLocaleString(locale),
+                  size: formatBytes(quickCleanResult.bytes),
+                })}
+                {quickCleanResult.mode === "direct"
+                  ? ` · ${t("scan.quickClean.directNote")}`
+                  : ` · ${t("scan.quickClean.quarantineNote")}`}
+              </Alert>
+            )
+          ) : null}
+
+          {planError ? (
+            <div className="plan-error-recovery" role="alert">
+              <div>
+                <strong>{t("scan.planError.title")}</strong>
+                <p className="muted" style={{ margin: "3px 0 0" }}>{planError}</p>
+              </div>
+              <div className="plan-error-recovery__actions">
+                <Button size="sm" variant="primary" onClick={() => { setPlanError(null); void startScan(); }}>
+                  {t("scan.scanAgain")}
+                </Button>
+                <Button size="sm" onClick={() => void buildPlan()} disabled={building || selectedCount === 0}>
+                  {t("scan.planError.retry")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setSelectedIds(new Set());
+                    setSelectedByDomain({});
+                    setPlanError(null);
+                  }}
+                >
+                  {t("scan.planError.clearSelection")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void navigator.clipboard?.writeText(planError).catch(() => {})}
+                >
+                  {t("action.copy")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {error ? (
             <Alert tone="danger" title="Request failed">
               {error}
@@ -1387,6 +1701,32 @@ export default function ScanPage({
             };
             return (
               <div className="scan-stage" role="status" aria-live="polite">
+                {stalledSec >= 15 ? (
+                  <div className="plan-error-recovery" role="alert">
+                    <div>
+                      <strong>{t("stall.title", { seconds: stalledSec })}</strong>
+                      <p className="muted" style={{ margin: "3px 0 0" }}>{t("stall.desc")}</p>
+                    </div>
+                    <div className="plan-error-recovery__actions">
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          lastProgressAtRef.current = Date.now();
+                          setStalledSec(0);
+                        }}
+                      >
+                        {t("stall.keepWaiting")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void cancelScan()}
+                      >
+                        {t("stall.cancelTask")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="bento-card scan-stage-hero">
                   <div className="scan-stage-hero__emblem" aria-hidden="true">
                     <svg className="scan-stage-hero__ring" viewBox="0 0 64 64">
@@ -1472,107 +1812,256 @@ export default function ScanPage({
               </EmptyState>
             ) : (
               <div className="scan-workspace">
-                {sidebarOpen && domainGroups.length > 0 && candidateSummary ? (
-                  <aside className="scan-breakdown-rail" aria-label="Scan breakdown">
-                    <div className="scan-rail-summary">
-                      <div className="scan-rail-summary__row">
-                        <span className="muted">{t("scan.stat.candidateSize")}</span>
-                        <strong>{formatBytes(candidateSummary.bytes)}</strong>
-                      </div>
-                      <div className="scan-rail-summary__row">
-                        <span className="muted">{t("scan.stat.scanned")}</span>
-                        <span>{formatBytes(page?.summary.bytes ?? 0)}</span>
-                      </div>
-                      {breakdown && candidateSummary.bytes > 0 ? (
-                        <div className="composition-bar" aria-label="Matched size by risk">
-                          {[
-                            { key: "safe", bytes: breakdown.riskSafeBytes, label: translateRisk(locale, "safe") },
-                            { key: "caution", bytes: breakdown.riskCautionBytes, label: translateRisk(locale, "caution") },
-                            { key: "dangerous", bytes: breakdown.riskDangerousBytes, label: translateRisk(locale, "dangerous") },
-                            { key: "protected", bytes: breakdown.riskProtectedBytes, label: translateRisk(locale, "protected") },
-                          ]
-                            .filter((seg) => seg.bytes > 0)
-                            .map((seg) => (
-                              <span
-                                key={seg.key}
-                                className={`composition-bar__seg composition-bar__seg--${seg.key}`}
-                                style={{ width: `${(seg.bytes / candidateSummary.bytes) * 100}%` }}
-                                title={`${seg.label}: ${formatBytes(seg.bytes)} (${((seg.bytes / candidateSummary.bytes) * 100).toFixed(1)}%)`}
-                              />
-                            ))}
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <button
-                      type="button"
-                      className={`scan-rail-domain${domainFilter === "all" && ruleFilter === "all" ? " is-active" : ""}`}
-                      onClick={() => {
-                        setDomainFilter("all");
-                        setRuleFilter("all");
-                        setOffset(0);
-                      }}
-                    >
-                      <span className="scan-rail-domain__top">
-                        <span>{t("scan.sidebar.allDomains")}</span>
-                        <span className="scan-rail-domain__size">{candidateSummary.candidates}</span>
-                      </span>
-                    </button>
-
-                    {domainGroups.map((group) => {
-                      const share =
-                        candidateSummary.bytes > 0
-                          ? (group.bytes / candidateSummary.bytes) * 100
-                          : 0;
-                      const domainActive = domainFilter === group.domain && ruleFilter === "all";
-                      return (
-                        <div key={group.domain} className="scan-rail-group">
-                          <button
-                            type="button"
-                            className={`scan-rail-domain${domainActive ? " is-active" : ""}`}
-                            onClick={() =>
-                              selectDomainFilter(domainActive ? "all" : group.domain)
-                            }
-                          >
-                            <span className="scan-rail-domain__top">
-                              <span>{domainLabel(group.domain)}</span>
-                              <span className="scan-rail-domain__size">
-                                {formatBytes(group.bytes)}
-                              </span>
+                {uiMode === "everyday" && completed && domainGroups.length > 0 ? (
+                  <div className="everyday-scan-view">
+                    <div className="everyday-scan-list">
+                      {domainGroups.map((group) => (
+                        <div key={group.domain} className="everyday-scan-row">
+                          <div className="everyday-scan-row__info">
+                            <strong>{domainLabel(group.domain)}</strong>
+                            <span className="muted">
+                              {group.candidates.toLocaleString(locale)} {t("scan.stat.candidates").toLowerCase()}
                             </span>
-                            <span className="scan-rail-bar" aria-hidden="true">
-                              <span style={{ width: `${Math.max(3, share)}%` }} />
-                            </span>
-                          </button>
-                          <div className="scan-rail-rules">
-                            {group.rules.map((entry) => {
-                              const ruleActive = ruleFilter === entry.ruleId;
-                              return (
-                                <button
-                                  key={entry.ruleId}
-                                  type="button"
-                                  className={`scan-rail-rule${ruleActive ? " is-active" : ""}`}
-                                  title={`${entry.ruleId} · ${entry.candidates} · ${formatBytes(entry.bytes)}`}
-                                  onClick={() =>
-                                    selectRuleFilter(ruleActive ? "all" : entry.ruleId)
-                                  }
-                                >
-                                  <span className="mono scan-rail-rule__id">{entry.ruleId}</span>
-                                  <span className="scan-rail-rule__size">
-                                    {formatBytes(entry.bytes)}
-                                  </span>
-                                </button>
-                              );
-                            })}
+                          </div>
+                          <div className="everyday-scan-row__right">
+                            <strong className="mono">{formatBytes(group.bytes)}</strong>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                selectDomainFilter(group.domain);
+                                setScanTab("quick");
+                              }}
+                            >
+                              {t("action.inspect")}
+                            </Button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </aside>
-                ) : null}
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                <DockWorkbench
+                  defaultLayout={DEFAULT_SCAN_DOCK}
+                  layoutJson={dockLayout}
+                  onLayoutChange={onDockLayoutChange}
+                  onClosePanel={(pid) =>
+                    setHiddenPanels((prev) => {
+                      const next = new Set(prev);
+                      next.add(pid);
+                      return next;
+                    })
+                  }
+                  closePanelLabel={t("dock.panel.hide")}
+                  anchorLabels={{
+                    left: t("dock.anchor.left"),
+                    right: t("dock.anchor.right"),
+                    top: t("dock.anchor.top"),
+                    bottom: t("dock.anchor.bottom"),
+                  }}
+                  panels={
+                    (sidebarOpen && domainGroups.length > 0 && candidateSummary
+                      ? [
+                          {
+                            id: "domains",
+                            title: t("dock.panel.domains"),
+                            content: (
+                              <div className="scan-breakdown-rail scan-breakdown-rail--docked" aria-label="Scan breakdown">
+                                <div className="scan-rail-summary">
+                                  <div className="scan-rail-summary__row">
+                                    <span className="muted">{t("scan.stat.candidateSize")}</span>
+                                    <strong>{formatBytes(candidateSummary.bytes)}</strong>
+                                  </div>
+                                  <div className="scan-rail-summary__row">
+                                    <span className="muted">{t("scan.stat.scanned")}</span>
+                                    <span>{formatBytes(page?.summary.bytes ?? 0)}</span>
+                                  </div>
+                                  {breakdown && candidateSummary.bytes > 0 ? (
+                                    <div className="composition-bar" aria-label="Matched size by risk">
+                                      {[
+                                        { key: "safe", bytes: breakdown.riskSafeBytes, label: translateRisk(locale, "safe") },
+                                        { key: "caution", bytes: breakdown.riskCautionBytes, label: translateRisk(locale, "caution") },
+                                        { key: "dangerous", bytes: breakdown.riskDangerousBytes, label: translateRisk(locale, "dangerous") },
+                                        { key: "protected", bytes: breakdown.riskProtectedBytes, label: translateRisk(locale, "protected") },
+                                      ]
+                                        .filter((seg) => seg.bytes > 0)
+                                        .map((seg) => (
+                                          <span
+                                            key={seg.key}
+                                            className={`composition-bar__seg composition-bar__seg--${seg.key}`}
+                                            style={{ width: `${(seg.bytes / candidateSummary.bytes) * 100}%` }}
+                                            title={`${seg.label}: ${formatBytes(seg.bytes)} (${((seg.bytes / candidateSummary.bytes) * 100).toFixed(1)}%)`}
+                                          />
+                                        ))}
+                                    </div>
+                                  ) : null}
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className={`scan-rail-domain${domainFilter === "all" && ruleFilter === "all" ? " is-active" : ""}`}
+                                  onClick={() => {
+                                    setDomainFilter("all");
+                                    setRuleFilter("all");
+                                    setOffset(0);
+                                  }}
+                                >
+                                  <span className="scan-rail-domain__top">
+                                    <span>{t("scan.sidebar.allDomains")}</span>
+                                    <span className="scan-rail-domain__size">{candidateSummary.candidates}</span>
+                                  </span>
+                                </button>
+
+                                {domainGroups.map((group) => {
+                                  const share =
+                                    candidateSummary.bytes > 0
+                                      ? (group.bytes / candidateSummary.bytes) * 100
+                                      : 0;
+                                  const domainActive = domainFilter === group.domain && ruleFilter === "all";
+                                  return (
+                                    <div key={group.domain} className="scan-rail-group">
+                                      <button
+                                        type="button"
+                                        className={`scan-rail-domain${domainActive ? " is-active" : ""}`}
+                                        onClick={() =>
+                                          selectDomainFilter(domainActive ? "all" : group.domain)
+                                        }
+                                      >
+                                        <span className="scan-rail-domain__top">
+                                          <span>{domainLabel(group.domain)}</span>
+                                          <span className="scan-rail-domain__size">
+                                            {formatBytes(group.bytes)}
+                                          </span>
+                                        </span>
+                                        <span className="scan-rail-bar" aria-hidden="true">
+                                          <span style={{ width: `${Math.max(3, share)}%` }} />
+                                        </span>
+                                      </button>
+                                      <div className="scan-rail-rules">
+                                        {group.rules.map((entry) => {
+                                          const ruleActive = ruleFilter === entry.ruleId;
+                                          return (
+                                            <button
+                                              key={entry.ruleId}
+                                              type="button"
+                                              className={`scan-rail-rule${ruleActive ? " is-active" : ""}`}
+                                              title={`${entry.ruleId} · ${entry.candidates} · ${formatBytes(entry.bytes)}`}
+                                              onClick={() =>
+                                                selectRuleFilter(ruleActive ? "all" : entry.ruleId)
+                                              }
+                                            >
+                                              <span className="mono scan-rail-rule__id">{entry.ruleId}</span>
+                                              <span className="scan-rail-rule__size">
+                                                {formatBytes(entry.bytes)}
+                                              </span>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ),
+                          },
+                          ...(systemGiants.length > 0
+                            ? [
+                                {
+                                  id: "giants",
+                                  title: t("dock.panel.giants"),
+                                  content: (
+                                    <div className="giants-panel">
+                                      <p className="muted" style={{ fontSize: "0.76rem", margin: "0 0 8px" }}>
+                                        {t("dock.panel.giantsDesc")}
+                                      </p>
+                                      {systemGiants.map((giant) => (
+                                        <div key={giant.id} className="giant-row">
+                                          <div className="giant-row__head">
+                                            <strong>{giant.name}</strong>
+                                            <span className="mono">{formatBytes(giant.bytes)}</span>
+                                          </div>
+                                          <div className="mono faint" style={{ fontSize: "0.72rem" }}>
+                                            {giant.path}
+                                          </div>
+                                          <p className="muted" style={{ fontSize: "0.75rem", margin: "3px 0 0" }}>
+                                            {giant.guidance}
+                                          </p>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ),
+                                },
+                              ]
+                            : []),
+                          {
+                            id: "inspector",
+                            title: t("dock.panel.inspector"),
+                            content: (() => {
+                              const current =
+                                detail ??
+                                (cursorIndex >= 0 ? filteredCandidates[cursorIndex] : null) ??
+                                filteredCandidates[0] ??
+                                null;
+                              if (!current) {
+                                return <p className="muted" style={{ fontSize: "0.78rem" }}>{t("dock.panel.inspectorEmpty")}</p>;
+                              }
+                              return (
+                                <div className="inspector-panel">
+                                  <div className="inspector-panel__head">
+                                    <Badge tone={riskTone(current.risk)}>
+                                      {translateRisk(locale, current.risk)}
+                                    </Badge>
+                                    <strong className="mono">{formatBytes(current.size)}</strong>
+                                  </div>
+                                  <div className="inspector-panel__path mono" title={current.path}>
+                                    {current.path}
+                                  </div>
+                                  <dl className="inspector-panel__meta">
+                                    <div>
+                                      <dt>{t("scan.col.files")}</dt>
+                                      <dd className="mono">{current.files}</dd>
+                                    </div>
+                                    <div>
+                                      <dt>{t("scan.col.rules")}</dt>
+                                      <dd className="mono">{(current.ruleIds ?? []).join(", ") || "—"}</dd>
+                                    </div>
+                                    {current.modified ? (
+                                      <div>
+                                        <dt>{t("dock.panel.inspectorModified")}</dt>
+                                        <dd className="mono">{formatDateTime(current.modified)}</dd>
+                                      </div>
+                                    ) : null}
+                                    {(current.evidence ?? []).length > 0 ? (
+                                      <div>
+                                        <dt>{t("scan.drawer.evidence")}</dt>
+                                        <dd className="muted">{(current.evidence ?? []).join(" · ")}</dd>
+                                      </div>
+                                    ) : null}
+                                  </dl>
+                                  <div className="inspector-panel__actions">
+                                    <Button size="sm" onClick={() => void bridge.revealPath(current.path)}>
+                                      {t("storage.action.openFolder")}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => void navigator.clipboard?.writeText(current.path)}
+                                    >
+                                      {t("action.copy")}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })(),
+                          },
+                        ]
+                      : []
+                    ).filter((p) => !hiddenPanels.has(p.id))
+                  }
+                >
 
                 <div className="scan-table-pane">
-                  <div className="scan-filters" role="region" aria-label="Filter scan results">
+                  <div className="scan-filters scan-filters--compact" role="region" aria-label="Filter scan results">
                     <Input
                       aria-label="Filter candidates by path or rule"
                       placeholder={t("scan.filterPlaceholder")}
@@ -1581,52 +2070,215 @@ export default function ScanPage({
                       value={query}
                       onChange={(event) => applyFilter(() => setQuery(event.target.value))}
                     />
-                    <Select
-                      aria-label="Filter by risk"
-                      value={riskFilter}
-                      options={[
-                        { value: "all", label: t("filter.allRisks") },
-                        { value: Risk.RiskSafe, label: translateRisk(locale, Risk.RiskSafe) },
-                        { value: Risk.RiskCaution, label: translateRisk(locale, Risk.RiskCaution) },
-                        { value: Risk.RiskDangerous, label: translateRisk(locale, Risk.RiskDangerous) },
-                        { value: Risk.RiskProtected, label: translateRisk(locale, Risk.RiskProtected) },
-                      ]}
-                      onChange={(event) => selectRiskFilter(event.target.value)}
-                    />
-                    {!sidebarOpen || domainGroups.length === 0 ? (
-                      <Select
-                        aria-label="Filter by rule"
-                        value={ruleFilter}
-                        options={[
-                          { value: "all", label: t("filter.allRules") },
-                          ...availableRuleIds.map((id) => {
-                            const count = ruleCountMap.get(id);
-                            const bytes = ruleBytesMap.get(id);
-                            return {
-                              value: id,
-                              label:
-                                bytes !== undefined && count !== undefined
-                                  ? `${id} — ${formatBytes(bytes)} (${count})`
-                                  : count !== undefined
-                                    ? `${id} (${count})`
-                                    : id,
-                            };
-                          }),
-                        ]}
-                        onChange={(event) => selectRuleFilter(event.target.value)}
-                      />
-                    ) : null}
-                    <Select
-                      aria-label="Minimum size"
-                      value={minSizeFilter}
-                      options={[
-                        { value: "0", label: t("filter.anySize") },
-                        { value: String(1024 * 1024), label: "≥ 1 MB" },
-                        { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
-                        { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
-                      ]}
-                      onChange={(event) => applyFilter(() => setMinSizeFilter(event.target.value))}
-                    />
+                    <div className="filter-popover-anchor">
+                      {(() => {
+                        const activeFilterCount =
+                          (riskFilter !== "all" ? 1 : 0) +
+                          (minSizeFilter !== "0" ? 1 : 0) +
+                          (ruleFilter !== "all" ? 1 : 0) +
+                          (ageDaysFilter !== "0" ? 1 : 0) +
+                          (selectedOnlyFilter ? 1 : 0);
+                        return (
+                          <>
+                            <button
+                              ref={filterTriggerRef}
+                              type="button"
+                              className={`filter-popover-trigger${activeFilterCount > 0 || filterPopoverOpen ? " is-active" : ""}`}
+                              aria-expanded={filterPopoverOpen}
+                              aria-haspopup="dialog"
+                              onClick={() => setFilterPopoverOpen((open) => !open)}
+                            >
+                              {MenuIcons.sliders}
+                              <span>{t("filter.button")}</span>
+                              {activeFilterCount > 0 ? (
+                                <span className="filter-popover-trigger__badge">{activeFilterCount}</span>
+                              ) : null}
+                            </button>
+                            {filterPopoverOpen
+                              ? createPortal(
+                              <div
+                                ref={filterPopoverRef}
+                                className="filter-popover filter-popover--portal"
+                                role="dialog"
+                                aria-label={t("filter.button")}
+                                style={{ top: `${filterPopoverPos.top}px`, left: `${filterPopoverPos.left}px` }}
+                              >
+                                <div className="filter-popover__section">
+                                  <span className="filter-popover__label">{t("filter.presetsLabel")}</span>
+                                  <div className="filter-popover__chips">
+                                    <button
+                                      type="button"
+                                      className={`filter-chip${riskFilter === Risk.RiskSafe && minSizeFilter === String(10 * 1024 * 1024) ? " is-active" : ""}`}
+                                      onClick={() =>
+                                        applyFilter(() => {
+                                          const active = riskFilter === Risk.RiskSafe && minSizeFilter === String(10 * 1024 * 1024);
+                                          setRiskFilter(active ? "all" : Risk.RiskSafe);
+                                          setMinSizeFilter(active ? "0" : String(10 * 1024 * 1024));
+                                          setSortBy("size-desc");
+                                        })
+                                      }
+                                    >
+                                      {t("filter.preset.safeLarge")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`filter-chip${riskFilter === Risk.RiskSafe && minSizeFilter === "0" ? " is-active" : ""}`}
+                                      onClick={() =>
+                                        applyFilter(() => {
+                                          setRiskFilter(riskFilter === Risk.RiskSafe && minSizeFilter === "0" ? "all" : Risk.RiskSafe);
+                                          setMinSizeFilter("0");
+                                        })
+                                      }
+                                    >
+                                      {t("filter.preset.safeOnly")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`filter-chip${riskFilter === Risk.RiskCaution ? " is-active" : ""}`}
+                                      onClick={() =>
+                                        applyFilter(() => {
+                                          setRiskFilter(riskFilter === Risk.RiskCaution ? "all" : Risk.RiskCaution);
+                                        })
+                                      }
+                                    >
+                                      {t("filter.preset.cautionOnly")}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="filter-popover__section">
+                                  <span className="filter-popover__label">{t("scan.col.risk")}</span>
+                                  <div className="filter-popover__chips">
+                                    {[
+                                      { value: "all", label: t("filter.allRisks") },
+                                      { value: Risk.RiskSafe, label: translateRisk(locale, Risk.RiskSafe) },
+                                      { value: Risk.RiskCaution, label: translateRisk(locale, Risk.RiskCaution) },
+                                      { value: Risk.RiskDangerous, label: translateRisk(locale, Risk.RiskDangerous) },
+                                      { value: Risk.RiskProtected, label: translateRisk(locale, Risk.RiskProtected) },
+                                    ].map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        className={`filter-chip${riskFilter === opt.value ? " is-active" : ""}`}
+                                        onClick={() => selectRiskFilter(opt.value)}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="filter-popover__section">
+                                  <span className="filter-popover__label">{t("scan.col.size")}</span>
+                                  <div className="filter-popover__chips">
+                                    {[
+                                      { value: "0", label: t("filter.anySize") },
+                                      { value: String(1024 * 1024), label: "≥ 1 MB" },
+                                      { value: String(10 * 1024 * 1024), label: "≥ 10 MB" },
+                                      { value: String(100 * 1024 * 1024), label: "≥ 100 MB" },
+                                    ].map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        className={`filter-chip${minSizeFilter === opt.value ? " is-active" : ""}`}
+                                        onClick={() => applyFilter(() => setMinSizeFilter(opt.value))}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="filter-popover__section">
+                                  <span className="filter-popover__label">{t("filter.ageLabel")}</span>
+                                  <div className="filter-popover__chips">
+                                    {[
+                                      { value: "0", label: t("filter.ageAny") },
+                                      { value: "7", label: t("filter.age7d") },
+                                      { value: "30", label: t("filter.age30d") },
+                                      { value: "90", label: t("filter.age90d") },
+                                    ].map((opt) => (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        className={`filter-chip${ageDaysFilter === opt.value ? " is-active" : ""}`}
+                                        onClick={() => applyFilter(() => setAgeDaysFilter(opt.value))}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="filter-popover__section">
+                                  <span className="filter-popover__label">{t("filter.selectionLabel")}</span>
+                                  <div className="filter-popover__chips">
+                                    <button
+                                      type="button"
+                                      className={`filter-chip${!selectedOnlyFilter ? " is-active" : ""}`}
+                                      onClick={() => applyFilter(() => setSelectedOnlyFilter(false))}
+                                    >
+                                      {t("filter.selectionAll")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`filter-chip${selectedOnlyFilter ? " is-active" : ""}`}
+                                      onClick={() => applyFilter(() => setSelectedOnlyFilter(true))}
+                                    >
+                                      {t("filter.selectionOnly")} ({selectedIds.size})
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {(!sidebarOpen || hiddenPanels.has("domains") || domainGroups.length === 0) ? (
+                                  <div className="filter-popover__section">
+                                    <span className="filter-popover__label">{t("scan.col.rules")}</span>
+                                    <Select
+                                      aria-label="Filter by rule"
+                                      value={ruleFilter}
+                                      options={[
+                                        { value: "all", label: t("filter.allRules") },
+                                        ...availableRuleIds.map((id) => {
+                                          const count = ruleCountMap.get(id);
+                                          return {
+                                            value: id,
+                                            label: count !== undefined ? `${id} (${count})` : id,
+                                          };
+                                        }),
+                                      ]}
+                                      onChange={(event) => selectRuleFilter(event.target.value)}
+                                    />
+                                  </div>
+                                ) : null}
+
+                                <div className="filter-popover__foot">
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={!hasActiveFilters && ageDaysFilter === "0" && !selectedOnlyFilter}
+                                    onClick={() => {
+                                      setAgeDaysFilter("0");
+                                      setSelectedOnlyFilter(false);
+                                      clearFilters();
+                                    }}
+                                  >
+                                    {t("filter.clear")}
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="primary"
+                                    onClick={() => setFilterPopoverOpen(false)}
+                                  >
+                                    {t("action.done")}
+                                  </Button>
+                                </div>
+                              </div>,
+                              document.body,
+                            ) : null}
+                          </>
+                        );
+                      })()}
+                    </div>
                     <Select
                       aria-label="Sort candidates"
                       value={sortBy}
@@ -1638,74 +2290,38 @@ export default function ScanPage({
                       ]}
                       onChange={(event) => applyFilter(() => setSortBy(event.target.value))}
                     />
+                    <button
+                      type="button"
+                      className="sort-dir-btn"
+                      aria-label={t("filter.toggleSortDir")}
+                      title={t("filter.toggleSortDir")}
+                      onClick={() =>
+                        applyFilter(() =>
+                          setSortBy((cur) => (cur === "size-asc" ? "size-desc" : "size-asc")),
+                        )
+                      }
+                    >
+                      {sortBy === "size-asc" ? "↑" : "↓"}
+                    </button>
+                    {domainFilter !== "all" ? (
+                      <button
+                        type="button"
+                        className="filter-chip is-active"
+                        aria-label="Remove domain filter"
+                        onClick={() => selectDomainFilter("all")}
+                      >
+                        {domainLabel(domainFilter)} ×
+                      </button>
+                    ) : null}
                     {hasActiveFilters ? (
                       <Button variant="ghost" size="sm" onClick={clearFilters}>
                         {t("filter.clear")}
                       </Button>
                     ) : null}
+                    <span className="muted scan-filters__count">
+                      {filteredCandidates.length} / {total}
+                    </span>
                   </div>
-
-                  {(query.trim() !== "" ||
-                    riskFilter !== "all" ||
-                    minSizeFilter !== "0" ||
-                    (!sidebarOpen && (domainFilter !== "all" || ruleFilter !== "all"))) ? (
-                    <div className="active-filters" aria-label="Active filters">
-                      <span className="muted scan-filter-summary">
-                        Showing {filteredCandidates.length} of {total} matching item
-                        {total === 1 ? "" : "s"}
-                      </span>
-                      {domainFilter !== "all" ? (
-                        <button
-                          type="button"
-                          className="filter-chip"
-                          aria-label="Remove domain filter"
-                          onClick={() => selectDomainFilter("all")}
-                        >
-                          {domainLabel(domainFilter)} ×
-                        </button>
-                      ) : null}
-                      {query.trim() !== "" ? (
-                        <button
-                          type="button"
-                          className="filter-chip"
-                          aria-label="Remove search filter"
-                          onClick={() => applyFilter(() => setQuery(""))}
-                        >
-                          Search: {query.trim()} ×
-                        </button>
-                      ) : null}
-                      {riskFilter !== "all" ? (
-                        <button
-                          type="button"
-                          className="filter-chip"
-                          aria-label="Remove risk filter"
-                          onClick={() => selectRiskFilter("all")}
-                        >
-                          Risk: {translateRisk(locale, riskFilter)} ×
-                        </button>
-                      ) : null}
-                      {ruleFilter !== "all" ? (
-                        <button
-                          type="button"
-                          className="filter-chip"
-                          aria-label="Remove rule filter"
-                          onClick={() => selectRuleFilter("all")}
-                        >
-                          Rule: {ruleFilter} ×
-                        </button>
-                      ) : null}
-                      {minSizeFilter !== "0" ? (
-                        <button
-                          type="button"
-                          className="filter-chip"
-                          aria-label="Remove minimum size filter"
-                          onClick={() => applyFilter(() => setMinSizeFilter("0"))}
-                        >
-                          Size: ≥ {formatBytes(Number(minSizeFilter))} ×
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
 
                   {filteredCandidates.length === 0 ? (
                     <EmptyState
@@ -1716,7 +2332,20 @@ export default function ScanPage({
                       <Button onClick={clearFilters}>{t("filter.clear")}</Button>
                     </EmptyState>
                   ) : (
-                    <div className="data-table-wrap scan-table-scroll" aria-label="Scan candidates">
+                    <div className="scan-table-stage">
+                    <div
+                      ref={scanScrollRef}
+                      className="data-table-wrap scan-table-scroll"
+                      aria-label="Scan candidates"
+                      onScroll={(event) => {
+                        const el = event.currentTarget;
+                        const max = el.scrollHeight - el.clientHeight;
+                        if (max <= 0 || filteredCandidates.length === 0) return;
+                        const ratio = Math.max(0, Math.min(1, el.scrollTop / max));
+                        const approxIdx = Math.round(ratio * (filteredCandidates.length - 1));
+                        setActiveDotIdx(approxIdx);
+                      }}
+                    >
                       <table className="data-table">
                         <colgroup>
                           <col className="col-select" />
@@ -1754,6 +2383,7 @@ export default function ScanPage({
                             return (
                               <tr
                                 key={candidate.id}
+                                data-row-index={index}
                                 data-cursor={isCursor ? "true" : undefined}
                                 className={rowClass || undefined}
                                 onClick={() => setCursorIndex(index)}
@@ -1815,6 +2445,67 @@ export default function ScanPage({
                           })}
                         </tbody>
                       </table>
+                    </div>
+                    {(() => {
+                      const count = filteredCandidates.length;
+                      const maxDots = Math.min(7, count);
+                      const positionalNodes: DotRailNode[] =
+                        maxDots >= 2
+                          ? Array.from({ length: maxDots }, (_, slot) => {
+                              const idx =
+                                slot === maxDots - 1
+                                  ? count - 1
+                                  : Math.round((slot / (maxDots - 1)) * (count - 1));
+                              const item = filteredCandidates[idx];
+                              return {
+                                id: String(idx),
+                                label: `#${offset + idx + 1}`,
+                                meta: item ? formatBytes(item.size) : undefined,
+                              };
+                            })
+                          : [];
+                      const nearestNode =
+                        positionalNodes.length > 0
+                          ? positionalNodes.reduce((best, node) =>
+                              Math.abs(Number(node.id) - activeDotIdx) <
+                              Math.abs(Number(best.id) - activeDotIdx)
+                                ? node
+                                : best,
+                            )
+                          : null;
+                      return (
+                        <div className="scan-table-gutter">
+                          <NodeDotRail
+                            floating={false}
+                            ariaLabel={t("rail.positions")}
+                            topLabel={t("rail.jumpTop")}
+                            bottomLabel={t("rail.jumpBottom")}
+                            onScrollTop={() => {
+                              setActiveDotIdx(0);
+                              scanScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+                            }}
+                            onScrollBottom={() => {
+                              setActiveDotIdx(Math.max(0, count - 1));
+                              scanScrollRef.current?.scrollTo({
+                                top: scanScrollRef.current.scrollHeight,
+                                behavior: "smooth",
+                              });
+                            }}
+                            activeId={nearestNode?.id ?? null}
+                            nodes={positionalNodes}
+                            onSelect={(id) => {
+                              const targetIdx = Number(id);
+                              setActiveDotIdx(targetIdx);
+                              setCursorIndex(targetIdx);
+                              const rowEl = scanScrollRef.current?.querySelector<HTMLElement>(
+                                `tr[data-row-index="${targetIdx}"]`,
+                              );
+                              rowEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }}
+                          />
+                        </div>
+                      );
+                    })()}
                     </div>
                   )}
 
@@ -1898,6 +2589,8 @@ export default function ScanPage({
                     </div>
                   </div>
                 </div>
+                </DockWorkbench>
+                )}
               </div>
             )
           ) : null}

@@ -25,6 +25,14 @@ export interface AppearanceDTO {
     "wallpaperName"?: string;
     "wallpaperScrim": number;
     "wallpaperBlur": number;
+    "uiMode"?: string;
+    "modeChosen": boolean;
+    "controlStyle"?: string;
+    "density"?: string;
+    "safeCleanupMode"?: string;
+    "dockLayout"?: string;
+    "shortcuts"?: string;
+    "activityBarHidden"?: boolean;
     "persisted": boolean;
 }
 
@@ -440,6 +448,22 @@ export interface QuarantineSummary {
 }
 
 /**
+ * QuickCleanResult reports the outcome of a direct Safe-cache clean or
+ * duplicate-file quarantine action.
+ */
+export interface QuickCleanResult {
+    "cleaned": number;
+    "failed": number;
+    "bytes": number;
+
+    /**
+     * "direct" | "quarantine"
+     */
+    "mode": string;
+    "errors"?: string[] | null;
+}
+
+/**
  * RelocationSuggestion describes a heavy cache or package store currently on
  * the system drive along with a safe, user-controlled way to relocate it.
  */
@@ -585,6 +609,23 @@ export enum ScanStatus {
 };
 
 /**
+ * SystemGiant describes a large Windows system file or folder on Drive C
+ * (such as pagefile.sys or hiberfil.sys) that commonly explains missing space.
+ */
+export interface SystemGiant {
+    "id": string;
+    "name": string;
+    "path": string;
+    "bytes": number;
+
+    /**
+     * "virtual-memory" | "hibernation" | "windows-update" | "previous-os"
+     */
+    "kind": string;
+    "guidance": string;
+}
+
+/**
  * TrustedKeySummary is the UI-facing view of a locally trusted publisher key.
  */
 export interface TrustedKeySummary {
@@ -592,6 +633,42 @@ export interface TrustedKeySummary {
     "publisher": string;
     "fingerprint": string;
     "addedAt": string;
+}
+
+/**
+ * UpdateApplyResult reports the outcome of an atomic self-update.
+ */
+export interface UpdateApplyResult {
+    "applied": boolean;
+    "restarting": boolean;
+    "sha256"?: string;
+    "message"?: string;
+}
+
+/**
+ * UpdateCheckResult reports whether a newer Kustos release is available.
+ */
+export interface UpdateCheckResult {
+    "currentVersion": string;
+    "latestVersion": string;
+    "available": boolean;
+    "prerelease": boolean;
+    "releaseUrl"?: string;
+    "notes"?: string;
+    "assetName"?: string;
+    "assetSize"?: number;
+    "downloadUrl"?: string;
+    "checksumUrl"?: string;
+    "publishedAt"?: string;
+}
+
+/**
+ * UpdateSettingsDTO represents persisted in-app update preferences.
+ */
+export interface UpdateSettingsDTO {
+    "autoCheck": boolean;
+    "includePrereleases": boolean;
+    "mirrorUrl"?: string;
 }
 
 /**

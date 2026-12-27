@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"kustos/internal/app"
@@ -51,6 +53,11 @@ func (k *KustosService) CancelDiskAnalysis() error {
 	return k.service.CancelDiskAnalysis()
 }
 
+// CancelDuplicateScan requests cooperative cancellation of the active duplicate file scan.
+func (k *KustosService) CancelDuplicateScan() {
+	k.service.CancelDuplicateScan()
+}
+
 // RelocationSuggestions detects heavy caches on Drive C and suggests safe relocation commands.
 func (k *KustosService) RelocationSuggestions() ([]app.RelocationSuggestion, error) {
 	return k.service.RelocationSuggestions()
@@ -64,6 +71,26 @@ func (k *KustosService) OpenDataFolder() error {
 // RevealPath selects a local path in Windows Explorer.
 func (k *KustosService) RevealPath(path string) error {
 	return k.service.RevealPath(path)
+}
+
+// OpenPowerShell opens an interactive Windows PowerShell window without auto-running commands.
+func (k *KustosService) OpenPowerShell(dir string) error {
+	return k.service.OpenPowerShell(dir)
+}
+
+// SystemGiants inspects large Drive C system files (virtual memory, hibernation, update cache).
+func (k *KustosService) SystemGiants() []app.SystemGiant {
+	return k.service.SystemGiants()
+}
+
+// QuickCleanSafeCandidates removes strictly verified Safe scan items directly or to Quarantine.
+func (k *KustosService) QuickCleanSafeCandidates(scanID string, candidateIDs []string, directDelete bool) (app.QuickCleanResult, error) {
+	return k.service.QuickCleanSafeCandidates(context.Background(), scanID, candidateIDs, directDelete)
+}
+
+// QuarantineDuplicatePaths moves user-selected duplicate files into Kustos Quarantine.
+func (k *KustosService) QuarantineDuplicatePaths(paths []string) (app.QuickCleanResult, error) {
+	return k.service.QuarantineDuplicatePaths(context.Background(), paths)
 }
 
 // OnlineStatus returns the status of optional online account/sync features.
@@ -411,4 +438,24 @@ func (k *KustosService) ImportProfileBundle(srcPath string) (app.ProfileBundleSu
 // via the kernel EventSink. The token is single-use and must come from ConfirmPlan.
 func (k *KustosService) ExecutePlan(planID, token string) (app.ExecutionSummary, error) {
 	return k.service.ExecutePlan(planID, token)
+}
+
+// GetUpdateSettings returns persisted in-app update preferences.
+func (k *KustosService) GetUpdateSettings() app.UpdateSettingsDTO {
+	return k.service.GetUpdateSettings()
+}
+
+// SetUpdateSettings persists in-app update preferences.
+func (k *KustosService) SetUpdateSettings(input app.UpdateSettingsDTO) (app.UpdateSettingsDTO, error) {
+	return k.service.SetUpdateSettings(input)
+}
+
+// CheckForUpdate queries public GitHub Releases over anonymous HTTPS.
+func (k *KustosService) CheckForUpdate(includePrereleases bool) (app.UpdateCheckResult, error) {
+	return k.service.CheckForUpdate(includePrereleases)
+}
+
+// ApplyUpdate downloads, verifies SHA-256, atomically swaps the executable, and restarts Kustos.
+func (k *KustosService) ApplyUpdate(downloadURL, checksumURL string) (app.UpdateApplyResult, error) {
+	return k.service.ApplyUpdate(downloadURL, checksumURL)
 }

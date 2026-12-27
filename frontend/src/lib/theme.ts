@@ -2,6 +2,75 @@ import { DEFAULT_LOCALE, normalizeLocale, type Locale } from "./i18n";
 
 export type ThemeMode = "light" | "blush" | "dark";
 export type FontSizePreset = "compact" | "default" | "large" | "xlarge";
+export type UIMode = "everyday" | "power";
+export type ControlStyle = "sharp" | "soft" | "flat";
+export type DensityPreset = "compact" | "standard";
+export type SafeCleanupMode = "direct" | "quarantine";
+
+export type ShortcutMap = {
+  focusCmd: string;
+  toggleConsole: string;
+  newScan: string;
+  toggleRail: string;
+  openSettings: string;
+  refresh: string;
+};
+
+export const DEFAULT_SHORTCUTS: ShortcutMap = {
+  focusCmd: "Ctrl+Shift+P",
+  toggleConsole: "Ctrl+`",
+  newScan: "Ctrl+T",
+  toggleRail: "Ctrl+B",
+  openSettings: "Ctrl+,",
+  refresh: "Ctrl+R",
+};
+
+export function parseShortcuts(raw?: string): ShortcutMap {
+  if (!raw || !raw.trim()) {
+    return { ...DEFAULT_SHORTCUTS };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<ShortcutMap>;
+    return {
+      focusCmd: typeof parsed.focusCmd === "string" && parsed.focusCmd.trim() ? parsed.focusCmd.trim() : DEFAULT_SHORTCUTS.focusCmd,
+      toggleConsole: typeof parsed.toggleConsole === "string" && parsed.toggleConsole.trim() ? parsed.toggleConsole.trim() : DEFAULT_SHORTCUTS.toggleConsole,
+      newScan: typeof parsed.newScan === "string" && parsed.newScan.trim() ? parsed.newScan.trim() : DEFAULT_SHORTCUTS.newScan,
+      toggleRail: typeof parsed.toggleRail === "string" && parsed.toggleRail.trim() ? parsed.toggleRail.trim() : DEFAULT_SHORTCUTS.toggleRail,
+      openSettings: typeof parsed.openSettings === "string" && parsed.openSettings.trim() ? parsed.openSettings.trim() : DEFAULT_SHORTCUTS.openSettings,
+      refresh: typeof parsed.refresh === "string" && parsed.refresh.trim() ? parsed.refresh.trim() : DEFAULT_SHORTCUTS.refresh,
+    };
+  } catch {
+    return { ...DEFAULT_SHORTCUTS };
+  }
+}
+
+export function formatKeyCombo(event: KeyboardEvent | React.KeyboardEvent): string | null {
+  if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
+    return null;
+  }
+  const parts: string[] = [];
+  if (event.ctrlKey || event.metaKey) parts.push("Ctrl");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey) parts.push("Shift");
+
+  let key = event.key;
+  if (event.code === "Backquote") {
+    key = "`";
+  } else if (event.code && /^Key([A-Z])$/.test(event.code)) {
+    key = event.code.slice(3);
+  } else if (event.code && /^Digit([0-9])$/.test(event.code)) {
+    key = event.code.slice(5);
+  } else if (key.length === 1) {
+    key = key.toUpperCase();
+  }
+  parts.push(key);
+  return parts.join("+");
+}
+
+export function matchesShortcut(event: KeyboardEvent, binding: string): boolean {
+  const combo = formatKeyCombo(event);
+  return combo !== null && combo.toLowerCase() === binding.trim().toLowerCase();
+}
 
 export type ThemeConfig = {
   mode: ThemeMode;
@@ -12,6 +81,14 @@ export type ThemeConfig = {
   wallpaperName: string | null;
   wallpaperScrim: number; // 0.40 to 0.92
   wallpaperBlur: number; // 0 to 18 px
+  uiMode: UIMode;
+  modeChosen: boolean;
+  controlStyle: ControlStyle;
+  density: DensityPreset;
+  safeCleanupMode: SafeCleanupMode;
+  dockLayout: string;
+  shortcuts: string;
+  activityBarHidden: boolean;
 };
 
 export type AccentPreset = {
@@ -21,9 +98,9 @@ export type AccentPreset = {
 };
 
 export const THEME_MODES: { id: ThemeMode; label: string; previewBg: string; previewBorder: string }[] = [
-  { id: "light", label: "Light", previewBg: "#ffffff", previewBorder: "#d8d6d0" },
+  { id: "light", label: "Light", previewBg: "#f7f8fa", previewBorder: "#cdd4df" },
   { id: "blush", label: "Blush", previewBg: "#fdf5f7", previewBorder: "#e8cfd6" },
-  { id: "dark", label: "Dark", previewBg: "#111318", previewBorder: "#272c38" },
+  { id: "dark", label: "Dark", previewBg: "#1c1f25", previewBorder: "#3b4352" },
 ];
 
 export const FONT_SIZE_PRESETS: { id: FontSizePreset; label: string; px: number }[] = [
@@ -34,8 +111,8 @@ export const FONT_SIZE_PRESETS: { id: FontSizePreset; label: string; px: number 
 ];
 
 export const ACCENT_PRESETS: AccentPreset[] = [
+  { id: "steel", label: "Cobalt Blue", hex: "#2563eb" },
   { id: "prussian", label: "Prussian Indigo", hex: "#274c77" },
-  { id: "steel", label: "Steel Blue", hex: "#2563eb" },
   { id: "rose", label: "Blush Rose", hex: "#d4547c" },
   { id: "sage", label: "Sage", hex: "#2f855a" },
   { id: "violet", label: "Iris", hex: "#6d5ce7" },
@@ -46,15 +123,64 @@ export const ACCENT_PRESETS: AccentPreset[] = [
 export const DEFAULT_THEME: ThemeConfig = {
   mode: "light",
   fontSize: "default",
-  accent: "#274c77",
+  accent: "#2563eb",
   language: DEFAULT_LOCALE,
   wallpaperDataUrl: null,
   wallpaperName: null,
   wallpaperScrim: 0.72,
   wallpaperBlur: 0,
+  uiMode: "everyday",
+  modeChosen: false,
+  controlStyle: "sharp",
+  density: "compact",
+  safeCleanupMode: "direct",
+  dockLayout: "",
+  shortcuts: "",
+  activityBarHidden: false,
 };
 
 const STORAGE_KEY = "kustos.theme.v2";
+
+export function detectSystemLocale(): Locale {
+  try {
+    const candidates =
+      typeof navigator !== "undefined"
+        ? [...(navigator.languages ?? []), navigator.language].filter(Boolean)
+        : [];
+    for (const raw of candidates) {
+      const lower = raw.trim().toLowerCase();
+      if (lower.startsWith("zh")) return "zh-CN";
+      if (lower.startsWith("de")) return "de-DE";
+      if (lower.startsWith("ja")) return "ja-JP";
+      if (lower === "en-us") return "en-US";
+      if (lower.startsWith("en")) return "en-GB";
+    }
+  } catch {
+    // Fallback to default locale.
+  }
+  return DEFAULT_LOCALE;
+}
+
+export function detectSystemThemeMode(): ThemeMode {
+  try {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    }
+  } catch {
+    // Fallback to light mode.
+  }
+  return "light";
+}
+
+export function hasStoredTheme(): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
 
 function parseHex(hex: string): [number, number, number] {
   const clean = hex.trim().replace(/^#/, "");
@@ -116,6 +242,22 @@ function isValidFontSize(value: unknown): value is FontSizePreset {
   return value === "compact" || value === "default" || value === "large" || value === "xlarge";
 }
 
+function isValidUIMode(value: unknown): value is UIMode {
+  return value === "everyday" || value === "power";
+}
+
+function isValidControlStyle(value: unknown): value is ControlStyle {
+  return value === "sharp" || value === "soft" || value === "flat";
+}
+
+function isValidDensity(value: unknown): value is DensityPreset {
+  return value === "compact" || value === "standard";
+}
+
+function isValidSafeCleanupMode(value: unknown): value is SafeCleanupMode {
+  return value === "direct" || value === "quarantine";
+}
+
 export function loadTheme(): ThemeConfig {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -144,6 +286,16 @@ export function loadTheme(): ThemeConfig {
         typeof parsed.wallpaperBlur === "number" && Number.isFinite(parsed.wallpaperBlur)
           ? Math.max(0, Math.min(18, parsed.wallpaperBlur))
           : DEFAULT_THEME.wallpaperBlur,
+      uiMode: isValidUIMode(parsed.uiMode) ? parsed.uiMode : DEFAULT_THEME.uiMode,
+      modeChosen: Boolean(parsed.modeChosen),
+      controlStyle: isValidControlStyle(parsed.controlStyle) ? parsed.controlStyle : DEFAULT_THEME.controlStyle,
+      density: isValidDensity(parsed.density) ? parsed.density : DEFAULT_THEME.density,
+      safeCleanupMode: isValidSafeCleanupMode(parsed.safeCleanupMode)
+        ? parsed.safeCleanupMode
+        : DEFAULT_THEME.safeCleanupMode,
+      dockLayout: typeof parsed.dockLayout === "string" ? parsed.dockLayout : "",
+      shortcuts: typeof parsed.shortcuts === "string" ? parsed.shortcuts : "",
+      activityBarHidden: Boolean(parsed.activityBarHidden),
     };
   } catch {
     return { ...DEFAULT_THEME };
@@ -168,6 +320,14 @@ export function normalizeTheme(partial: {
   wallpaperName?: string | null;
   wallpaperScrim?: number;
   wallpaperBlur?: number;
+  uiMode?: string;
+  modeChosen?: boolean;
+  controlStyle?: string;
+  density?: string;
+  safeCleanupMode?: string;
+  dockLayout?: string;
+  shortcuts?: string;
+  activityBarHidden?: boolean;
 }): ThemeConfig {
   return {
     mode: isValidMode(partial.mode) ? partial.mode : DEFAULT_THEME.mode,
@@ -193,6 +353,16 @@ export function normalizeTheme(partial: {
       typeof partial.wallpaperBlur === "number" && Number.isFinite(partial.wallpaperBlur)
         ? Math.max(0, Math.min(18, partial.wallpaperBlur))
         : DEFAULT_THEME.wallpaperBlur,
+    uiMode: isValidUIMode(partial.uiMode) ? partial.uiMode : DEFAULT_THEME.uiMode,
+    modeChosen: Boolean(partial.modeChosen),
+    controlStyle: isValidControlStyle(partial.controlStyle) ? partial.controlStyle : DEFAULT_THEME.controlStyle,
+    density: isValidDensity(partial.density) ? partial.density : DEFAULT_THEME.density,
+    safeCleanupMode: isValidSafeCleanupMode(partial.safeCleanupMode)
+      ? partial.safeCleanupMode
+      : DEFAULT_THEME.safeCleanupMode,
+    dockLayout: typeof partial.dockLayout === "string" ? partial.dockLayout : "",
+    shortcuts: typeof partial.shortcuts === "string" ? partial.shortcuts : "",
+    activityBarHidden: Boolean(partial.activityBarHidden),
   };
 }
 
@@ -213,34 +383,40 @@ export function applyTheme(theme: ThemeConfig): void {
   const root = document.documentElement;
   const isDark = theme.mode === "dark";
   const rgb = parseHex(theme.accent);
-  const hoverRgb = isDark ? mixRgb(rgb, [255, 255, 255], 0.12) : mixRgb(rgb, [0, 0, 0], 0.1);
   const lum = relativeLuminance(rgb[0], rgb[1], rgb[2]);
+  const darkAccentRgb =
+    isDark && lum < 0.24 ? mixRgb(rgb, [145, 195, 255], 0.32) : rgb;
+  const effectiveAccent = isDark ? toHex(...darkAccentRgb) : theme.accent;
+  const hoverRgb = isDark
+    ? mixRgb(darkAccentRgb, [255, 255, 255], 0.14)
+    : mixRgb(rgb, [0, 0, 0], 0.1);
   const textTintRgb = isDark
-    ? lum < 0.28
-      ? mixRgb(rgb, [255, 255, 255], 0.38)
-      : rgb
+    ? mixRgb(darkAccentRgb, [255, 255, 255], 0.34)
     : lum > 0.38
-      ? mixRgb(rgb, [0, 0, 0], 0.25)
+      ? mixRgb(rgb, [0, 0, 0], 0.22)
       : rgb;
   const onAccent = lum > 0.45 ? "#111316" : "#ffffff";
 
   root.dataset.theme = theme.mode;
+  root.dataset.uiMode = theme.uiMode;
+  root.dataset.style = theme.controlStyle;
+  root.dataset.density = theme.density;
 
   const fontPreset = FONT_SIZE_PRESETS.find((p) => p.id === theme.fontSize) ?? FONT_SIZE_PRESETS[1];
   root.style.setProperty("--font-base", `${fontPreset.px}px`);
 
-  root.style.setProperty("--accent", theme.accent);
-  root.style.setProperty("--theme-accent", theme.accent);
+  root.style.setProperty("--accent", effectiveAccent);
+  root.style.setProperty("--theme-accent", effectiveAccent);
   root.style.setProperty("--accent-hover", toHex(...hoverRgb));
   root.style.setProperty("--accent-text", toHex(...textTintRgb));
   root.style.setProperty("--accent-on", onAccent);
   root.style.setProperty(
     "--accent-soft",
-    `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${isDark ? 0.15 : 0.1})`,
+    `rgba(${Math.round(darkAccentRgb[0])}, ${Math.round(darkAccentRgb[1])}, ${Math.round(darkAccentRgb[2])}, ${isDark ? 0.18 : 0.11})`,
   );
   root.style.setProperty(
     "--ui-focus",
-    `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${isDark ? 0.58 : 0.45})`,
+    `rgba(${Math.round(darkAccentRgb[0])}, ${Math.round(darkAccentRgb[1])}, ${Math.round(darkAccentRgb[2])}, ${isDark ? 0.56 : 0.42})`,
   );
 
   if (theme.wallpaperDataUrl) {

@@ -605,6 +605,12 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     wallpaperName: "",
     wallpaperScrim: 0.72,
     wallpaperBlur: 0,
+    uiMode: "power",
+    modeChosen: true,
+    controlStyle: "sharp",
+    density: "compact",
+    safeCleanupMode: "direct",
+    dockLayout: "",
     persisted: true,
   });
   const setAppearanceSpy = vi.spyOn(bridge, "setAppearance").mockResolvedValue({
@@ -615,7 +621,52 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     wallpaperName: "",
     wallpaperScrim: 0.72,
     wallpaperBlur: 0,
+    uiMode: "power",
+    modeChosen: true,
+    controlStyle: "sharp",
+    density: "compact",
+    safeCleanupMode: "direct",
+    dockLayout: "",
     persisted: true,
+  });
+  vi.spyOn(bridge, "openPowerShell").mockResolvedValue(undefined);
+  vi.spyOn(bridge, "cancelDuplicateScan").mockResolvedValue(undefined);
+  vi.spyOn(bridge, "systemGiants").mockResolvedValue([]);
+  vi.spyOn(bridge, "quickCleanSafeCandidates").mockResolvedValue({
+    cleaned: 1,
+    failed: 0,
+    bytes: 1024,
+    mode: "direct",
+    errors: [],
+  });
+  vi.spyOn(bridge, "quarantineDuplicatePaths").mockResolvedValue({
+    cleaned: 1,
+    failed: 0,
+    bytes: 1024,
+    mode: "quarantine",
+    errors: [],
+  });
+  vi.spyOn(bridge, "getUpdateSettings").mockResolvedValue({
+    autoCheck: false,
+    includePrereleases: true,
+    mirrorUrl: "",
+  });
+  vi.spyOn(bridge, "setUpdateSettings").mockResolvedValue({
+    autoCheck: false,
+    includePrereleases: true,
+    mirrorUrl: "",
+  });
+  vi.spyOn(bridge, "checkForUpdate").mockResolvedValue({
+    currentVersion: "0.2.0-beta.2",
+    latestVersion: "0.2.0-beta.2",
+    available: false,
+    prerelease: true,
+  });
+  vi.spyOn(bridge, "applyUpdate").mockResolvedValue({
+    applied: true,
+    restarting: false,
+    sha256: "abc123",
+    message: "Updated",
   });
   return {
     infoSpy,

@@ -21,6 +21,7 @@ func colorRef(r, g, b uint32) *uint32 {
 }
 
 func main() {
+	appcore.CleanupPreviousExecutable()
 	if len(os.Args) == 3 && os.Args[1] == "--elevated-job" {
 		if err := appcore.RunElevationJob(os.Args[2]); err != nil {
 			log.Fatalf("run elevated job: %v", err)
@@ -59,14 +60,14 @@ func main() {
 	appearance := service.GetAppearance()
 	winState := service.GetWindowState()
 
-	bgColour := application.NewRGB(255, 255, 255)
+	bgColour := application.NewRGB(247, 248, 250)
 	winTheme := application.Light
 	switch appearance.Mode {
 	case "blush":
-		bgColour = application.NewRGB(255, 251, 252)
+		bgColour = application.NewRGB(248, 239, 242)
 		winTheme = application.Light
 	case "dark":
-		bgColour = application.NewRGB(20, 21, 23)
+		bgColour = application.NewRGB(28, 31, 37)
 		winTheme = application.Dark
 	}
 
@@ -89,14 +90,14 @@ func main() {
 			Theme: winTheme,
 			CustomTheme: application.ThemeSettings{
 				DarkModeActive: &application.WindowTheme{
-					TitleBarColour:  colorRef(16, 17, 19),
-					TitleTextColour: colorRef(236, 238, 241),
-					BorderColour:    colorRef(40, 44, 52),
+					TitleBarColour:  colorRef(23, 26, 32),
+					TitleTextColour: colorRef(226, 231, 240),
+					BorderColour:    colorRef(46, 52, 64),
 				},
 				DarkModeInactive: &application.WindowTheme{
-					TitleBarColour:  colorRef(16, 17, 19),
-					TitleTextColour: colorRef(152, 160, 170),
-					BorderColour:    colorRef(40, 44, 52),
+					TitleBarColour:  colorRef(23, 26, 32),
+					TitleTextColour: colorRef(154, 165, 182),
+					BorderColour:    colorRef(46, 52, 64),
 				},
 			},
 		},

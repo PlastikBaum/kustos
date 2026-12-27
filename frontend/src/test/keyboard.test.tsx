@@ -61,23 +61,43 @@ describe("bottom Vim command bar and docked Command Console", () => {
     expect(await screen.findByRole("heading", { name: "Regelwerk rules" })).toBeTruthy();
   });
 
-  it("toggles docked right-side Command Console with Ctrl+K and logs output", async () => {
+  it("toggles docked right-side Command Console with Ctrl+` and logs output", async () => {
     installMockBridge();
     render(<App />);
 
     await screen.findByRole("heading", { name: "Overview" });
 
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
     const consoleInput = await screen.findByLabelText("Command console input");
     fireEvent.change(consoleInput, { target: { value: "status" } });
     fireEvent.keyDown(consoleInput, { key: "Enter" });
 
     expect(await screen.findByText(/View: Overview/i)).toBeTruthy();
 
-    // Ctrl+K again closes the docked console
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    // Ctrl+` again closes the docked console
+    fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
     await waitFor(() => {
       expect(screen.queryByLabelText("Command console input")).toBeNull();
+    });
+  });
+
+  it("opens anchored CommandSearchBox dropdown on help without forcing open docked console", async () => {
+    installMockBridge();
+    render(<App />);
+
+    await screen.findByRole("heading", { name: "Overview" });
+
+    const searchBox = screen.getByRole("combobox", { name: /Search or run command/i });
+    fireEvent.focus(searchBox);
+    fireEvent.change(searchBox, { target: { value: "help" } });
+    fireEvent.keyDown(searchBox, { key: "Enter" });
+
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    expect(screen.queryByLabelText("Command console input")).toBeNull();
+
+    fireEvent.keyDown(searchBox, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("listbox")).toBeNull();
     });
   });
 
@@ -195,7 +215,7 @@ describe("bottom Vim command bar and docked Command Console", () => {
     await screen.findByRole("heading", { name: "Overview" });
 
     // Open docked Command Console
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true });
     const consoleInput = await screen.findByLabelText("Command console input");
     consoleInput.blur();
 

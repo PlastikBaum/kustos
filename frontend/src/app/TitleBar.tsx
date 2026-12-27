@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Menu, MenuIcons, type MenuItem } from "../components/ui";
+import CommandSearchBox from "../components/CommandSearchBox";
+import type { PaletteCommand } from "../lib/commands";
 import { windowControls } from "../lib/window";
 
 export type ChromeTab = {
@@ -11,7 +13,10 @@ export type ChromeTab = {
 };
 
 type Props = {
+  uiMode?: "everyday" | "power";
   brandMark?: ReactNode;
+  homeLabel?: string;
+  onGoHome?: () => void;
   tabs?: ChromeTab[];
   activeTabId?: string;
   onSelectTab?: (tabId: string) => void;
@@ -19,17 +24,29 @@ type Props = {
   breadcrumb?: string;
   canGoBack?: boolean;
   onBack?: () => void;
+  canGoForward?: boolean;
+  onForward?: () => void;
   onRefresh?: () => void;
   refreshLabel?: string;
+  activityBarHidden?: boolean;
+  onToggleActivityBar?: () => void;
+  sidebarToggleLabel?: string;
   consoleOpen?: boolean;
   consoleLabel?: string;
+  commandPlaceholder?: string;
+  commandInputRef?: RefObject<HTMLInputElement>;
+  commands?: PaletteCommand[];
+  onRunCommand?: (line: string) => void;
   onToggleConsole?: () => void;
   quarantineBadge?: string | null;
   quarantineTitle?: string;
   onOpenQuarantine?: () => void;
+  onOpenSettings?: () => void;
+  settingsLabel?: string;
   isDark?: boolean;
   themeLabel?: string;
   onToggleTheme?: () => void;
+  onRequestClose?: () => void;
   options: MenuItem[];
 };
 
@@ -44,37 +61,53 @@ function OptionsIcon() {
 }
 
 export default function TitleBar({
+  uiMode = "power",
   brandMark,
+  homeLabel = "Overview",
+  onGoHome,
   tabs = [],
   activeTabId,
   onSelectTab,
   onCloseTab,
   canGoBack = false,
   onBack,
+  canGoForward = false,
+  onForward,
   onRefresh,
   refreshLabel = "Refresh",
-  consoleOpen = false,
+  activityBarHidden = false,
+  onToggleActivityBar,
+  sidebarToggleLabel = "Show or hide sidebar",
   consoleLabel = "Search or run command…",
+  commandPlaceholder,
+  commandInputRef,
+  commands = [],
+  onRunCommand,
   onToggleConsole,
   quarantineBadge,
   quarantineTitle,
   onOpenQuarantine,
+  onOpenSettings,
+  settingsLabel = "Settings",
   isDark = false,
   themeLabel = "Toggle theme",
   onToggleTheme,
+  onRequestClose,
   options,
 }: Props) {
+  const isEveryday = uiMode === "everyday";
+
   const toggleMaximise = () => {
     void windowControls.toggleMaximise();
   };
 
   return (
     <header
-      className="chrome-header chrome-header--unified"
+      className={`chrome-header chrome-header--workbench${isEveryday ? " is-everyday" : ""}`}
       onDoubleClick={(event) => {
         if (
           (event.target as HTMLElement).closest(
-            ".chrome-tab, .chrome-tab-new, .unified-tools, .window-controls",
+            "button, input, .k-menu, .titlebar-cmd-field, .window-controls",
           )
         ) {
           return;
@@ -82,111 +115,88 @@ export default function TitleBar({
         toggleMaximise();
       }}
     >
-      <nav className="chrome-tabs chrome-tabs--unified" aria-label="Main navigation">
-        {tabs.map((tab) => {
-          const active = tab.id === activeTabId;
-          return (
-            <div
-              key={tab.id}
-              className={`chrome-tab chrome-tab--unified${active ? " is-active" : ""}${tab.pinned ? " is-pinned" : ""}`}
-              onMouseDown={(event) => {
-                if (event.button === 1 && !tab.pinned && onCloseTab) {
-                  event.preventDefault();
-                  onCloseTab(tab.id);
-                }
-              }}
+      <div className="titlebar-left-fixed">
+        <button
+          type="button"
+          className={`chrome-logo-btn${activeTabId === "home" ? " is-active" : ""}`}
+          aria-label={homeLabel}
+          title={homeLabel}
+          onClick={() => (onGoHome ? onGoHome() : onSelectTab?.("home"))}
+        >
+          {brandMark ?? <span className="mono">K</span>}
+        </button>
+
+        {onBack ? (
+          <div className="titlebar-nav-arrows">
+            <button
+              type="button"
+              className="titlebar-icon-btn"
+              aria-label="Back"
+              title={canGoBack ? "Back (Alt+Left)" : "No previous page"}
+              disabled={!canGoBack}
+              onClick={onBack}
             >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M10 3.5 5.5 8 10 12.5" />
+              </svg>
+            </button>
+            {onForward ? (
               <button
                 type="button"
-                className="chrome-tab__btn"
-                aria-current={active ? "page" : undefined}
-                aria-label={tab.pinned ? tab.label : undefined}
-                title={tab.label}
-                onClick={() => onSelectTab?.(tab.id)}
+                className="titlebar-icon-btn"
+                aria-label="Forward"
+                title={canGoForward ? "Forward (Alt+Right)" : "No next page"}
+                disabled={!canGoForward}
+                onClick={onForward}
               >
-                {tab.pinned && brandMark ? (
-                  <span className="chrome-tab__brand" aria-hidden="true">
-                    {brandMark}
-                  </span>
-                ) : (
-                  <>
-                    {tab.busy ? (
-                      <span className="scan-spinner chrome-tab__spinner" aria-hidden="true" />
-                    ) : tab.icon ? (
-                      <span className="chrome-tab__icon" aria-hidden="true">
-                        {tab.icon}
-                      </span>
-                    ) : null}
-                    <span className="chrome-tab__label">{tab.label}</span>
-                  </>
-                )}
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3.5 10.5 8 6 12.5" />
+                </svg>
               </button>
-              {!tab.pinned && onCloseTab ? (
-                <button
-                  type="button"
-                  className="chrome-tab__close"
-                  aria-label={`Close ${tab.label}`}
-                  title={`Close ${tab.label} (Ctrl+W)`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onCloseTab(tab.id);
-                  }}
-                >
-                  <svg viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="m3 3 6 6M9 3 3 9" />
-                  </svg>
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-      </nav>
+            ) : null}
+          </div>
+        ) : null}
+
+        {isEveryday ? (
+          <span className="titlebar-everyday-brand">Kustos</span>
+        ) : null}
+      </div>
+
+      {!isEveryday ? (
+        <div className="titlebar-center-fixed">
+          {onRunCommand || onToggleConsole ? (
+            <CommandSearchBox
+              commands={commands}
+              ariaLabel={consoleLabel}
+              placeholder={commandPlaceholder ?? consoleLabel}
+              inputRef={commandInputRef}
+              onExecute={(line) => {
+                if (onRunCommand) {
+                  onRunCommand(line);
+                } else if (onToggleConsole) {
+                  onToggleConsole();
+                }
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="unified-tools">
-        {onBack ? (
+        {!isEveryday && onToggleActivityBar ? (
           <button
             type="button"
-            className="titlebar-icon-btn"
-            aria-label="Back"
-            title={canGoBack ? "Back (Alt+Left)" : "No previous page"}
-            disabled={!canGoBack}
-            onClick={onBack}
+            className={`titlebar-icon-btn${!activityBarHidden ? " is-active" : ""}`}
+            aria-label={sidebarToggleLabel}
+            aria-pressed={!activityBarHidden}
+            title={`${sidebarToggleLabel} (Ctrl+B)`}
+            onClick={onToggleActivityBar}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M10 3.5 5.5 8 10 12.5" />
-            </svg>
+            {MenuIcons.sidebar}
           </button>
         ) : null}
-        {onToggleConsole ? (
-          <button
-            type="button"
-            className={`unified-cmd-chip${consoleOpen ? " is-active" : ""}`}
-            aria-label={consoleLabel}
-            title={`${consoleLabel} (Ctrl+K)`}
-            onClick={onToggleConsole}
-          >
-            <svg className="omnibox-pill__icon" viewBox="0 0 16 16" aria-hidden="true">
-              <circle cx="7" cy="7" r="4.5" />
-              <path d="m10.5 10.5 3 3" />
-            </svg>
-            <span className="titlebar__search-kbd" aria-hidden="true">
-              <kbd>Ctrl</kbd>
-              <kbd>K</kbd>
-            </span>
-          </button>
-        ) : null}
-        {quarantineBadge && onOpenQuarantine ? (
-          <button
-            type="button"
-            className="omnibox-quarantine-chip"
-            title={quarantineTitle}
-            onClick={onOpenQuarantine}
-          >
-            <span aria-hidden="true">{MenuIcons.shield}</span>
-            <span>{quarantineBadge}</span>
-          </button>
-        ) : null}
-        {onRefresh ? (
+
+        {!isEveryday && onRefresh ? (
           <button
             type="button"
             className="titlebar-icon-btn"
@@ -197,6 +207,7 @@ export default function TitleBar({
             {MenuIcons.refresh}
           </button>
         ) : null}
+
         {onToggleTheme ? (
           <button
             type="button"
@@ -217,7 +228,23 @@ export default function TitleBar({
             )}
           </button>
         ) : null}
-        <Menu ariaLabel="Options" label={<OptionsIcon />} items={options} />
+
+        {isEveryday && onOpenSettings ? (
+          <button
+            type="button"
+            className="titlebar-icon-btn"
+            aria-label={settingsLabel}
+            title={settingsLabel}
+            onClick={onOpenSettings}
+          >
+            {MenuIcons.settings}
+          </button>
+        ) : null}
+
+        {!isEveryday ? (
+          <Menu ariaLabel="Options" label={<OptionsIcon />} items={options} />
+        ) : null}
+
         <span className="titlebar__divider" aria-hidden="true" />
         <div className="window-controls">
           <button
@@ -247,7 +274,13 @@ export default function TitleBar({
             className="window-control window-control--close"
             aria-label="Close"
             title="Close"
-            onClick={() => void windowControls.close()}
+            onClick={() => {
+              if (onRequestClose) {
+                onRequestClose();
+              } else {
+                void windowControls.close();
+              }
+            }}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <path d="m4 4 8 8M12 4l-8 8" />

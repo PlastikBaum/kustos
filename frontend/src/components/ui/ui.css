@@ -812,6 +812,36 @@ input[type="range"]:focus-visible::-webkit-slider-thumb {
   background: var(--ui-backdrop);
 }
 
+.k-dialog-backdrop--floating {
+  background: rgba(15, 23, 42, 0.14);
+}
+
+:root[data-theme="dark"] .k-dialog-backdrop--floating {
+  background: rgba(8, 10, 14, 0.28);
+}
+
+.k-dialog--draggable .k-dialog__header {
+  cursor: grab;
+  user-select: none;
+}
+
+.k-dialog--draggable.is-dragging .k-dialog__header {
+  cursor: grabbing;
+}
+
+.k-dialog--floating {
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.24), 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+:root[data-theme="dark"] .k-dialog--floating {
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--border-strong);
+}
+
+.k-dialog--settings .k-dialog__body {
+  padding: 0;
+  overflow: hidden;
+}
+
 .k-dialog {
   width: min(100%, 580px);
   max-height: min(86vh, 780px);

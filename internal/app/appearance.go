@@ -23,7 +23,15 @@ type AppearanceDTO struct {
 	WallpaperName    string  `json:"wallpaperName,omitempty"`
 	WallpaperScrim   float64 `json:"wallpaperScrim"`
 	WallpaperBlur    int     `json:"wallpaperBlur"`
-	Persisted        bool    `json:"persisted"`
+	UIMode           string  `json:"uiMode,omitempty"`
+	ModeChosen       bool    `json:"modeChosen"`
+	ControlStyle     string  `json:"controlStyle,omitempty"`
+	Density          string  `json:"density,omitempty"`
+	SafeCleanupMode   string  `json:"safeCleanupMode,omitempty"`
+	DockLayout        string  `json:"dockLayout,omitempty"`
+	Shortcuts         string  `json:"shortcuts,omitempty"`
+	ActivityBarHidden bool    `json:"activityBarHidden,omitempty"`
+	Persisted         bool    `json:"persisted"`
 }
 
 // GetAppearance returns the user's persisted appearance settings (or defaults).
@@ -40,13 +48,19 @@ func (s *Service) GetAppearance() AppearanceDTO {
 	def := store.DefaultAppearanceSettings()
 	if saved == nil {
 		return AppearanceDTO{
-			Mode:           def.Mode,
-			FontSize:       def.FontSize,
-			Accent:         def.Accent,
-			Language:       def.Language,
-			WallpaperScrim: def.WallpaperScrim,
-			WallpaperBlur:  def.WallpaperBlur,
-			Persisted:      false,
+			Mode:            def.Mode,
+			FontSize:        def.FontSize,
+			Accent:          def.Accent,
+			Language:        def.Language,
+			WallpaperScrim:  def.WallpaperScrim,
+			WallpaperBlur:   def.WallpaperBlur,
+			UIMode:          def.UIMode,
+			ModeChosen:      def.ModeChosen,
+			ControlStyle:    def.ControlStyle,
+			Density:         def.Density,
+			SafeCleanupMode: def.SafeCleanupMode,
+			DockLayout:      def.DockLayout,
+			Persisted:       false,
 		}
 	}
 
@@ -85,6 +99,23 @@ func (s *Service) GetAppearance() AppearanceDTO {
 		}
 	}
 
+	uiMode := saved.UIMode
+	if !store.ValidUIMode(uiMode) {
+		uiMode = def.UIMode
+	}
+	controlStyle := saved.ControlStyle
+	if !store.ValidControlStyle(controlStyle) {
+		controlStyle = def.ControlStyle
+	}
+	density := saved.Density
+	if !store.ValidDensity(density) {
+		density = def.Density
+	}
+	safeCleanupMode := saved.SafeCleanupMode
+	if !store.ValidSafeCleanupMode(safeCleanupMode) {
+		safeCleanupMode = def.SafeCleanupMode
+	}
+
 	return AppearanceDTO{
 		Mode:             mode,
 		FontSize:         fontSize,
@@ -94,7 +125,15 @@ func (s *Service) GetAppearance() AppearanceDTO {
 		WallpaperName:    saved.WallpaperName,
 		WallpaperScrim:   scrim,
 		WallpaperBlur:    blur,
-		Persisted:        true,
+		UIMode:           uiMode,
+		ModeChosen:       saved.ModeChosen,
+		ControlStyle:     controlStyle,
+		Density:          density,
+		SafeCleanupMode:   safeCleanupMode,
+		DockLayout:        saved.DockLayout,
+		Shortcuts:         saved.Shortcuts,
+		ActivityBarHidden: saved.ActivityBarHidden,
+		Persisted:         true,
 	}
 }
 
@@ -162,15 +201,42 @@ func (s *Service) SetAppearance(input AppearanceDTO) (AppearanceDTO, error) {
 		}
 	}
 
+	uiMode := strings.TrimSpace(input.UIMode)
+	if !store.ValidUIMode(uiMode) {
+		uiMode = def.UIMode
+	}
+	controlStyle := strings.TrimSpace(input.ControlStyle)
+	if !store.ValidControlStyle(controlStyle) {
+		controlStyle = def.ControlStyle
+	}
+	density := strings.TrimSpace(input.Density)
+	if !store.ValidDensity(density) {
+		density = def.Density
+	}
+	safeCleanupMode := strings.TrimSpace(input.SafeCleanupMode)
+	if !store.ValidSafeCleanupMode(safeCleanupMode) {
+		safeCleanupMode = def.SafeCleanupMode
+	}
+	dockLayout := strings.TrimSpace(input.DockLayout)
+	shortcuts := strings.TrimSpace(input.Shortcuts)
+
 	s.settings.Appearance = &store.AppearanceSettings{
-		Mode:           mode,
-		FontSize:       fontSize,
-		Accent:         accent,
-		Language:       language,
-		WallpaperFile:  wallpaperFile,
-		WallpaperName:  wallpaperName,
-		WallpaperScrim: scrim,
-		WallpaperBlur:  blur,
+		Mode:              mode,
+		FontSize:          fontSize,
+		Accent:            accent,
+		Language:          language,
+		WallpaperFile:     wallpaperFile,
+		WallpaperName:     wallpaperName,
+		WallpaperScrim:    scrim,
+		WallpaperBlur:     blur,
+		UIMode:            uiMode,
+		ModeChosen:        input.ModeChosen,
+		ControlStyle:      controlStyle,
+		Density:           density,
+		SafeCleanupMode:   safeCleanupMode,
+		DockLayout:        dockLayout,
+		Shortcuts:         shortcuts,
+		ActivityBarHidden: input.ActivityBarHidden,
 	}
 
 	if s.settingsStore != nil {
@@ -180,15 +246,23 @@ func (s *Service) SetAppearance(input AppearanceDTO) (AppearanceDTO, error) {
 	}
 
 	return AppearanceDTO{
-		Mode:             mode,
-		FontSize:         fontSize,
-		Accent:           accent,
-		Language:         language,
-		WallpaperDataURL: input.WallpaperDataURL,
-		WallpaperName:    wallpaperName,
-		WallpaperScrim:   scrim,
-		WallpaperBlur:    blur,
-		Persisted:        true,
+		Mode:              mode,
+		FontSize:          fontSize,
+		Accent:            accent,
+		Language:          language,
+		WallpaperDataURL:  input.WallpaperDataURL,
+		WallpaperName:     wallpaperName,
+		WallpaperScrim:    scrim,
+		WallpaperBlur:     blur,
+		UIMode:            uiMode,
+		ModeChosen:        input.ModeChosen,
+		ControlStyle:      controlStyle,
+		Density:           density,
+		SafeCleanupMode:   safeCleanupMode,
+		DockLayout:        dockLayout,
+		Shortcuts:         shortcuts,
+		ActivityBarHidden: input.ActivityBarHidden,
+		Persisted:         true,
 	}, nil
 }
 
@@ -198,7 +272,19 @@ func (s *Service) GetWindowState() store.WindowSettings {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 
-	state := store.WindowSettings{Width: 1240, Height: 800, Maximised: false}
+	// Power User Mode opens maximised on first launch for comfortable multi-panel inspection;
+	// Everyday Mode starts in a nimble centred window. Once the user resizes or closes the
+	// window, their saved geometry & maximised preference is always respected.
+	isEveryday := s.settings.Appearance != nil && s.settings.Appearance.UIMode == "everyday"
+	state := store.WindowSettings{
+		Width:     1360,
+		Height:    840,
+		Maximised: !isEveryday,
+	}
+	if isEveryday {
+		state.Width = 1120
+		state.Height = 720
+	}
 	if s.settings.Window != nil {
 		if s.settings.Window.Width >= 960 {
 			state.Width = s.settings.Window.Width

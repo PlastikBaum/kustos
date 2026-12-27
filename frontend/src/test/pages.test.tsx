@@ -69,8 +69,8 @@ describe("application pages", () => {
     render(<ScanPage presets={samplePresets()} initialScanId="scan_ui" onPlanBuilt={vi.fn()} />);
     expect(await screen.findByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
 
-    await user.click(screen.getByLabelText("Filter by risk"));
-    await user.click(document.querySelector(`[role="option"][data-value="${Risk.RiskSafe}"]`) as HTMLElement);
+    await user.click(screen.getByRole("button", { name: /Filters/ }));
+    await user.click(screen.getByRole("button", { name: "Safe" }));
     expect(screen.getByRole("checkbox", { name: /cache\.bin/ })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /large\.tgz/ })).toBeNull();
 
@@ -79,11 +79,11 @@ describe("application pages", () => {
     expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /cache\.bin/ })).toBeNull();
 
-    await user.click(screen.getByLabelText("Minimum size"));
-    await user.click(document.querySelector(`[role="option"][data-value="${100 * 1024 * 1024}"]`) as HTMLElement);
+    await user.click(screen.getByRole("button", { name: /Filters/ }));
+    await user.click(screen.getByRole("button", { name: "≥ 100 MB" }));
     expect(screen.getByText("No items match these filters.")).toBeTruthy();
 
-    await user.click(screen.getByRole("button", { name: "Remove minimum size filter" }));
+    await user.click(screen.getByRole("button", { name: "Any size" }));
     expect(screen.getByRole("checkbox", { name: /large\.tgz/ })).toBeTruthy();
 
     await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);

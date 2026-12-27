@@ -30,6 +30,13 @@ export function AnalyseVolume(mountPoint: string): $CancellablePromise<app$0.Dis
 }
 
 /**
+ * ApplyUpdate downloads, verifies SHA-256, atomically swaps the executable, and restarts Kustos.
+ */
+export function ApplyUpdate(downloadURL: string, checksumURL: string): $CancellablePromise<app$0.UpdateApplyResult> {
+    return $Call.ByID(2684599561, downloadURL, checksumURL);
+}
+
+/**
  * BuildPlan freezes selected candidates into an immutable plan.
  */
 export function BuildPlan(request: engine$0.PlanRequest): $CancellablePromise<domain$0.Plan> {
@@ -44,6 +51,13 @@ export function CancelDiskAnalysis(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelDuplicateScan requests cooperative cancellation of the active duplicate file scan.
+ */
+export function CancelDuplicateScan(): $CancellablePromise<void> {
+    return $Call.ByID(4050927774);
+}
+
+/**
  * CancelExecution requests cooperative cancellation of the active execution.
  */
 export function CancelExecution(): $CancellablePromise<void> {
@@ -55,6 +69,13 @@ export function CancelExecution(): $CancellablePromise<void> {
  */
 export function CancelScan(scanID: string): $CancellablePromise<void> {
     return $Call.ByID(4190152963, scanID);
+}
+
+/**
+ * CheckForUpdate queries public GitHub Releases over anonymous HTTPS.
+ */
+export function CheckForUpdate(includePrereleases: boolean): $CancellablePromise<app$0.UpdateCheckResult> {
+    return $Call.ByID(3710489154, includePrereleases);
 }
 
 /**
@@ -165,6 +186,13 @@ export function GetScanPage(request: app$0.ScanPageRequest): $CancellablePromise
 }
 
 /**
+ * GetUpdateSettings returns persisted in-app update preferences.
+ */
+export function GetUpdateSettings(): $CancellablePromise<app$0.UpdateSettingsDTO> {
+    return $Call.ByID(1337644684);
+}
+
+/**
  * ImportProfileBundle validates and imports settings and custom rules from a JSON file.
  */
 export function ImportProfileBundle(srcPath: string): $CancellablePromise<app$0.ProfileBundleSummary> {
@@ -263,6 +291,13 @@ export function OpenDataFolder(): $CancellablePromise<void> {
 }
 
 /**
+ * OpenPowerShell opens an interactive Windows PowerShell window without auto-running commands.
+ */
+export function OpenPowerShell(dir: string): $CancellablePromise<void> {
+    return $Call.ByID(994281193, dir);
+}
+
+/**
  * PickDirectory opens a native OS folder picker and returns the chosen path,
  * or an empty string if the user cancelled.
  */
@@ -341,10 +376,24 @@ export function PurgeExpiredQuarantine(phrase: string): $CancellablePromise<app$
 }
 
 /**
+ * QuarantineDuplicatePaths moves user-selected duplicate files into Kustos Quarantine.
+ */
+export function QuarantineDuplicatePaths(paths: string[] | null): $CancellablePromise<app$0.QuickCleanResult> {
+    return $Call.ByID(113090599, paths);
+}
+
+/**
  * QuarantineSummary returns live item count and bytes held in Kustos quarantine.
  */
 export function QuarantineSummary(): $CancellablePromise<app$0.QuarantineSummary> {
     return $Call.ByID(1711604612);
+}
+
+/**
+ * QuickCleanSafeCandidates removes strictly verified Safe scan items directly or to Quarantine.
+ */
+export function QuickCleanSafeCandidates(scanID: string, candidateIDs: string[] | null, directDelete: boolean): $CancellablePromise<app$0.QuickCleanResult> {
+    return $Call.ByID(669963427, scanID, candidateIDs, directDelete);
 }
 
 /**
@@ -467,6 +516,13 @@ export function SetScanScope(roots: string[] | null, extensions: string[] | null
 }
 
 /**
+ * SetUpdateSettings persists in-app update preferences.
+ */
+export function SetUpdateSettings(input: app$0.UpdateSettingsDTO): $CancellablePromise<app$0.UpdateSettingsDTO> {
+    return $Call.ByID(897381008, input);
+}
+
+/**
  * SetUserPackPinned pins or unpins a local user pack.
  */
 export function SetUserPackPinned(presetID: string, pinned: boolean): $CancellablePromise<void> {
@@ -478,6 +534,13 @@ export function SetUserPackPinned(presetID: string, pinned: boolean): $Cancellab
  */
 export function StartScan(request: app$0.ScanStartRequest): $CancellablePromise<app$0.ScanStartResult> {
     return $Call.ByID(3221379825, request);
+}
+
+/**
+ * SystemGiants inspects large Drive C system files (virtual memory, hibernation, update cache).
+ */
+export function SystemGiants(): $CancellablePromise<app$0.SystemGiant[] | null> {
+    return $Call.ByID(787320607);
 }
 
 /**

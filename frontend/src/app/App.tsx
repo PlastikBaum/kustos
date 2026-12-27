@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Dialog, MenuIcons } from "../components/ui";
+import { Button, Dialog, MenuIcons, type MenuItem } from "../components/ui";
 import CommandConsole from "../components/CommandConsole";
 import VimCommandBar from "../components/VimCommandBar";
 import ShortcutsHelpDialog from "../components/ShortcutsHelpDialog";
@@ -32,6 +32,8 @@ import {
   type QuarantineCleanupResult,
   type QuarantineSummary,
   type ScanListEntry,
+  type SystemGiant,
+  type UpdateCheckResult,
   type VolumeUsage,
 } from "../lib/bridge";
 import TitleBar, { type ChromeTab } from "./TitleBar";
@@ -46,6 +48,7 @@ import StorageAnalysisWindow, {
   type StorageTab,
 } from "../features/storage/StorageAnalysisWindow";
 import { formatBytes } from "../lib/format";
+import { windowControls } from "../lib/window";
 import {
   I18nProvider,
   LOCALE_OPTIONS,
@@ -57,9 +60,14 @@ import {
 } from "../lib/i18n";
 import {
   applyTheme,
+  detectSystemLocale,
+  detectSystemThemeMode,
+  hasStoredTheme,
   isDefaultTheme,
   loadTheme,
+  matchesShortcut,
   normalizeTheme,
+  parseShortcuts,
   saveTheme,
   type ThemeConfig,
 } from "../lib/theme";
@@ -79,47 +87,13 @@ function KustosBrandMark() {
   return (
     <svg
       className="sidebar-brand__svg"
-      viewBox="0 0 1024 1024"
+      viewBox="0 0 64 64"
+      fill="none"
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id="kustos-stem" x1="0" y1="0" x2="0.2" y2="1">
-          <stop offset="0%" stopColor="#3B6EA5" />
-          <stop offset="52%" stopColor="#274C77" />
-          <stop offset="100%" stopColor="#1E3A5F" />
-        </linearGradient>
-        <linearGradient id="kustos-lower" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#2563EB" />
-          <stop offset="100%" stopColor="#4F46E5" />
-        </linearGradient>
-        <linearGradient id="kustos-ribbon" x1="0" y1="0.85" x2="1" y2="0.05">
-          <stop offset="0%" stopColor="#0284C7" />
-          <stop offset="52%" stopColor="#0EA5E9" />
-          <stop offset="100%" stopColor="#38BDF8" />
-        </linearGradient>
-        <linearGradient id="kustos-shadow" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#0B1120" stopOpacity="0.26" />
-          <stop offset="100%" stopColor="#0B1120" stopOpacity="0" />
-        </linearGradient>
-        <clipPath id="kustos-under">
-          <rect x="208" y="136" width="168" height="752" rx="44" ry="44" />
-          <path d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z" />
-        </clipPath>
-      </defs>
-      <rect x="208" y="136" width="168" height="752" rx="44" ry="44" fill="url(#kustos-stem)" />
-      <path
-        d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z"
-        fill="url(#kustos-lower)"
-      />
-      <path
-        clipPath="url(#kustos-under)"
-        d="M 208 614 C 278 552, 366 520, 466 490 L 568 520 C 472 560, 354 604, 208 688 Z"
-        fill="url(#kustos-shadow)"
-      />
-      <path
-        d="M 208 648 C 208 556, 266 488, 376 446 C 464 412, 526 364, 594 276 L 664 184 C 684 156, 712 136, 748 136 L 818 136 C 844 136, 856 168, 838 192 L 664 418 C 582 524, 494 570, 384 604 C 296 632, 240 682, 208 748 Z"
-        fill="url(#kustos-ribbon)"
-      />
+      <rect x="13" y="10" width="9.5" height="44" rx="2.5" fill="currentColor" />
+      <path d="M51 10H39.5L26 30.5L32.2 36.2L51 10Z" fill="var(--accent, #2563eb)" />
+      <path d="M31.2 34L51 54H39.5L25.2 39.2L31.2 34Z" fill="currentColor" />
     </svg>
   );
 }
@@ -139,6 +113,8 @@ export default function App() {
   const [onlineStatus, setOnlineStatus] = useState<OnlineStatus | null>(null);
   const [presets, setPresets] = useState<PresetSummary[]>([]);
   const [volumes, setVolumes] = useState<VolumeUsage[]>([]);
+  const [systemGiants, setSystemGiants] = useState<SystemGiant[]>([]);
+  const [onboardingChoice, setOnboardingChoice] = useState<"everyday" | "power">("everyday");
   const [recentScans, setRecentScans] = useState<ScanListEntry[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [scanId, setScanId] = useState<string | null>(null);
@@ -167,9 +143,13 @@ export default function App() {
   const [executionBusy, setExecutionBusy] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideStep, setGuideStep] = useState(0);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<
-    "appearance" | "scope" | "profile" | "execution" | "storage"
+    "appearance" | "language" | "shortcuts" | "scope" | "profile" | "execution" | "storage" | "updates"
   >("appearance");
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [activePane, setActivePane] = useState<ActivePane>("main");
@@ -185,12 +165,18 @@ export default function App() {
   const logIdRef = useRef(1);
   const [reloadToken, setReloadToken] = useState(0);
   const [backStack, setBackStack] = useState<SectionId[]>([]);
+  const [forwardStack, setForwardStack] = useState<SectionId[]>([]);
+  const titlebarCmdInputRef = useRef<HTMLInputElement>(null);
   const [openTabs, setOpenTabs] = useState<WorkspaceTab[]>([
     { id: "home", kind: "overview", pinned: true },
   ]);
   const [activeScanTabId, setActiveScanTabId] = useState<string | null>(null);
+  const [runningScanTabs, setRunningScanTabs] = useState<Record<string, boolean>>({});
+  const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
+  const [dismissedInterruptedId, setDismissedInterruptedId] = useState<string | null>(null);
   const scanTabSeqRef = useRef(1);
   const [theme, setTheme] = useState<ThemeConfig>(() => loadTheme());
+  const userShortcuts = useMemo(() => parseShortcuts(theme.shortcuts), [theme.shortcuts]);
 
   const ensureTab = useCallback((tab: WorkspaceTab) => {
     setOpenTabs((prev) => (prev.some((item) => item.id === tab.id) ? prev : [...prev, tab]));
@@ -340,6 +326,14 @@ export default function App() {
         wallpaperName: next.wallpaperName ?? "",
         wallpaperScrim: next.wallpaperScrim,
         wallpaperBlur: next.wallpaperBlur,
+        uiMode: next.uiMode,
+        modeChosen: next.modeChosen,
+        controlStyle: next.controlStyle,
+        density: next.density,
+        safeCleanupMode: next.safeCleanupMode,
+        dockLayout: next.dockLayout,
+        shortcuts: next.shortcuts,
+        activityBarHidden: next.activityBarHidden,
         persisted: true,
       })
       .catch(() => {
@@ -380,6 +374,12 @@ export default function App() {
           })
           .catch(() => {});
         void bridge
+          .systemGiants()
+          .then((nextGiants) => {
+            if (!cancelled) setSystemGiants(nextGiants ?? []);
+          })
+          .catch(() => {});
+        void bridge
           .listScans()
           .then((nextScans) => {
             if (!cancelled) setRecentScans(nextScans ?? []);
@@ -405,6 +405,14 @@ export default function App() {
               const synced = normalizeTheme(nextAppearance);
               setTheme(synced);
               saveTheme(synced);
+            } else if (!hasStoredTheme()) {
+              const detected: ThemeConfig = {
+                ...loadTheme(),
+                language: detectSystemLocale(),
+                mode: detectSystemThemeMode(),
+              };
+              setTheme(detected);
+              saveTheme(detected);
             } else {
               const local = loadTheme();
               if (!isDefaultTheme(local)) {
@@ -442,8 +450,10 @@ export default function App() {
       }
       if (pushHistory) {
         setBackStack((previous) => [...previous, current]);
+        setForwardStack([]);
       } else {
         setBackStack([]);
+        setForwardStack([]);
       }
       return next;
     });
@@ -463,21 +473,34 @@ export default function App() {
         return previous;
       }
       const prevSection = previous[previous.length - 1];
+      setForwardStack((fwd) => [...fwd, section]);
       setSection(prevSection);
       return previous.slice(0, -1);
     });
-  }, [settingsOpen, storageOpen]);
+  }, [section, settingsOpen, storageOpen]);
+
+  const goForward = useCallback(() => {
+    setForwardStack((previous) => {
+      if (previous.length === 0) {
+        return previous;
+      }
+      const nextSection = previous[previous.length - 1];
+      setBackStack((back) => [...back, section]);
+      setSettingsOpen(false);
+      setStorageOpen(false);
+      setSection(nextSection);
+      return previous.slice(0, -1);
+    });
+  }, [section]);
 
   const openSettingsTab = useCallback(
-    (tab?: "appearance" | "scope" | "profile" | "execution" | "storage") => {
+    (tab?: "appearance" | "language" | "shortcuts" | "scope" | "profile" | "execution" | "storage" | "updates") => {
       if (tab) {
         setSettingsTab(tab);
       }
-      setStorageOpen(false);
-      ensureTab({ id: "settings", kind: "settings" });
       setSettingsOpen(true);
     },
-    [ensureTab],
+    [],
   );
 
   const selectWorkspaceTab = useCallback(
@@ -513,6 +536,19 @@ export default function App() {
     },
     [openTabs],
   );
+
+  const reorderWorkspaceTabs = useCallback((sourceId: string, targetId: string) => {
+    if (sourceId === targetId) return;
+    setOpenTabs((prev) => {
+      const fromIdx = prev.findIndex((t) => t.id === sourceId);
+      const toIdx = prev.findIndex((t) => t.id === targetId);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      return next;
+    });
+  }, []);
 
   const closeWorkspaceTab = useCallback(
     (tabId: string) => {
@@ -1560,18 +1596,18 @@ export default function App() {
       const mod = event.ctrlKey || event.metaKey;
 
       // Global shortcuts that work even from editable fields.
-      if (mod && event.key.toLowerCase() === "k") {
+      if (matchesShortcut(event, userShortcuts.focusCmd)) {
+        event.preventDefault();
+        clearPendingChord();
+        setVimBarOpen(false);
+        titlebarCmdInputRef.current?.focus();
+        return;
+      }
+      if (matchesShortcut(event, userShortcuts.toggleConsole)) {
         event.preventDefault();
         clearPendingChord();
         setVimBarOpen(false);
         setConsoleOpen((open) => !open);
-        return;
-      }
-      if (mod && event.shiftKey && event.key.toLowerCase() === "p") {
-        event.preventDefault();
-        clearPendingChord();
-        setVimBarOpen(false);
-        setConsoleOpen(true);
         return;
       }
       if (mod && event.key.toLowerCase() === "w") {
@@ -1788,6 +1824,7 @@ export default function App() {
   }, [
     vimBarOpen,
     consoleOpen,
+    userShortcuts,
     activePane,
     shortcutsOpen,
     settingsOpen,
@@ -2135,6 +2172,8 @@ export default function App() {
     }
   }, [settingsOpen, ensureTab]);
 
+  // userShortcuts is memoised near theme state above.
+
   useEffect(() => {
     const onTabHotkeys = (event: KeyboardEvent) => {
       if (event.altKey && event.key === "ArrowLeft") {
@@ -2142,15 +2181,30 @@ export default function App() {
         goBack();
         return;
       }
-      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+      if (event.altKey && event.key === "ArrowRight") {
+        event.preventDefault();
+        goForward();
         return;
       }
-      const lower = event.key.toLowerCase();
-      if (lower === "t") {
+      if (matchesShortcut(event, userShortcuts.toggleRail) && theme.uiMode === "power") {
+        event.preventDefault();
+        handleThemeChange({ ...theme, activityBarHidden: !theme.activityBarHidden });
+        return;
+      }
+      if (matchesShortcut(event, userShortcuts.newScan)) {
         event.preventDefault();
         openScanTab({ preferNew: true, pushHistory: true });
         return;
       }
+      if (matchesShortcut(event, userShortcuts.refresh)) {
+        event.preventDefault();
+        setReloadToken((v) => v + 1);
+        return;
+      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+      const lower = event.key.toLowerCase();
       if (lower === "w" && activeTabId !== "home") {
         event.preventDefault();
         closeWorkspaceTab(activeTabId);
@@ -2158,7 +2212,7 @@ export default function App() {
       }
       if (lower === "l") {
         event.preventDefault();
-        setConsoleOpen(true);
+        titlebarCmdInputRef.current?.focus();
         return;
       }
       if (event.key >= "1" && event.key <= "9") {
@@ -2171,71 +2225,38 @@ export default function App() {
     };
     window.addEventListener("keydown", onTabHotkeys);
     return () => window.removeEventListener("keydown", onTabHotkeys);
-  }, [activeTabId, closeWorkspaceTab, goBack, openScanTab, openTabs, selectWorkspaceTab]);
+  }, [activeTabId, closeWorkspaceTab, goBack, goForward, openScanTab, openTabs, selectWorkspaceTab, theme, userShortcuts]);
 
-  const options = [
+  // Top-right ⋮ menu: strictly cross-page diagnostic/utility tools (zero overlap with Activity Bar or TitleBar).
+  const options: MenuItem[] = [
     {
-      id: "new-scan",
-      label: t("action.newScan"),
-      icon: MenuIcons.plus,
-      shortcut: "Ctrl+T",
-      onSelect: () => {
-        openScanTab({ preferNew: true, pushHistory: true });
-      },
-    },
-    {
-      id: "storage",
-      label: t("storage.title"),
-      icon: MenuIcons.drive,
-      onSelect: () => openStorageAnalysis(volumes[0]?.mountPoint, "categories"),
-    },
-    {
-      id: "relocations",
-      label: t("overview.drives.relocationAdvice"),
-      icon: MenuIcons.relocate,
-      onSelect: () => openStorageAnalysis(volumes[0]?.mountPoint, "relocations"),
-    },
-    {
-      id: "history",
-      label: t("nav.history"),
-      icon: MenuIcons.history,
-      shortcut: "g h",
-      dividerBefore: true,
-      onSelect: () => navigate("history", true),
-    },
-    {
-      id: "rules",
-      label: t("nav.rules"),
-      icon: MenuIcons.sliders,
-      shortcut: "g r",
-      onSelect: () => navigate("rules", true),
-    },
-    {
-      id: "settings",
-      label: t("nav.settings"),
-      icon: MenuIcons.settings,
-      shortcut: "Ctrl+,",
-      onSelect: () => openSettingsTab(),
+      id: "console",
+      label: t("titlebar.console"),
+      icon: MenuIcons.code,
+      shortcut: userShortcuts.toggleConsole,
+      onSelect: () => setConsoleOpen((open) => !open),
     },
     {
       id: "shortcuts",
       label: t("nav.shortcuts"),
       icon: MenuIcons.inspect,
       shortcut: "?",
-      dividerBefore: true,
       onSelect: () => setShortcutsOpen(true),
     },
     {
-      id: "reload",
-      label: t("menu.reload"),
-      icon: MenuIcons.refresh,
-      shortcut: "r",
-      onSelect: () => setReloadToken((value) => value + 1),
+      id: "guide",
+      label: t("guide.menuLabel"),
+      icon: MenuIcons.scan,
+      onSelect: () => {
+        setGuideStep(0);
+        setGuideOpen(true);
+      },
     },
     {
       id: "data-folder",
       label: t("menu.openDataFolder"),
       icon: MenuIcons.folder,
+      dividerBefore: true,
       onSelect: () => {
         void bridge.openDataFolder().catch((cause) => {
           setPolicyError(cause instanceof Error ? cause.message : String(cause));
@@ -2269,6 +2290,54 @@ export default function App() {
   };
 
   const scanTabCount = openTabs.filter((tab) => tab.kind === "scan").length;
+  const anyScanRunning = Object.values(runningScanTabs).some(Boolean);
+  const hasActiveTasks = anyScanRunning || executionBusy || cleanupBusy;
+
+  useEffect(() => {
+    if (!hasActiveTasks) return;
+    const onBeforeUnload = (ev: BeforeUnloadEvent) => {
+      ev.preventDefault();
+      ev.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasActiveTasks]);
+
+  useEffect(() => {
+    void bridge
+      .listScans()
+      .then((scans) => setHistoryScans(scans ?? []))
+      .catch(() => {});
+  }, [reloadToken]);
+
+  // Silent background update check on startup when online & enabled (never blocks offline use).
+  useEffect(() => {
+    let cancelled = false;
+    void bridge
+      .getUpdateSettings()
+      .then((prefs) => {
+        if (cancelled || !prefs?.autoCheck) return;
+        return bridge.checkForUpdate(prefs.includePrereleases).then((res) => {
+          if (!cancelled && res?.available) {
+            setAvailableUpdate(res);
+          }
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const interruptedScan = useMemo(() => {
+    const latest = historyScans[0];
+    if (!latest || latest.scanId === dismissedInterruptedId) return null;
+    const errLower = (latest.error ?? "").toLowerCase();
+    if (latest.status === "failed" && errLower.includes("interrupted")) {
+      return latest;
+    }
+    return null;
+  }, [historyScans, dismissedInterruptedId]);
   const chromeTabs: ChromeTab[] = openTabs.map((tab) => {
     switch (tab.kind) {
       case "overview":
@@ -2280,7 +2349,7 @@ export default function App() {
             ? `${t("nav.scan")} #${tab.scanIndex ?? ""}`.trim()
             : t("action.newScan");
         }
-        return { id: tab.id, label, icon: MenuIcons.scan };
+        return { id: tab.id, label, icon: MenuIcons.scan, busy: !!runningScanTabs[tab.id] };
       }
       case "review":
         return { id: tab.id, label: t("nav.review"), icon: MenuIcons.shield };
@@ -2302,6 +2371,11 @@ export default function App() {
         };
     }
   });
+  // Task tabs: multi-instance sessions (Scan / Storage) live exclusively in the permanent Task Tab Strip.
+  const taskTabs: ChromeTab[] = openTabs
+    .filter((tab) => tab.kind === "scan" || tab.kind === "storage")
+    .map((tab) => chromeTabs.find((ct) => ct.id === tab.id)!)
+    .filter(Boolean);
 
   const activeBreadcrumb = settingsOpen
     ? t("nav.settings")
@@ -2312,6 +2386,27 @@ export default function App() {
         : section === "rules" && theme.language === "en-GB"
           ? "Regelwerk rules"
           : navLabel(section);
+
+  const guideSteps = useMemo(() => {
+    if (theme.uiMode === "everyday") {
+      return [
+        { title: t("guide.everyday.step1.title"), desc: t("guide.everyday.step1.desc"), icon: MenuIcons.drive },
+        { title: t("guide.everyday.step2.title"), desc: t("guide.everyday.step2.desc"), icon: MenuIcons.scan },
+        { title: t("guide.everyday.step3.title"), desc: t("guide.everyday.step3.desc"), icon: MenuIcons.settings },
+      ];
+    }
+    return [
+      { title: t("guide.power.step1.title"), desc: t("guide.power.step1.desc"), icon: MenuIcons.drive },
+      { title: t("guide.power.step2.title"), desc: t("guide.power.step2.desc"), icon: MenuIcons.scan },
+      { title: t("guide.power.step3.title"), desc: t("guide.power.step3.desc"), icon: MenuIcons.sidebar },
+    ];
+  }, [theme.uiMode, t]);
+
+  const completeOnboarding = useCallback(() => {
+    handleThemeChange({ ...theme, uiMode: onboardingChoice, modeChosen: true });
+    setGuideStep(0);
+    setGuideOpen(true);
+  }, [handleThemeChange, onboardingChoice, theme]);
 
   const quarantineBadge =
     policySettings?.executionStrategy !== "recycle-bin" &&
@@ -2329,7 +2424,10 @@ export default function App() {
       <div className="wallpaper-scrim" aria-hidden="true" />
       <div className="window-shell">
         <TitleBar
+          uiMode={theme.uiMode}
           brandMark={<KustosBrandMark />}
+          homeLabel={t("nav.overview")}
+          onGoHome={() => selectWorkspaceTab("home")}
           tabs={chromeTabs}
           activeTabId={activeTabId}
           onSelectTab={selectWorkspaceTab}
@@ -2337,14 +2435,29 @@ export default function App() {
           breadcrumb={activeBreadcrumb}
           canGoBack={settingsOpen || storageOpen || backStack.length > 0}
           onBack={goBack}
+          canGoForward={forwardStack.length > 0}
+          onForward={goForward}
           onRefresh={() => setReloadToken((value) => value + 1)}
           refreshLabel={t("action.refresh")}
+          activityBarHidden={theme.activityBarHidden}
+          onToggleActivityBar={() =>
+            handleThemeChange({ ...theme, activityBarHidden: !theme.activityBarHidden })
+          }
+          sidebarToggleLabel={t("titlebar.toggleSidebar")}
           consoleOpen={consoleOpen}
           consoleLabel={t("titlebar.searchPlaceholder")}
+          commandPlaceholder={t("titlebar.cmdPlaceholder")}
+          commandInputRef={titlebarCmdInputRef}
+          commands={paletteCommands}
+          onRunCommand={(line) => {
+            runConsoleCommand(line, "vimbar");
+          }}
           onToggleConsole={() => setConsoleOpen((open) => !open)}
           quarantineBadge={quarantineBadge}
           quarantineTitle={t("quarantine.title")}
           onOpenQuarantine={() => navigate("quarantine", true)}
+          onOpenSettings={() => openSettingsTab("appearance")}
+          settingsLabel={t("nav.settings")}
           isDark={theme.mode === "dark"}
           themeLabel={t("titlebar.toggleTheme")}
           onToggleTheme={() =>
@@ -2353,13 +2466,167 @@ export default function App() {
               mode: theme.mode === "dark" ? "light" : "dark",
             })
           }
+          onRequestClose={() => {
+            if (hasActiveTasks && !window.confirm(t("guard.closeActiveTasks"))) {
+              return;
+            }
+            void windowControls.close();
+          }}
           options={options}
         />
         <div className={`app-shell app-shell--full${consoleOpen ? " has-console" : ""}`}>
-          <main
-            className={`main${activePane === "main" ? " is-pane-active" : ""}${!settingsOpen && !storageOpen && section === "overview" ? " main--canvas" : ""}${!settingsOpen && !storageOpen && (section === "scan" || section === "review" || section === "history") ? " main--locked" : ""}${storageOpen ? " main--storage" : ""}`}
-            onMouseDown={() => setActivePane("main")}
-          >
+          {theme.uiMode === "power" && !theme.activityBarHidden ? (
+            <nav className="activity-bar" aria-label={t("activity.ariaLabel")}>
+              <div className="activity-bar__group">
+                <button
+                  type="button"
+                  className={`activity-bar__btn${!settingsOpen && !storageOpen && section === "rules" ? " is-active" : ""}`}
+                  aria-label={t("nav.rules")}
+                  title={t("nav.rules")}
+                  onClick={() => navigate("rules", true)}
+                >
+                  {MenuIcons.sliders}
+                </button>
+                <button
+                  type="button"
+                  className={`activity-bar__btn${!settingsOpen && !storageOpen && section === "history" ? " is-active" : ""}`}
+                  aria-label={t("nav.history")}
+                  title={t("nav.history")}
+                  onClick={() => navigate("history", true)}
+                >
+                  {MenuIcons.history}
+                </button>
+                <button
+                  type="button"
+                  className={`activity-bar__btn${!settingsOpen && !storageOpen && section === "quarantine" ? " is-active" : ""}`}
+                  aria-label={t("quarantine.title")}
+                  title={quarantineBadge ? `${t("quarantine.title")} · ${quarantineBadge}` : t("quarantine.title")}
+                  onClick={() => navigate("quarantine", true)}
+                >
+                  {MenuIcons.shield}
+                  {quarantineBadge ? <span className="activity-bar__dot" aria-hidden="true" /> : null}
+                </button>
+              </div>
+              <div className="activity-bar__group">
+                <button
+                  type="button"
+                  className={`activity-bar__btn${settingsOpen ? " is-active" : ""}`}
+                  aria-label={t("nav.settings")}
+                  title={`${t("nav.settings")} (${userShortcuts.openSettings})`}
+                  onClick={() => {
+                    if (settingsOpen) {
+                      setSettingsOpen(false);
+                    } else {
+                      openSettingsTab(availableUpdate?.available ? "updates" : "appearance");
+                    }
+                  }}
+                >
+                  {MenuIcons.settings}
+                  {availableUpdate?.available ? <span className="activity-bar__dot" aria-hidden="true" /> : null}
+                </button>
+              </div>
+            </nav>
+          ) : null}
+          <div className="workspace-column">
+            {theme.uiMode === "power" ? (
+              <nav
+                className="workbench-tabstrip"
+                aria-label="Main navigation"
+                onWheel={(event) => {
+                  if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+                    event.currentTarget.scrollLeft += event.deltaY;
+                  }
+                }}
+              >
+                {taskTabs.map((tab) => {
+                  const active = tab.id === activeTabId;
+                  return (
+                    <div
+                      key={tab.id}
+                      data-tab-id={tab.id}
+                      className={`workbench-tab${active ? " is-active" : ""}${draggingTabId === tab.id ? " is-dragging" : ""}`}
+                      onPointerDown={(event) => {
+                        if (event.button === 1) {
+                          event.preventDefault();
+                          closeWorkspaceTab(tab.id);
+                          return;
+                        }
+                        if (event.button !== 0 || (event.target as HTMLElement).closest(".chrome-tab__close")) {
+                          return;
+                        }
+                        const startX = event.clientX;
+                        let dragging = false;
+                        const onMove = (ev: PointerEvent) => {
+                          if (!dragging && Math.abs(ev.clientX - startX) >= 6) {
+                            dragging = true;
+                            setDraggingTabId(tab.id);
+                          }
+                          if (!dragging) return;
+                          const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("[data-tab-id]");
+                          const overId = el?.dataset.tabId;
+                          if (overId && overId !== tab.id) {
+                            reorderWorkspaceTabs(tab.id, overId);
+                          }
+                        };
+                        const onUp = () => {
+                          window.removeEventListener("pointermove", onMove);
+                          window.removeEventListener("pointerup", onUp);
+                          window.removeEventListener("pointercancel", onUp);
+                          setDraggingTabId(null);
+                        };
+                        window.addEventListener("pointermove", onMove);
+                        window.addEventListener("pointerup", onUp);
+                        window.addEventListener("pointercancel", onUp);
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="workbench-tab__btn"
+                        aria-current={active ? "page" : undefined}
+                        title={tab.label}
+                        onClick={() => selectWorkspaceTab(tab.id)}
+                      >
+                        {tab.busy ? (
+                          <span className="scan-spinner chrome-tab__spinner" aria-hidden="true" />
+                        ) : tab.icon ? (
+                          <span className="chrome-tab__icon" aria-hidden="true">
+                            {tab.icon}
+                          </span>
+                        ) : null}
+                        <span className="chrome-tab__label">{tab.label}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="chrome-tab__close"
+                        aria-label={`Close ${tab.label}`}
+                        title={`Close ${tab.label} (Ctrl+W)`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          closeWorkspaceTab(tab.id);
+                        }}
+                      >
+                        <svg viewBox="0 0 12 12" aria-hidden="true">
+                          <path d="m3 3 6 6M9 3 3 9" />
+                        </svg>
+                      </button>
+                    </div>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="workbench-tab-add"
+                  title={`${t("action.cleanupScan")} (Ctrl+T)`}
+                  onClick={() => openScanTab({ preferNew: true, pushHistory: true })}
+                >
+                  <span aria-hidden="true">+</span>
+                  <span>{t("action.cleanupScan")}</span>
+                </button>
+              </nav>
+            ) : null}
+            <main
+              className={`main${activePane === "main" ? " is-pane-active" : ""}${!settingsOpen && !storageOpen && section === "overview" ? " main--canvas" : ""}${!settingsOpen && !storageOpen && (section === "scan" || section === "review" || section === "history") ? " main--locked" : ""}${storageOpen ? " main--storage" : ""}`}
+              onMouseDown={() => setActivePane("main")}
+            >
             {!settingsOpen && !storageOpen ? (
               <h1 className="sr-only">{activeBreadcrumb}</h1>
             ) : null}
@@ -2367,67 +2634,98 @@ export default function App() {
         <div className="content">
           {loading && (
             <section className="card empty-card">
-              <p className="eyebrow">Connecting</p>
-              <h2>Loading Kustos…</h2>
-              <p className="muted">Reading the embedded Regelwerk presets.</p>
+              <p className="eyebrow">{t("app.connecting")}</p>
+              <h2>{t("app.loadingTitle")}</h2>
+              <p className="muted">{t("app.loadingDesc")}</p>
             </section>
           )}
 
           {!loading && error && (
             <section className="card empty-card" role="alert">
-              <p className="eyebrow">Backend unavailable</p>
-              <h2>Kustos could not reach its Go service.</h2>
+              <p className="eyebrow">{t("app.backendUnavailable")}</p>
+              <h2>{t("app.backendUnavailableTitle")}</h2>
               <p className="muted">{error}</p>
             </section>
           )}
 
-          {!loading && !error && info && settingsOpen && (
-            <div className="settings-embedded">
-              <header className="settings-window__bar">
-                <div className="settings-window__title">
-                  <h1 id="settings-window-heading">{t("settings.title")}</h1>
-                </div>
-              </header>
-              <SettingsPage
-                info={info}
-                policy={policySettings}
-                onlineStatus={onlineStatus}
-                theme={theme}
-                initialTab={settingsTab}
-                onThemeChange={handleThemeChange}
-                busy={policyBusy}
-                error={policyError}
-                cleanupPreview={cleanupPreview}
-                cleanupResult={cleanupResult}
-                cleanupBusy={cleanupBusy}
-                cleanupError={cleanupError}
-                onProfileChange={handleProfileChange}
-                onConfirmationLevelChange={handleConfirmationLevelChange}
-                onExecutionStrategyChange={handleExecutionStrategyChange}
-                onRetentionChange={handleRetentionChange}
-                onPreviewCleanup={handlePreviewCleanup}
-                onPreviewAllCleanup={handlePreviewAllCleanup}
-                cleanupMode={cleanupMode}
-                onCloseCleanup={handleCloseCleanup}
-                onPurgeCleanup={handlePurgeCleanup}
-                onScopeChange={handleScopeChange}
-                quarantineSummary={quarantineSummary}
-                onExportProfile={handleExportProfile}
-                onImportProfile={handleImportProfile}
-                profileBundleBusy={profileBundleBusy}
-                profileBundleNotice={profileBundleNotice}
-                profileBundleError={profileBundleError}
-              />
+          {!loading && !error && info && interruptedScan && !settingsOpen && !storageOpen && section === "overview" ? (
+            <div className="recovery-banner" role="status">
+              <div className="recovery-banner__copy">
+                <strong>{t("recovery.interruptedTitle")}</strong>
+                <p className="muted" style={{ margin: "2px 0 0", fontSize: "0.8rem" }}>
+                  {t("recovery.interruptedDesc", { count: interruptedScan.total })}
+                </p>
+              </div>
+              <div className="recovery-banner__actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setDismissedInterruptedId(interruptedScan.scanId);
+                    openScanTab({ scanId: interruptedScan.scanId, pushHistory: true });
+                  }}
+                >
+                  {t("recovery.inspect")}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setDismissedInterruptedId(interruptedScan.scanId);
+                    openScanTab({ preferNew: true, pushHistory: true });
+                  }}
+                >
+                  {t("recovery.rescan")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setDismissedInterruptedId(interruptedScan.scanId)}
+                >
+                  {t("recovery.dismiss")}
+                </Button>
+              </div>
             </div>
-          )}
+          ) : null}
 
-          {!loading && !error && info && !settingsOpen && storageOpen && (
+          {availableUpdate?.available && !updateBannerDismissed ? (
+            <div className="update-banner" role="status">
+              <span>{t("updates.bannerText", { version: availableUpdate.latestVersion })}</span>
+              <div className="update-banner__actions">
+                <Button size="sm" variant="primary" onClick={() => openSettingsTab("updates")}>
+                  {t("updates.bannerAction")}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setUpdateBannerDismissed(true)}>
+                  ×
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {!loading && !error && info && storageOpen && (
             <StorageAnalysisWindow
               open={storageOpen}
               embedded
               volumes={volumes}
               initialMountPoint={storageMount}
               initialTab={storageTab}
+              onMountPointChange={(nextMount) => {
+                const prevMount = storageMount || volumes[0]?.mountPoint || "drive";
+                const prevTabId = `storage:${prevMount}`;
+                const nextTabId = `storage:${nextMount}`;
+                setStorageMount(nextMount);
+                setOpenTabs((prev) => {
+                  const alreadyHasTarget = prev.some((t) => t.id === nextTabId);
+                  if (alreadyHasTarget) {
+                    return prev;
+                  }
+                  return prev.map((t) =>
+                    t.id === prevTabId
+                      ? { ...t, id: nextTabId, mountPoint: nextMount }
+                      : t,
+                  );
+                });
+              }}
+              onTabChange={(nextTab) => setStorageTab(nextTab)}
               onClose={() => closeWorkspaceTab(activeTabId)}
               onScanFolder={handleScanFolder}
               onCreateRuleForFolder={handleCreateRuleForFolder}
@@ -2435,7 +2733,7 @@ export default function App() {
             />
           )}
 
-          {!loading && !error && info && !settingsOpen && !storageOpen && (
+          {!loading && !error && info && !storageOpen && (
             <>
               {section === "overview" && (
                 <OverviewPage
@@ -2444,7 +2742,8 @@ export default function App() {
                   policy={policySettings}
                   quarantineSummary={quarantineSummary}
                   volumes={volumes}
-                  recentScans={recentScans}
+                  systemGiants={systemGiants}
+                  recentScans={recentScans.length > 0 ? recentScans : historyScans}
                   plan={plan}
                   executionStrategy={policySettings?.executionStrategy}
                   onOpenScan={() => navigate("scan", true)}
@@ -2452,8 +2751,10 @@ export default function App() {
                   onOpenHistoryScan={handleOpenHistoryScan}
                   onOpenReview={() => navigate("review", true)}
                   onOpenRules={() => navigate("rules", true)}
+                  onOpenQuarantine={() => navigate("quarantine", true)}
                   onOpenSettingsExecution={() => openSettingsTab("execution")}
                   onOpenStorageAnalysis={openStorageAnalysis}
+                  uiMode={theme.uiMode}
                 />
               )}
               {openTabs
@@ -2468,7 +2769,28 @@ export default function App() {
                         initialScanId={tab.scanId ?? null}
                         defaultPresetIds={policySettings?.defaultPresetIds}
                         active={isActiveScan && !settingsOpen && !storageOpen}
+                        uiMode={theme.uiMode}
+                        safeCleanupMode={theme.safeCleanupMode}
+                        systemGiants={systemGiants}
+                        dockLayout={theme.dockLayout}
+                        onDockLayoutChange={(nextJson) =>
+                          handleThemeChange({ ...theme, dockLayout: nextJson })
+                        }
+                        onAfterQuickClean={() => {
+                          void Promise.all([
+                            bridge.listVolumes().catch(() => null),
+                            bridge.quarantineSummary().catch(() => null),
+                          ]).then(([nextVols, nextQ]) => {
+                            if (nextVols) setVolumes(nextVols);
+                            setQuarantineSummary(nextQ);
+                          });
+                        }}
                         onScanStarted={(nextId) => bindScanTab(tab.id, nextId)}
+                        onBusyChange={(busy) =>
+                          setRunningScanTabs((prev) =>
+                            prev[tab.id] === busy ? prev : { ...prev, [tab.id]: busy },
+                          )
+                        }
                         onNewScanTab={() => openScanTab({ preferNew: true, pushHistory: true })}
                         onOpenRules={() => navigate("rules", true)}
                         onPlanBuilt={(nextPlan) => {
@@ -2548,6 +2870,7 @@ export default function App() {
           )}
             </div>
           </main>
+          </div>
           <CommandConsole
             open={consoleOpen}
             active={activePane === "console"}
@@ -2575,32 +2898,207 @@ export default function App() {
       <ShortcutsHelpDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
       <Dialog
+        open={!loading && !error && info !== null && !theme.modeChosen}
+        onOpenChange={(open) => {
+          if (!open) {
+            completeOnboarding();
+          }
+        }}
+        title={t("onboarding.title")}
+        description={t("onboarding.subtitle")}
+        footer={
+          <Button variant="primary" onClick={completeOnboarding}>
+            {t("onboarding.enter")}
+          </Button>
+        }
+      >
+        <div className="onboarding-prefs">
+          <div className="onboarding-pref-row">
+            <span className="onboarding-pref-label">{t("onboarding.language")}</span>
+            <div className="onboarding-pref-pills" role="group" aria-label={t("onboarding.language")}>
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`onboarding-pill${theme.language === opt.id ? " is-active" : ""}`}
+                  aria-pressed={theme.language === opt.id}
+                  onClick={() => handleThemeChange({ ...theme, language: opt.id })}
+                >
+                  {opt.nativeLabel}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="onboarding-pref-row">
+            <span className="onboarding-pref-label">{t("onboarding.theme")}</span>
+            <div className="onboarding-pref-pills" role="group" aria-label={t("onboarding.theme")}>
+              {(["light", "dark"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={`onboarding-pill${theme.mode === m ? " is-active" : ""}`}
+                  aria-pressed={theme.mode === m}
+                  onClick={() => handleThemeChange({ ...theme, mode: m })}
+                >
+                  {m === "light" ? t("settings.theme.light") : t("settings.theme.dark")}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="mode-picker-grid">
+          <button
+            type="button"
+            className={`mode-picker-card${onboardingChoice === "everyday" ? " is-selected" : ""}`}
+            onClick={() => setOnboardingChoice("everyday")}
+          >
+            <strong>{t("settings.workspaceMode.everyday")}</strong>
+            <p className="muted">{t("onboarding.everydayDesc")}</p>
+          </button>
+          <button
+            type="button"
+            className={`mode-picker-card${onboardingChoice === "power" ? " is-selected" : ""}`}
+            onClick={() => setOnboardingChoice("power")}
+          >
+            <strong>{t("settings.workspaceMode.power")}</strong>
+            <p className="muted">{t("onboarding.powerDesc")}</p>
+          </button>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={guideOpen && !loading && !error && info !== null && theme.modeChosen}
+        onOpenChange={setGuideOpen}
+        draggable
+        floating
+        title={t("guide.title")}
+        description={t("guide.stepOf", { step: guideStep + 1, total: guideSteps.length })}
+        footer={
+          <div className="guide-footer">
+            <Button variant="ghost" size="sm" onClick={() => setGuideOpen(false)}>
+              {t("guide.skip")}
+            </Button>
+            <div className="guide-footer__nav">
+              {guideStep > 0 ? (
+                <Button size="sm" onClick={() => setGuideStep((s) => Math.max(0, s - 1))}>
+                  {t("guide.back")}
+                </Button>
+              ) : null}
+              {guideStep < guideSteps.length - 1 ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setGuideStep((s) => Math.min(guideSteps.length - 1, s + 1))}
+                >
+                  {t("guide.next")}
+                </Button>
+              ) : (
+                <Button variant="primary" size="sm" onClick={() => setGuideOpen(false)}>
+                  {t("guide.done")}
+                </Button>
+              )}
+            </div>
+          </div>
+        }
+      >
+        <div className="guide-stage">
+          <div className="guide-step-card">
+            <span className="guide-step-card__icon" aria-hidden="true">
+              {guideSteps[guideStep]?.icon}
+            </span>
+            <div className="guide-step-card__body">
+              <strong>{guideSteps[guideStep]?.title}</strong>
+              <p className="muted">{guideSteps[guideStep]?.desc}</p>
+            </div>
+          </div>
+          <div className="guide-dots" aria-hidden="true">
+            {guideSteps.map((_, idx) => (
+              <span
+                key={idx}
+                className={`guide-dot${idx === guideStep ? " is-active" : ""}`}
+              />
+            ))}
+          </div>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={settingsOpen && !loading && !error && info !== null}
+        onOpenChange={(open) => {
+          if (!open) setSettingsOpen(false);
+        }}
+        size="lg"
+        draggable
+        floating
+        className="k-dialog--settings"
+        title={t("nav.settings")}
+      >
+        {info ? (
+          <SettingsPage
+            info={info}
+            policy={policySettings}
+            onlineStatus={onlineStatus}
+            theme={theme}
+            initialTab={settingsTab}
+            initialUpdateCheck={availableUpdate}
+            onUpdateFound={setAvailableUpdate}
+            onThemeChange={handleThemeChange}
+            busy={policyBusy}
+            error={policyError}
+            cleanupPreview={cleanupPreview}
+            cleanupResult={cleanupResult}
+            cleanupBusy={cleanupBusy}
+            cleanupError={cleanupError}
+            onProfileChange={handleProfileChange}
+            onConfirmationLevelChange={handleConfirmationLevelChange}
+            onExecutionStrategyChange={handleExecutionStrategyChange}
+            onRetentionChange={handleRetentionChange}
+            onPreviewCleanup={handlePreviewCleanup}
+            onPreviewAllCleanup={handlePreviewAllCleanup}
+            cleanupMode={cleanupMode}
+            onCloseCleanup={handleCloseCleanup}
+            onPurgeCleanup={handlePurgeCleanup}
+            onScopeChange={handleScopeChange}
+            quarantineSummary={quarantineSummary}
+            onExportProfile={handleExportProfile}
+            onImportProfile={handleImportProfile}
+            profileBundleBusy={profileBundleBusy}
+            profileBundleNotice={profileBundleNotice}
+            profileBundleError={profileBundleError}
+            onClose={() => setSettingsOpen(false)}
+          />
+        ) : null}
+      </Dialog>
+
+      <Dialog
         open={aboutOpen}
         onOpenChange={setAboutOpen}
-        title="About Kustos"
-        description="A local-only custodian for this Windows user."
-        footer={<Button onClick={() => setAboutOpen(false)}>Close</Button>}
+        draggable
+        floating
+        title={t("about.title")}
+        description={t("about.description")}
+        footer={<Button onClick={() => setAboutOpen(false)}>{t("action.close")}</Button>}
       >
         <dl className="detail-list">
           <div>
-            <dt>Version</dt>
+            <dt>{t("about.version")}</dt>
             <dd>{info?.version ?? "—"}</dd>
           </div>
           <div>
-            <dt>Rule system</dt>
+            <dt>{t("about.ruleSystem")}</dt>
             <dd>{info?.ruleSystem ?? "Regelwerk"}</dd>
           </div>
           <div>
-            <dt>Platform</dt>
+            <dt>{t("about.platform")}</dt>
             <dd>{info ? `${info.os}/${info.arch}` : "—"}</dd>
           </div>
           <div>
-            <dt>Execution</dt>
-            <dd>Confirmed plans can use Kustos quarantine or the Windows Recycle Bin. Kustos can restore only quarantine items; permanent deletion is not available.</dd>
+            <dt>{t("about.execution")}</dt>
+            <dd>{t("about.executionDesc")}</dd>
           </div>
           <div>
-            <dt>Data</dt>
-            <dd>Local only. No telemetry or network access is used by this build.</dd>
+            <dt>{t("about.data")}</dt>
+            <dd>{t("about.dataDesc")}</dd>
           </div>
         </dl>
       </Dialog>

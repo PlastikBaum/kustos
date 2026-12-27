@@ -46,7 +46,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "$(go env GOPATH)\bin;C:\Program Files\Git\usr\bin;$env:PATH"
-          wails3 build
+          $appVersion = "${{ github.ref_name }}".TrimStart("v")
+          wails3 build APP_VERSION=$appVersion
 
       - name: Write checksum
         shell: pwsh
@@ -57,6 +58,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             bin/kustos.exe
             bin/kustos.exe.sha256

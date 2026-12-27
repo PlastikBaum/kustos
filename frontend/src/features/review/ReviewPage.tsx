@@ -10,7 +10,7 @@ import {
   Input,
   MenuIcons,
   PathDisplay,
-  Progress,
+  TaskProgress,
   VirtualList,
   type BadgeTone,
 } from "../../components/ui";
@@ -655,18 +655,23 @@ export default function ReviewPage({
         )}
 
         {executing ? (
-          <div className="execution-progress">
-            <Progress
-              value={executionProgress?.processed ?? 0}
-              max={executionProgress?.total || candidates.length}
-              label={`${actionVerb} progress`}
-            />
-            <p className="muted">
-              {executionProgress?.processed ?? 0} / {executionProgress?.total ?? candidates.length}
-              {executionProgress?.message ? ` · ${titleCase(executionProgress.message)}` : ""}
-            </p>
-            {executionProgress?.current ? <PathDisplay path={executionProgress.current} /> : null}
-          </div>
+          <TaskProgress
+            title={`${actionVerb} progress`}
+            percent={
+              (executionProgress?.total || candidates.length) > 0
+                ? Math.round(
+                    ((executionProgress?.processed ?? 0) /
+                      (executionProgress?.total || candidates.length)) *
+                      100,
+                  )
+                : undefined
+            }
+            showTimer={false}
+            meta={`${executionProgress?.processed ?? 0} / ${executionProgress?.total ?? candidates.length}${
+              executionProgress?.message ? ` · ${titleCase(executionProgress.message)}` : ""
+            }`}
+            currentPath={executionProgress?.current}
+          />
         ) : null}
 
         {elevationError ? (

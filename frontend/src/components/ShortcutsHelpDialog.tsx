@@ -16,7 +16,8 @@ const GROUPS: ShortcutGroupDef[] = [
     headingKey: "shortcuts.group.modes",
     items: [
       { keys: ["/"], descKey: "shortcuts.item.vimBar" },
-      { keys: ["Ctrl", "K"], descKey: "shortcuts.item.console" },
+      { keys: ["Ctrl", "Shift", "P"], descKey: "settings.shortcuts.focusCmd" },
+      { keys: ["Ctrl", "`"], descKey: "shortcuts.item.console" },
       { keys: ["?"], descKey: "shortcuts.item.help" },
       { keys: ["Esc"], descKey: "shortcuts.item.escape" },
     ],
@@ -66,6 +67,8 @@ export default function ShortcutsHelpDialog({ open, onOpenChange }: Props) {
       onOpenChange={onOpenChange}
       title={t("shortcuts.title")}
       description={t("shortcuts.desc")}
+      draggable
+      floating
       footer={<Button onClick={() => onOpenChange(false)}>{t("action.close")}</Button>}
     >
       <div className="shortcuts-grid">

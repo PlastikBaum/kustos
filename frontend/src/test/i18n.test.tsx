@@ -110,11 +110,13 @@ describe("Multilingual UI (i18n)", () => {
 
     await screen.findByRole("button", { name: "Overview" });
 
-    // Open Settings -> Appearance via Options menu and switch to Deutsch
-    fireEvent.click(screen.getByRole("button", { name: "Options" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /^Settings$/i }));
+    // Open Settings -> Language via 1-click bottom-left Settings button and switch to Deutsch
+    fireEvent.click(screen.getByRole("button", { name: /^Settings$/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Language$/i }));
     const deutschBtn = await screen.findByRole("button", { name: "Deutsch" });
     fireEvent.click(deutschBtn);
+    const applyBtn = await screen.findByRole("button", { name: /^Apply$/i });
+    fireEvent.click(applyBtn);
 
     await waitFor(() => {
       expect(document.documentElement.lang).toBe("de-DE");

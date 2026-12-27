@@ -42,14 +42,22 @@ var ErrSettingsCorrupt = errors.New("settings file is corrupt")
 // optional local wallpaper metadata. The wallpaper image bytes live in a
 // sibling file under the Kustos data directory rather than inside settings.json.
 type AppearanceSettings struct {
-	Mode           string  `json:"mode,omitempty"`
-	FontSize       string  `json:"fontSize,omitempty"`
-	Accent         string  `json:"accent,omitempty"`
-	Language       string  `json:"language,omitempty"`
-	WallpaperFile  string  `json:"wallpaperFile,omitempty"`
-	WallpaperName  string  `json:"wallpaperName,omitempty"`
-	WallpaperScrim float64 `json:"wallpaperScrim,omitempty"`
-	WallpaperBlur  int     `json:"wallpaperBlur,omitempty"`
+	Mode            string  `json:"mode,omitempty"`
+	FontSize        string  `json:"fontSize,omitempty"`
+	Accent          string  `json:"accent,omitempty"`
+	Language        string  `json:"language,omitempty"`
+	WallpaperFile   string  `json:"wallpaperFile,omitempty"`
+	WallpaperName   string  `json:"wallpaperName,omitempty"`
+	WallpaperScrim  float64 `json:"wallpaperScrim,omitempty"`
+	WallpaperBlur   int     `json:"wallpaperBlur,omitempty"`
+	UIMode          string  `json:"uiMode,omitempty"`
+	ModeChosen      bool    `json:"modeChosen,omitempty"`
+	ControlStyle    string  `json:"controlStyle,omitempty"`
+	Density         string  `json:"density,omitempty"`
+	SafeCleanupMode   string  `json:"safeCleanupMode,omitempty"`
+	DockLayout        string  `json:"dockLayout,omitempty"`
+	Shortcuts         string  `json:"shortcuts,omitempty"`
+	ActivityBarHidden bool    `json:"activityBarHidden,omitempty"`
 }
 
 // WindowSettings persists desktop window dimensions and maximised state.
@@ -59,16 +67,49 @@ type WindowSettings struct {
 	Maximised bool `json:"maximised,omitempty"`
 }
 
+// UpdateSettings persists in-app update preferences.
+type UpdateSettings struct {
+	AutoCheck          bool   `json:"autoCheck"`
+	IncludePrereleases bool   `json:"includePrereleases"`
+	MirrorURL          string `json:"mirrorUrl,omitempty"`
+}
+
 // DefaultAppearanceSettings returns the default refreshing Light theme.
 func DefaultAppearanceSettings() AppearanceSettings {
 	return AppearanceSettings{
-		Mode:           "light",
-		FontSize:       "default",
-		Accent:         "#2563eb",
-		Language:       "en-GB",
-		WallpaperScrim: 0.72,
-		WallpaperBlur:  0,
+		Mode:            "light",
+		FontSize:        "default",
+		Accent:          "#2563eb",
+		Language:        "en-GB",
+		WallpaperScrim:  0.72,
+		WallpaperBlur:   0,
+		UIMode:          "everyday",
+		ModeChosen:      false,
+		ControlStyle:    "sharp",
+		Density:         "compact",
+		SafeCleanupMode: "direct",
+		DockLayout:      "",
 	}
+}
+
+// ValidUIMode reports whether uiMode is a supported workspace experience mode.
+func ValidUIMode(uiMode string) bool {
+	return uiMode == "everyday" || uiMode == "power"
+}
+
+// ValidControlStyle reports whether style is a supported control corner preset.
+func ValidControlStyle(style string) bool {
+	return style == "sharp" || style == "soft" || style == "flat"
+}
+
+// ValidDensity reports whether density is a supported list density preset.
+func ValidDensity(density string) bool {
+	return density == "compact" || density == "standard"
+}
+
+// ValidSafeCleanupMode reports whether mode is a supported Everyday safe-cache cleanup mode.
+func ValidSafeCleanupMode(mode string) bool {
+	return mode == "direct" || mode == "quarantine"
 }
 
 // ValidLanguage reports whether lang is a supported UI locale tag.
@@ -105,6 +146,7 @@ type Settings struct {
 	RuleOverrides           []domain.RuleOverride `json:"ruleOverrides,omitempty"`
 	Appearance              *AppearanceSettings   `json:"appearance,omitempty"`
 	Window                  *WindowSettings       `json:"window,omitempty"`
+	Updates                 *UpdateSettings       `json:"updates,omitempty"`
 }
 
 // DefaultSettings returns an empty user settings document.
@@ -149,6 +191,10 @@ func (s Settings) Clone() Settings {
 	if s.Window != nil {
 		cp := *s.Window
 		cloned.Window = &cp
+	}
+	if s.Updates != nil {
+		cp := *s.Updates
+		cloned.Updates = &cp
 	}
 	return cloned
 }

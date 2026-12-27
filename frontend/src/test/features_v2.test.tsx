@@ -11,7 +11,7 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
 
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "Analyse" }));
+    await user.click(screen.getByRole("button", { name: /Analyse C:\\/i }));
 
     expect(await screen.findByRole("heading", { name: "Disk Storage Analysis" })).toBeTruthy();
     await user.click(await screen.findByRole("button", { name: "Analyse drive" }));
@@ -34,8 +34,7 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
 
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "Options" }));
-    await user.click(screen.getByRole("menuitem", { name: "History" }));
+    await user.click(screen.getByRole("button", { name: "History" }));
     await user.click(await screen.findByRole("tab", { name: /Recent executions/i }));
     await user.click(await screen.findByRole("button", { name: "Open execution" }));
 
@@ -58,8 +57,7 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
 
-    await user.click(screen.getByRole("button", { name: "Options" }));
-    await user.click(screen.getByRole("menuitem", { name: "Settings" }));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
     await user.click(screen.getByRole("tab", { name: "Profile" }));
 
     await user.click(screen.getByRole("button", { name: "Export profile…" }));
@@ -77,7 +75,7 @@ describe("Storage Analysis window, Test rule, single-item Restore, and Profile E
     render(<App />);
 
     await screen.findByRole("heading", { name: "Local cleanup workspace" });
-    await user.click(screen.getByRole("button", { name: "Analyse" }));
+    await user.click(screen.getByRole("button", { name: /Analyse C:\\/i }));
     await user.click(await screen.findByRole("button", { name: "Analyse drive" }));
     await screen.findByText("Executables & Libraries");
 

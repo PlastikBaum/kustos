@@ -15,7 +15,7 @@ import (
 var (
 	// Version is the application version. Keep it in sync with build/config.yml
 	// and CHANGELOG.md when cutting a release.
-	Version = "0.1.0"
+	Version = "0.2.0-beta.2"
 	// Commit is the source revision, injected by release builds.
 	Commit = "dev"
 	// BuildDate is the UTC build timestamp, injected by release builds.

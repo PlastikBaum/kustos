@@ -48,6 +48,13 @@ type DuplicateScanResult struct {
 	Groups           []DuplicateGroup `json:"groups"`
 }
 
+// CancelDuplicateScan requests cancellation of an active duplicate file scan.
+func (s *Service) CancelDuplicateScan() {
+	if s.cancels != nil {
+		s.cancels.Cancel("duplicates")
+	}
+}
+
 // FindDuplicates performs a fast, read-only 3-stage duplicate file search:
 // Stage 1: exact byte size grouping (>= MinBytes)
 // Stage 2: 64 KB partial SHA-256 (head 32 KB + tail 32 KB) across 8 workers

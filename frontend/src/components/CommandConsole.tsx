@@ -155,12 +155,12 @@ export default function CommandConsole({
       onMouseDown={() => onActivate?.()}
     >
       <header className="cmd-console__head">
-        <div className="cmd-console__tabs" role="tablist" aria-label="Console views">
+        <div className="subtabs cmd-console__tabs" role="tablist" aria-label="Console views">
           <button
             type="button"
             role="tab"
             aria-selected={tab === "console"}
-            className={`cmd-console__tab${tab === "console" ? " is-active" : ""}`}
+            className={`subtab cmd-console__tab${tab === "console" ? " is-active" : ""}`}
             onClick={() => setTab("console")}
           >
             {t("console.tab.console")}
@@ -169,7 +169,7 @@ export default function CommandConsole({
             type="button"
             role="tab"
             aria-selected={tab === "commands"}
-            className={`cmd-console__tab${tab === "commands" ? " is-active" : ""}`}
+            className={`subtab cmd-console__tab${tab === "commands" ? " is-active" : ""}`}
             onClick={() => setTab("commands")}
           >
             {t("console.tab.commands")} ({matchingCommands.length})

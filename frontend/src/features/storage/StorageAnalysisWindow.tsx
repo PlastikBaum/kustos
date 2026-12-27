@@ -3,14 +3,17 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   ContextMenu,
   Input,
   Menu,
   MenuIcons,
+  NodeDotRail,
   PathDisplay,
-  Progress,
   Select,
+  TaskProgress,
   type ContextMenuState,
+  type DotRailNode,
   type MenuItem,
 } from "../../components/ui";
 import { translateCategory, translateRelocation, useI18n } from "../../lib/i18n";
@@ -19,6 +22,7 @@ import {
   type DiskAnalysis,
   type DiskAnalysisProgress,
   type DuplicateScanResult,
+  type QuickCleanResult,
   type RelocationSuggestion,
   type VolumeUsage,
 } from "../../lib/bridge";
@@ -48,6 +52,8 @@ type Props = {
   volumes: VolumeUsage[];
   initialMountPoint?: string | null;
   initialTab?: StorageTab;
+  onMountPointChange?: (mountPoint: string) => void;
+  onTabChange?: (tab: StorageTab) => void;
   onClose: () => void;
   onScanFolder: (folderPath: string) => void;
   onCreateRuleForFolder: (folderPath: string) => void;
@@ -98,6 +104,8 @@ export default function StorageAnalysisWindow({
   volumes,
   initialMountPoint = null,
   initialTab = "categories",
+  onMountPointChange,
+  onTabChange,
   onClose,
   onScanFolder,
   onCreateRuleForFolder,
@@ -127,6 +135,13 @@ export default function StorageAnalysisWindow({
   const [dupBusy, setDupBusy] = useState(false);
   const [dupError, setDupError] = useState<string | null>(null);
   const [dupMinBytes, setDupMinBytes] = useState(String(1024 * 1024));
+  const [selectedDups, setSelectedDups] = useState<Set<string>>(new Set());
+  const [dupCleanBusy, setDupCleanBusy] = useState(false);
+  const [dupCleanResult, setDupCleanResult] = useState<QuickCleanResult | null>(null);
+  const [dupCategoryFilter, setDupCategoryFilter] = useState<string>("all");
+  const [dupFolderFilter, setDupFolderFilter] = useState<string>("all");
+  const [dupSortBy, setDupSortBy] = useState<"reclaimable" | "copies" | "size">("reclaimable");
+  const [activeDupNode, setActiveDupNode] = useState<string | null>(null);
 
   const runDuplicateScan = async () => {
     const target = currentPath || mount;
@@ -135,6 +150,8 @@ export default function StorageAnalysisWindow({
     }
     setDupBusy(true);
     setDupError(null);
+    setDupCleanResult(null);
+    setSelectedDups(new Set());
     try {
       const res = await bridge.findDuplicates({
         rootPath: target,
@@ -146,6 +163,74 @@ export default function StorageAnalysisWindow({
       setDupError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setDupBusy(false);
+    }
+  };
+
+  const selectOlderDuplicates = () => {
+    if (!dupResult) return;
+    const next = new Set<string>();
+    for (const group of dupResult.groups ?? []) {
+      const files = group.files ?? [];
+      for (let i = 1; i < files.length; i += 1) {
+        next.add(files[i].path);
+      }
+    }
+    setSelectedDups(next);
+  };
+
+  const selectKeepShortestPath = () => {
+    if (!dupResult) return;
+    const next = new Set<string>();
+    for (const group of dupResult.groups ?? []) {
+      const files = group.files ?? [];
+      if (files.length < 2) continue;
+      let keepIdx = 0;
+      for (let i = 1; i < files.length; i += 1) {
+        if (files[i].path.length < files[keepIdx].path.length) {
+          keepIdx = i;
+        }
+      }
+      for (let i = 0; i < files.length; i += 1) {
+        if (i !== keepIdx) next.add(files[i].path);
+      }
+    }
+    setSelectedDups(next);
+  };
+
+  const cleanSelectedDuplicates = async () => {
+    if (selectedDups.size === 0 || dupCleanBusy) return;
+    setDupError(null);
+    setDupCleanBusy(true);
+    try {
+      const paths = Array.from(selectedDups);
+      const res = await bridge.quarantineDuplicatePaths(paths);
+      setDupCleanResult(res);
+      const removedSet = new Set(paths);
+      setDupResult((prev) => {
+        if (!prev) return prev;
+        const nextGroups = (prev.groups ?? [])
+          .map((g) => {
+            const remaining = (g.files ?? []).filter((f) => !removedSet.has(f.path));
+            return {
+              ...g,
+              files: remaining,
+              reclaimableBytes: Math.max(0, remaining.length - 1) * g.size,
+            };
+          })
+          .filter((g) => (g.files ?? []).length >= 2);
+        return {
+          ...prev,
+          groups: nextGroups,
+          duplicateGroups: nextGroups.length,
+          duplicateFiles: nextGroups.reduce((s, g) => s + (g.files ?? []).length, 0),
+          reclaimableBytes: nextGroups.reduce((s, g) => s + g.reclaimableBytes, 0),
+        };
+      });
+      setSelectedDups(new Set());
+    } catch (cause) {
+      setDupError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setDupCleanBusy(false);
     }
   };
 
@@ -313,6 +398,7 @@ export default function StorageAnalysisWindow({
 
   const selectDrive = (nextMount: string) => {
     setSelectedMount(nextMount);
+    onMountPointChange?.(nextMount);
     if (!volumeStates[nextMount] && !analysing[nextMount]) {
       void loadCachedAnalysis(nextMount);
     }
@@ -320,6 +406,7 @@ export default function StorageAnalysisWindow({
 
   const selectTab = (nextTab: StorageTab) => {
     setActiveTab(nextTab);
+    onTabChange?.(nextTab);
   };
 
   const content = (
@@ -329,9 +416,13 @@ export default function StorageAnalysisWindow({
       aria-modal={embedded ? undefined : "true"}
       aria-labelledby="storage-window-heading"
     >
-      <header className="settings-window__bar">
-        <div className="settings-window__title">
-          {!embedded ? (
+      {embedded ? (
+        <h1 id="storage-window-heading" className="sr-only">
+          {t("storage.title")}
+        </h1>
+      ) : (
+        <header className="settings-window__bar">
+          <div className="settings-window__title">
             <button
               type="button"
               className="page-back"
@@ -343,43 +434,42 @@ export default function StorageAnalysisWindow({
                 <path d="M10 3 5 8l5 5" />
               </svg>
             </button>
-          ) : null}
-          <h1 id="storage-window-heading">{t("storage.title")}</h1>
-        </div>
-        <div className="storage-window__head-actions">
-          {volumes.length > 0 ? (
-            <Select
-              variant="inline"
-              className="mono"
-              aria-label="Select drive"
-              value={mount}
-              options={volumes.map((v) => ({
-                value: v.mountPoint,
-                label: v.label ? `${v.mountPoint} ${v.label}` : v.mountPoint,
-              }))}
-              onChange={(event) => selectDrive(event.target.value)}
-            />
-          ) : null}
-          {mount && activeTab !== "relocations" && activeTab !== "duplicates" ? (
-            <button
-              type="button"
-              className="icon-action-btn"
-              aria-label={t("action.reanalyse")}
-              title={t("action.reanalyse")}
-              disabled={isBusy}
-              onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
-            >
-              {MenuIcons.refresh}
-            </button>
-          ) : null}
-          {!embedded ? (
+            <h1 id="storage-window-heading">{t("storage.title")}</h1>
+          </div>
+          <div className="storage-window__head-actions">
+            {volumes.length > 0 ? (
+              <Select
+                variant="inline"
+                className="mono"
+                aria-label="Select drive"
+                value={mount}
+                options={volumes.map((v) => ({
+                  value: v.mountPoint,
+                  label: v.label ? `${v.mountPoint} ${v.label}` : v.mountPoint,
+                }))}
+                onChange={(event) => selectDrive(event.target.value)}
+              />
+            ) : null}
+            {mount && activeTab !== "relocations" && activeTab !== "duplicates" ? (
+              <button
+                type="button"
+                className="icon-action-btn"
+                aria-label={t("action.reanalyse")}
+                title={t("action.reanalyse")}
+                disabled={isBusy}
+                onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
+              >
+                {MenuIcons.refresh}
+              </button>
+            ) : null}
             <Button size="sm" onClick={onClose}>
               {t("action.done")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
             </Button>
-          ) : null}
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
 
+      <div className="storage-window__tabbar">
         <div className="storage-window__tabs" role="tablist" aria-label="Storage analysis views">
           <button
             type="button"
@@ -419,6 +509,36 @@ export default function StorageAnalysisWindow({
             {t("storage.tab.relocation")}
           </button>
         </div>
+        {embedded ? (
+          <div className="storage-window__head-actions">
+            {volumes.length > 0 ? (
+              <Select
+                variant="inline"
+                className="mono"
+                aria-label="Select drive"
+                value={mount}
+                options={volumes.map((v) => ({
+                  value: v.mountPoint,
+                  label: v.label ? `${v.mountPoint} ${v.label}` : v.mountPoint,
+                }))}
+                onChange={(event) => selectDrive(event.target.value)}
+              />
+            ) : null}
+            {mount && activeTab !== "relocations" && activeTab !== "duplicates" ? (
+              <button
+                type="button"
+                className="icon-action-btn"
+                aria-label={t("action.reanalyse")}
+                title={t("action.reanalyse")}
+                disabled={isBusy}
+                onClick={() => void analysePath(mount, currentPath, state?.trail ?? [mount])}
+              >
+                {MenuIcons.refresh}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
         <div className="settings-pane storage-window__body">
           {activeTab === "duplicates" ? (
@@ -456,53 +576,253 @@ export default function StorageAnalysisWindow({
                 <Alert tone="danger" title="Duplicate scan failed">{dupError}</Alert>
               ) : null}
               {dupBusy ? (
-                <div className="scan-progress">
-                  <Progress indeterminate label="Scanning for duplicate files" />
-                  <span className="muted mono">{currentPath || mount}</span>
-                </div>
+                <TaskProgress
+                  showTimer
+                  title={t("storage.duplicates.scanning")}
+                  currentPath={currentPath || mount}
+                  cancelLabel={t("action.cancel")}
+                  onCancel={() => void bridge.cancelDuplicateScan()}
+                />
               ) : null}
-              {!dupBusy && dupResult ? (
+              {dupCleanResult ? (
+                <Alert tone="success" title={t("storage.duplicates.cleanedTitle")}>
+                  {t("storage.duplicates.cleanedDesc", {
+                    count: dupCleanResult.cleaned.toLocaleString(locale),
+                    size: formatBytes(dupCleanResult.bytes),
+                  })}
+                </Alert>
+              ) : null}
+              {!dupBusy && dupResult ? (() => {
+                const classifyDup = (path: string): string => {
+                  const ext = path.slice(path.lastIndexOf(".")).toLowerCase();
+                  if ([".mp4", ".mkv", ".avi", ".mov", ".webm", ".mp3", ".flac", ".wav"].includes(ext)) return "media";
+                  if ([".zip", ".7z", ".rar", ".tar", ".gz", ".iso", ".exe", ".msi", ".msix"].includes(ext)) return "archives";
+                  if ([".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".psd", ".svg"].includes(ext)) return "images";
+                  if ([".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md"].includes(ext)) return "docs";
+                  return "other";
+                };
+                const allGroups = dupResult.groups ?? [];
+                const catCounts = new Map<string, { groups: number; bytes: number }>();
+                const folderCounts = new Map<string, { groups: number; bytes: number }>();
+                for (const g of allGroups) {
+                  const cat = classifyDup(g.files?.[0]?.path ?? "");
+                  const cur = catCounts.get(cat) ?? { groups: 0, bytes: 0 };
+                  cur.groups += 1;
+                  cur.bytes += g.reclaimableBytes;
+                  catCounts.set(cat, cur);
+                  const seenFolders = new Set<string>();
+                  for (const f of g.files ?? []) {
+                    const folder = parentDirectory(f.path).split(/[\\/]/).filter(Boolean).pop() || parentDirectory(f.path);
+                    if (folder && !seenFolders.has(folder)) {
+                      seenFolders.add(folder);
+                      const fCur = folderCounts.get(folder) ?? { groups: 0, bytes: 0 };
+                      fCur.groups += 1;
+                      fCur.bytes += g.reclaimableBytes;
+                      folderCounts.set(folder, fCur);
+                    }
+                  }
+                }
+                const topFolders = Array.from(folderCounts.entries())
+                  .sort((a, b) => b[1].bytes - a[1].bytes)
+                  .slice(0, 5);
+                const filteredByCat =
+                  dupCategoryFilter === "all"
+                    ? allGroups
+                    : allGroups.filter((g) => classifyDup(g.files?.[0]?.path ?? "") === dupCategoryFilter);
+                const filteredByFolder =
+                  dupFolderFilter === "all"
+                    ? filteredByCat
+                    : filteredByCat.filter((g) =>
+                        (g.files ?? []).some((f) => {
+                          const folder = parentDirectory(f.path).split(/[\\/]/).filter(Boolean).pop() || parentDirectory(f.path);
+                          return folder === dupFolderFilter;
+                        }),
+                      );
+                const visibleGroups = [...filteredByFolder].sort((a, b) => {
+                  if (dupSortBy === "copies") return (b.files?.length ?? 0) - (a.files?.length ?? 0);
+                  if (dupSortBy === "size") return b.size - a.size;
+                  return b.reclaimableBytes - a.reclaimableBytes;
+                });
+                const dupDotNodes: DotRailNode[] = visibleGroups.slice(0, 12).map((g, idx) => ({
+                  id: `dup-group-${g.hash}`,
+                  label: `#${idx + 1} · ${(g.files?.[0]?.path ?? "").split(/[\\/]/).pop() || g.hash.slice(0, 8)}`,
+                  meta: `+${formatBytes(g.reclaimableBytes)}`,
+                }));
+                const selectedBytes = allGroups.reduce((sum, g) => {
+                  const cnt = (g.files ?? []).filter((f) => selectedDups.has(f.path)).length;
+                  return sum + cnt * g.size;
+                }, 0);
+                return (
                 <>
-                  <div className="quarantine-usage-banner">
+                  <div className="dup-criteria-line">
+                    <span>{t("storage.duplicates.criteria")}</span>
+                  </div>
+                  {catCounts.size > 0 ? (
+                    <div className="dup-cat-strip" role="group" aria-label={t("storage.duplicates.breakdown")}>
+                      <button
+                        type="button"
+                        className={`filter-chip${dupCategoryFilter === "all" ? " is-active" : ""}`}
+                        onClick={() => setDupCategoryFilter("all")}
+                      >
+                        {t("storage.duplicates.catAll")} ({allGroups.length})
+                      </button>
+                      {Array.from(catCounts.entries()).map(([cat, stats]) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          className={`filter-chip${dupCategoryFilter === cat ? " is-active" : ""}`}
+                          onClick={() => setDupCategoryFilter(dupCategoryFilter === cat ? "all" : cat)}
+                        >
+                          {t(`storage.duplicates.cat.${cat}` as Parameters<typeof t>[0])} ({stats.groups} · {formatBytes(stats.bytes)})
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {topFolders.length > 0 ? (
+                    <div className="dup-cat-strip" role="group" aria-label={t("storage.duplicates.topFolders")}>
+                      <span className="muted" style={{ fontSize: "0.75rem" }}>{t("storage.duplicates.topFolders")}:</span>
+                      {topFolders.map(([folder, stats]) => (
+                        <button
+                          key={folder}
+                          type="button"
+                          className={`filter-chip${dupFolderFilter === folder ? " is-active" : ""}`}
+                          onClick={() => setDupFolderFilter(dupFolderFilter === folder ? "all" : folder)}
+                        >
+                          {folder} ({stats.groups} · {formatBytes(stats.bytes)})
+                        </button>
+                      ))}
+                      {dupCategoryFilter !== "all" || dupFolderFilter !== "all" ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setDupCategoryFilter("all");
+                            setDupFolderFilter("all");
+                          }}
+                        >
+                          {t("filter.clear")}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="dup-summary-bar">
                     <span>
                       <strong>{formatBytes(dupResult.reclaimableBytes)}</strong>{" "}
                       {t("storage.duplicates.reclaimable")} ·{" "}
-                      {dupResult.duplicateGroups} groups · {dupResult.duplicateFiles} files
+                      {t("storage.duplicates.groupsFiles", {
+                        groups: dupResult.duplicateGroups.toLocaleString(locale),
+                        files: dupResult.duplicateFiles.toLocaleString(locale),
+                      })}
                     </span>
-                    <span className="muted mono">
-                      {dupResult.scannedFiles.toLocaleString(locale)} files · {(dupResult.durationMs / 1000).toFixed(2)}s
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      {allGroups.length > 0 ? (
+                        <>
+                          <Select
+                            aria-label={t("storage.duplicates.sortLabel")}
+                            value={dupSortBy}
+                            options={[
+                              { value: "reclaimable", label: t("storage.duplicates.sortReclaimable") },
+                              { value: "copies", label: t("storage.duplicates.sortCopies") },
+                              { value: "size", label: t("storage.duplicates.sortSize") },
+                            ]}
+                            onChange={(e) => setDupSortBy(e.target.value as "reclaimable" | "copies" | "size")}
+                          />
+                          <Button size="sm" variant="ghost" onClick={selectOlderDuplicates}>
+                            {t("storage.duplicates.selectOlder")}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={selectKeepShortestPath}>
+                            {t("storage.duplicates.keepShortest")}
+                          </Button>
+                          {selectedDups.size > 0 ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setSelectedDups(new Set())}
+                            >
+                              {t("storage.duplicates.clearSelection")}
+                            </Button>
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            loading={dupCleanBusy}
+                            disabled={selectedDups.size === 0 || dupCleanBusy}
+                            onClick={() => void cleanSelectedDuplicates()}
+                          >
+                            {t("storage.duplicates.cleanSelected", {
+                              count: selectedDups.size,
+                              size: formatBytes(selectedBytes),
+                            })}
+                          </Button>
+                        </>
+                      ) : null}
+                      <span className="muted mono" style={{ fontSize: "0.76rem" }}>
+                        {t("storage.duplicates.scannedStats", {
+                          files: dupResult.scannedFiles.toLocaleString(locale),
+                          sec: (dupResult.durationMs / 1000).toFixed(2),
+                        })}
+                      </span>
+                    </div>
                   </div>
-                  {(dupResult.groups ?? []).length === 0 ? (
+                  {visibleGroups.length === 0 ? (
                     <p className="muted">{t("storage.duplicates.none")}</p>
                   ) : (
+                    <div className="dot-rail-host">
                     <div className="dup-group-list">
-                      {(dupResult.groups ?? []).map((group) => {
+                      {visibleGroups.map((group) => {
                         const groupFiles = group.files ?? [];
+                        const firstPath = groupFiles[0]?.path ?? "";
+                        const repName = firstPath.split(/[\\/]/).pop() || group.hash.slice(0, 12);
+                        const dotIdx = repName.lastIndexOf(".");
+                        const ext = dotIdx > 0 ? repName.slice(dotIdx).toLowerCase() : "";
+                        const catKey = classifyDup(firstPath);
+                        const catLabel = t(`storage.duplicates.cat.${catKey}` as Parameters<typeof t>[0]);
                         return (
-                        <div key={group.hash} className="dup-group">
+                        <div key={group.hash} id={`dup-group-${group.hash}`} className="dup-group">
                           <div className="dup-group__head">
-                            <div>
-                              <strong>{formatBytes(group.size)}</strong>
-                              <span className="muted">
-                                {" "}× {groupFiles.length} · +{formatBytes(group.reclaimableBytes)}
+                            <div className="dup-group__head-main">
+                              <strong className="dup-group__name" title={repName}>{repName}</strong>
+                              <span className="scan-app-tag">{ext ? `${ext} · ${catLabel}` : catLabel}</span>
+                              <span className="dup-group__meta">
+                                <strong>{formatBytes(group.size)}</strong>
+                                <span className="muted">
+                                  {" "}× {groupFiles.length} · +{formatBytes(group.reclaimableBytes)}
+                                </span>
                               </span>
                             </div>
-                            <button
-                              type="button"
-                              className="icon-action-btn"
-                              aria-label="Copy SHA-256"
-                              title={`SHA-256: ${group.hash}`}
-                              onClick={() => copyText(`sha-${group.hash}`, group.hash)}
-                            >
-                              {copiedKey === `sha-${group.hash}` ? MenuIcons.check : MenuIcons.copy}
-                            </button>
+                            <div className="dup-group__head-right">
+                              <span className="mono faint dup-group__hash" title={`SHA-256: ${group.hash}`}>
+                                {group.hash.slice(0, 10)}…
+                              </span>
+                              <button
+                                type="button"
+                                className="icon-action-btn"
+                                aria-label="Copy SHA-256"
+                                title={`SHA-256: ${group.hash}`}
+                                onClick={() => copyText(`sha-${group.hash}`, group.hash)}
+                              >
+                                {copiedKey === `sha-${group.hash}` ? MenuIcons.check : MenuIcons.copy}
+                              </button>
+                            </div>
                           </div>
                           <ul className="dup-file-list">
                             {groupFiles.map((file, idx) => (
                               <li key={file.path} className="dup-file-row">
                                 <span className="dup-file-row__path">
-                                  {idx === 0 ? <Badge tone="safe">Newest</Badge> : null}
+                                  <Checkbox
+                                    label=""
+                                    aria-label={`Select duplicate ${file.path}`}
+                                    checked={selectedDups.has(file.path)}
+                                    onCheckedChange={(checked) => {
+                                      setSelectedDups((prev) => {
+                                        const next = new Set(prev);
+                                        if (checked) next.add(file.path);
+                                        else next.delete(file.path);
+                                        return next;
+                                      });
+                                    }}
+                                  />
+                                  {idx === 0 ? <Badge tone="safe">{t("storage.duplicates.newest")}</Badge> : null}
                                   <PathDisplay path={file.path} />
                                 </span>
                                 <span className="muted dup-file-row__time">
@@ -524,9 +844,34 @@ export default function StorageAnalysisWindow({
                         );
                       })}
                     </div>
+                    <NodeDotRail
+                      floating={false}
+                      topLabel={t("rail.jumpTop")}
+                      bottomLabel={t("rail.jumpBottom")}
+                      onScrollTop={() => {
+                        const first = visibleGroups[0];
+                        if (first) {
+                          document.getElementById(`dup-group-${first.hash}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
+                      }}
+                      onScrollBottom={() => {
+                        const last = visibleGroups[visibleGroups.length - 1];
+                        if (last) {
+                          document.getElementById(`dup-group-${last.hash}`)?.scrollIntoView({ behavior: "smooth", block: "end" });
+                        }
+                      }}
+                      nodes={dupDotNodes}
+                      activeId={activeDupNode ?? dupDotNodes[0]?.id ?? null}
+                      onSelect={(id) => {
+                        setActiveDupNode(id);
+                        document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }}
+                    />
+                    </div>
                   )}
                 </>
-              ) : null}
+                );
+              })() : null}
             </section>
           ) : activeTab === "relocations" ? (
             <section className="section">
@@ -612,14 +957,26 @@ export default function StorageAnalysisWindow({
                       </div>
                       <div className="relocation-row__cmd">
                         <code className="mono">{item.command}</code>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => copyText(item.id, item.command)}
-                        >
-                          {copiedKey === item.id ? t("scan.drawer.copied") : t("storage.action.copyCommand")}
-                        </Button>
+                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => void bridge.openPowerShell(item.currentPath)}
+                          >
+                            {t("storage.action.openPowerShell")}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => copyText(item.id, item.command)}
+                          >
+                            {copiedKey === item.id ? t("scan.drawer.copied") : t("storage.action.copyCommand")}
+                          </Button>
+                        </div>
                       </div>
+                      <p className="muted" style={{ fontSize: "0.78rem", margin: "4px 0 0" }}>
+                        {t("storage.relocation.stepsHint")}
+                      </p>
                     </div>
                   );
                   })}
@@ -757,32 +1114,18 @@ export default function StorageAnalysisWindow({
               ) : null}
 
               {isBusy ? (
-                <div className="storage-progress-bar" role="status" aria-live="polite">
-                  <div className="storage-progress-bar__head">
-                    <strong>{t("storage.analysing", { path: currentPath })}</strong>
-                    <div className="storage-progress-bar__meta">
-                      {liveProgress && liveProgress.files > 0 ? (
-                        <span className="muted mono">
-                          {liveProgress.files.toLocaleString()} files ·{" "}
-                          {formatBytes(liveProgress.bytes)}
-                        </span>
-                      ) : null}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => void bridge.cancelDiskAnalysis()}
-                      >
-                        {t("action.cancel")}
-                      </Button>
-                    </div>
-                  </div>
-                  <Progress indeterminate label="Disk analysis progress" />
-                  {liveProgress?.currentPath ? (
-                    <span className="muted mono storage-progress-bar__path">
-                      {liveProgress.currentPath}
-                    </span>
-                  ) : null}
-                </div>
+                <TaskProgress
+                  showTimer
+                  title={t("storage.analysing", { path: currentPath })}
+                  meta={
+                    liveProgress && liveProgress.files > 0
+                      ? `${liveProgress.files.toLocaleString()} files · ${formatBytes(liveProgress.bytes)}`
+                      : undefined
+                  }
+                  currentPath={liveProgress?.currentPath}
+                  cancelLabel={t("action.cancel")}
+                  onCancel={() => void bridge.cancelDiskAnalysis()}
+                />
               ) : null}
 
               {!isBusy && !analysis ? (

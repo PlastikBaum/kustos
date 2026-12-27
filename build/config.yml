@@ -11,7 +11,7 @@ info:
   description: "A careful custodian for your disk." # The application description
   copyright: "Copyright 2026 Kustos" # Copyright text
   comments: "Local-only, consent-first disk cleanup." # Comments
-  version: "0.1.0" # The application version
+  version: "0.2.0-beta.2" # The application version
 
 # Dev mode configuration
 dev_mode:

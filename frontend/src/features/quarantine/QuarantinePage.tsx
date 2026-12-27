@@ -8,7 +8,7 @@ import {
   Field,
   Input,
   MenuIcons,
-  Progress,
+  TaskProgress,
   type BadgeTone,
 } from "../../components/ui";
 import { translateRisk, translateStatus, useI18n } from "../../lib/i18n";
@@ -361,43 +361,26 @@ export default function QuarantinePage({
               />
             </Field>
             {cleanupBusy ? (
-              <div className="cleanup-progress-box" role="status" aria-live="polite">
-                <div className="cleanup-progress-box__head">
-                  <span>{t("quarantine.progress.deleting")}</span>
-                  <span className="mono cleanup-progress-box__pct">
-                    {cleanupProgress && cleanupProgress.total > 0
-                      ? `${Math.min(100, Math.round((cleanupProgress.done / cleanupProgress.total) * 100))}%`
-                      : "0%"}
-                  </span>
-                </div>
-                <Progress
-                  value={
+              <div className="cleanup-progress-stack">
+                <TaskProgress
+                  title={t("quarantine.progress.deleting")}
+                  percent={
                     cleanupProgress && cleanupProgress.total > 0
-                      ? Math.round((cleanupProgress.done / cleanupProgress.total) * 100)
+                      ? Math.min(100, Math.round((cleanupProgress.done / cleanupProgress.total) * 100))
                       : undefined
                   }
-                  indeterminate={!cleanupProgress || cleanupProgress.total <= 0}
-                  label={t("quarantine.progress.deleting")}
-                />
-                <div className="cleanup-progress-box__meta">
-                  <span className="muted mono">
-                    {cleanupProgress
+                  showTimer={false}
+                  meta={
+                    cleanupProgress
                       ? `${cleanupProgress.done.toLocaleString(locale)} / ${cleanupProgress.total.toLocaleString(locale)} · ${formatBytes(cleanupProgress.bytes)}`
-                      : `0 / ${cleanupPreview.total.toLocaleString(locale)}`}
-                  </span>
-                  {cleanupProgress && cleanupProgress.failed > 0 ? (
-                    <Badge tone="danger">
-                      {t("quarantine.progress.failed", { count: cleanupProgress.failed })}
-                    </Badge>
-                  ) : null}
-                </div>
-                {cleanupProgress?.currentPath ? (
-                  <div className="cleanup-progress-box__current">
-                    <span className="muted">{t("quarantine.progress.current")}:</span>
-                    <span className="cleanup-progress-box__path mono" title={cleanupProgress.currentPath}>
-                      {cleanupProgress.currentPath}
-                    </span>
-                  </div>
+                      : `0 / ${cleanupPreview.total.toLocaleString(locale)}`
+                  }
+                  currentPath={cleanupProgress?.currentPath}
+                />
+                {cleanupProgress && cleanupProgress.failed > 0 ? (
+                  <Badge tone="danger">
+                    {t("quarantine.progress.failed", { count: cleanupProgress.failed })}
+                  </Badge>
                 ) : null}
               </div>
             ) : null}
