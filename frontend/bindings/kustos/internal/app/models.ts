@@ -460,6 +460,7 @@ export interface QuickCleanResult {
      * "direct" | "quarantine"
      */
     "mode": string;
+    "cleanedPaths"?: string[] | null;
     "errors"?: string[] | null;
 }
 
@@ -477,6 +478,8 @@ export interface RelocationSuggestion {
     "envVar"?: string;
     "command": string;
     "rationale": string;
+    "alreadyRedirected"?: boolean;
+    "configuredTarget"?: string;
 }
 
 /**

@@ -34,7 +34,7 @@ describe("application pages", () => {
 
     expect(startScan).toHaveBeenCalledWith({ presetIds: ["builtin.core"] });
     expect(getScanPage).toHaveBeenCalledWith({ scanId: "scan_ui", offset: 0, limit: 100 });
-    expect(buildPlan).toHaveBeenCalledWith({ scanId: "scan_ui", selected: ["cand_test_1"] });
+    expect(buildPlan).toHaveBeenCalledWith({ scanId: "scan_ui", selected: ["cand_test_1"], skipStale: true });
     expect(onPlanBuilt).toHaveBeenCalledWith(plan);
   });
 

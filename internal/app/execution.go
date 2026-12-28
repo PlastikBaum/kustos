@@ -136,11 +136,22 @@ func (s *Service) ExecutePlanWithProgress(planID, token string, progress func(en
 		return ExecutionSummary{}, sumErr
 	}
 	summary.ReclaimedBytes = reclaimedDelta
-	// Immediately reset disk analysis cache for all affected drives so the user
-	// never sees pre-cleanup numbers after a cleanup completes.
+	// Immediately reset disk analysis cache and remove applied items from the
+	// source scan snapshot so stale pre-cleanup entries never linger.
 	affectedPaths := make([]string, 0, len(plan.Candidates))
 	for _, c := range plan.Candidates {
 		affectedPaths = append(affectedPaths, c.Path)
+	}
+	if detail, detailErr := s.GetExecution(executionID); detailErr == nil {
+		cleanedIDs := make([]string, 0, len(detail.Items))
+		for _, item := range detail.Items {
+			if item.Status == "applied" || item.Status == "recycled" {
+				cleanedIDs = append(cleanedIDs, item.CandidateID)
+			}
+		}
+		if len(cleanedIDs) > 0 && plan.ScanID != "" {
+			s.scans.RemoveCandidates(plan.ScanID, cleanedIDs)
+		}
 	}
 	s.InvalidateDiskAnalysisCache(affectedPaths...)
 	return summary, nil

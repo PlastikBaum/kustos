@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -300,10 +301,11 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 	if first, second, overlap := findOverlap(selected); overlap {
 		return domain.Plan{}, fmt.Errorf("selected candidates %q and %q overlap", first, second)
 	}
-	preconditions, warnings, err := m.freezePreconditions(ctx, selected)
+	kept, preconditions, warnings, err := m.freezePreconditions(ctx, selected, request.SkipStale)
 	if err != nil {
 		return domain.Plan{}, err
 	}
+	selected = kept
 
 	plan := domain.Plan{
 		ScanID:          snapshot.ScanID,
@@ -340,19 +342,19 @@ func (m *PlanManager) Build(ctx context.Context, request engine.PlanRequest) (do
 	return clonePlan(plan), nil
 }
 
-func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain.Candidate) ([]domain.CandidatePrecondition, []string, error) {
+func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain.Candidate, skipStale bool) ([]domain.Candidate, []domain.CandidatePrecondition, []string, error) {
 	if m.environment.FS == nil {
-		return nil, nil, errors.New("plan manager requires a filesystem adapter")
+		return nil, nil, nil, errors.New("plan manager requires a filesystem adapter")
 	}
 	if m.environment.Process == nil {
-		return nil, nil, errors.New("plan manager requires a process adapter")
+		return nil, nil, nil, errors.New("plan manager requires a process adapter")
 	}
 	protection := m.environment.Protection
 	if m.environment.ProtectionProvider != nil {
 		protection = m.environment.ProtectionProvider()
 	}
 	if protection == nil {
-		return nil, nil, errors.New("plan manager requires a protection policy")
+		return nil, nil, nil, errors.New("plan manager requires a protection policy")
 	}
 
 	// Pre-check protection and stat all candidates concurrently with a bounded
@@ -365,7 +367,7 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 	outcomes := make([]statOutcome, len(selected))
 	for i, candidate := range selected {
 		if protection.IsProtected(candidate.Path) {
-			return nil, nil, fmt.Errorf("candidate %q is in a protected path", candidate.ID)
+			return nil, nil, nil, fmt.Errorf("candidate %q is in a protected path", candidate.ID)
 		}
 		_ = i
 	}
@@ -429,43 +431,64 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 		return running, err
 	}
 
+	kept := make([]domain.Candidate, 0, len(selected))
 	preconditions := make([]domain.CandidatePrecondition, 0, len(selected))
 	warnings := make([]string, 0)
+	skippedNames := make([]string, 0)
 	seenFileIDs := make(map[string]string, len(selected))
 	for i, candidate := range selected {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if outcomes[i].err != nil {
-			return nil, nil, fmt.Errorf("stat candidate %q: %w", candidate.ID, outcomes[i].err)
+			if skipStale {
+				skippedNames = append(skippedNames, filepath.Base(candidate.Path))
+				continue
+			}
+			return nil, nil, nil, fmt.Errorf("stat candidate %q: %w", candidate.ID, outcomes[i].err)
 		}
 		stat := outcomes[i].stat
 		if stat.IsReparse {
-			return nil, nil, fmt.Errorf("candidate %q is a reparse point", candidate.ID)
+			if skipStale {
+				skippedNames = append(skippedNames, filepath.Base(candidate.Path))
+				continue
+			}
+			return nil, nil, nil, fmt.Errorf("candidate %q is a reparse point", candidate.ID)
 		}
+		staleReason := ""
 		switch candidate.Scope {
 		case domain.ScopeTree:
 			if !stat.IsDir {
-				return nil, nil, fmt.Errorf("tree candidate %q is no longer a directory", candidate.ID)
+				staleReason = fmt.Sprintf("tree candidate %q is no longer a directory", candidate.ID)
 			}
 		case domain.ScopeFile:
 			if stat.IsDir {
-				return nil, nil, fmt.Errorf("file candidate %q is now a directory", candidate.ID)
-			}
-			if stat.Size != candidate.Size || !stat.ModTime.Equal(candidate.Modified) {
-				return nil, nil, fmt.Errorf("candidate %q changed since the scan", candidate.ID)
+				staleReason = fmt.Sprintf("file candidate %q is now a directory", candidate.ID)
+			} else if stat.Size != candidate.Size || !stat.ModTime.Equal(candidate.Modified) {
+				staleReason = fmt.Sprintf("candidate %q changed since the scan", candidate.ID)
 			}
 		default:
-			return nil, nil, fmt.Errorf("candidate %q has unknown scope %q", candidate.ID, candidate.Scope)
+			return nil, nil, nil, fmt.Errorf("candidate %q has unknown scope %q", candidate.ID, candidate.Scope)
 		}
-		if !stat.ModTime.Equal(candidate.Modified) {
-			return nil, nil, fmt.Errorf("candidate %q modification time changed since the scan", candidate.ID)
+		if staleReason == "" && !stat.ModTime.Equal(candidate.Modified) {
+			staleReason = fmt.Sprintf("candidate %q modification time changed since the scan", candidate.ID)
+		}
+		if staleReason != "" {
+			if skipStale {
+				skippedNames = append(skippedNames, filepath.Base(candidate.Path))
+				continue
+			}
+			return nil, nil, nil, errors.New(staleReason)
 		}
 
 		itemWarnings := make([]string, 0)
 		if candidate.Scope == domain.ScopeFile && stat.FileID != "" {
 			if previous, exists := seenFileIDs[stat.FileID]; exists {
-				return nil, nil, fmt.Errorf("candidates %q and %q refer to the same file identity", previous, candidate.ID)
+				if skipStale {
+					skippedNames = append(skippedNames, filepath.Base(candidate.Path))
+					continue
+				}
+				return nil, nil, nil, fmt.Errorf("candidates %q and %q refer to the same file identity", previous, candidate.ID)
 			}
 			seenFileIDs[stat.FileID] = candidate.ID
 		}
@@ -486,6 +509,7 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 			itemWarnings = append(itemWarnings, fmt.Sprintf("candidate %q: required applications are running: %s", candidate.ID, strings.Join(running, ", ")))
 		}
 
+		kept = append(kept, candidate)
 		preconditions = append(preconditions, domain.CandidatePrecondition{
 			CandidateID: candidate.ID,
 			Path:        candidate.Path,
@@ -500,8 +524,20 @@ func (m *PlanManager) freezePreconditions(ctx context.Context, selected []domain
 		})
 		warnings = append(warnings, itemWarnings...)
 	}
+	if len(skippedNames) > 0 {
+		sample := skippedNames
+		suffix := ""
+		if len(sample) > 3 {
+			suffix = fmt.Sprintf(" (+%d more)", len(sample)-3)
+			sample = sample[:3]
+		}
+		warnings = append(warnings, fmt.Sprintf("Skipped %d active file(s) modified or removed since the scan: %s%s", len(skippedNames), strings.Join(sample, ", "), suffix))
+	}
+	if len(kept) == 0 {
+		return nil, nil, nil, errors.New("all selected items changed or were removed by running apps since the scan — please re-scan")
+	}
 	sort.Slice(preconditions, func(i, j int) bool { return preconditions[i].CandidateID < preconditions[j].CandidateID })
-	return preconditions, dedupeStrings(warnings), nil
+	return kept, preconditions, dedupeStrings(warnings), nil
 }
 
 func findOverlap(candidates []domain.Candidate) (string, string, bool) {

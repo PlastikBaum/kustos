@@ -7,6 +7,7 @@
 export interface PlanRequest {
     "scanId": string;
     "selected": string[] | null;
+    "skipStale"?: boolean;
 }
 
 /**
@@ -18,6 +19,8 @@ export interface ScanProgress {
     "files": number;
     "dirs": number;
     "bytes": number;
+    "completedRules"?: number;
+    "totalRules"?: number;
 }
 
 /**

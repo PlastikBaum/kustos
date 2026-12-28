@@ -77,6 +77,8 @@ export type ScanProgressEvent = {
   dirs: number;
   bytes: number;
   candidates: number;
+  completedRules?: number;
+  totalRules?: number;
 };
 
 export { Risk, ScanStatus, Scope };
@@ -166,6 +168,7 @@ export const bridge = {
       handler(event.data as ScanProgressEvent);
     }),
   relocationSuggestions: () => KustosService.RelocationSuggestions(),
+  cleanRelocationOldCache: (id: string) => KustosService.CleanRelocationOldCache(id),
   pickFile: (title: string, filterDisplay = "", filterPattern = "") =>
     KustosService.PickFile(title, filterDisplay, filterPattern),
   pickDirectory: (title: string) => KustosService.PickDirectory(title),

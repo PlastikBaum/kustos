@@ -43,6 +43,11 @@ type Props = {
   onOpenQuarantine?: () => void;
   onOpenSettings?: () => void;
   settingsLabel?: string;
+  settingsActive?: boolean;
+  hasUpdateBadge?: boolean;
+  updatePillLabel?: string;
+  updatePillTooltip?: string;
+  onClickUpdatePill?: () => void;
   isDark?: boolean;
   themeLabel?: string;
   onToggleTheme?: () => void;
@@ -89,6 +94,11 @@ export default function TitleBar({
   onOpenQuarantine,
   onOpenSettings,
   settingsLabel = "Settings",
+  settingsActive = false,
+  hasUpdateBadge = false,
+  updatePillLabel,
+  updatePillTooltip,
+  onClickUpdatePill,
   isDark = false,
   themeLabel = "Toggle theme",
   onToggleTheme,
@@ -126,7 +136,21 @@ export default function TitleBar({
           {brandMark ?? <span className="mono">K</span>}
         </button>
 
-        {onBack ? (
+        {isEveryday ? (
+          <>
+            <span className="titlebar-everyday-brand">Kustos</span>
+            {activeTabId !== "home" && (onBack || onGoHome) ? (
+              <button
+                type="button"
+                className="simple-back-btn"
+                aria-label={homeLabel}
+                onClick={() => (onGoHome ? onGoHome() : onBack?.())}
+              >
+                ← {homeLabel}
+              </button>
+            ) : null}
+          </>
+        ) : onBack ? (
           <div className="titlebar-nav-arrows">
             <button
               type="button"
@@ -156,10 +180,6 @@ export default function TitleBar({
             ) : null}
           </div>
         ) : null}
-
-        {isEveryday ? (
-          <span className="titlebar-everyday-brand">Kustos</span>
-        ) : null}
       </div>
 
       {!isEveryday ? (
@@ -183,6 +203,17 @@ export default function TitleBar({
       ) : null}
 
       <div className="unified-tools">
+        {updatePillLabel && onClickUpdatePill ? (
+          <button
+            type="button"
+            className="titlebar-update-pill"
+            title={updatePillTooltip ?? updatePillLabel}
+            onClick={onClickUpdatePill}
+          >
+            {updatePillLabel}
+          </button>
+        ) : null}
+
         {!isEveryday && onToggleActivityBar ? (
           <button
             type="button"
@@ -196,12 +227,12 @@ export default function TitleBar({
           </button>
         ) : null}
 
-        {!isEveryday && onRefresh ? (
+        {onRefresh ? (
           <button
             type="button"
             className="titlebar-icon-btn"
             aria-label={refreshLabel}
-            title={`${refreshLabel} (r)`}
+            title={`${refreshLabel} (Ctrl+R)`}
             onClick={onRefresh}
           >
             {MenuIcons.refresh}
@@ -229,15 +260,18 @@ export default function TitleBar({
           </button>
         ) : null}
 
-        {isEveryday && onOpenSettings ? (
+        {onOpenSettings ? (
           <button
             type="button"
-            className="titlebar-icon-btn"
+            className={`titlebar-icon-btn titlebar-settings-btn${settingsActive ? " is-active" : ""}`}
             aria-label={settingsLabel}
-            title={settingsLabel}
+            title={`${settingsLabel} (Ctrl+,)`}
             onClick={onOpenSettings}
           >
             {MenuIcons.settings}
+            {hasUpdateBadge && !updatePillLabel ? (
+              <span className="titlebar-badge-dot" aria-hidden="true" />
+            ) : null}
           </button>
         ) : null}
 

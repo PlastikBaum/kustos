@@ -1561,11 +1561,11 @@ export default function SettingsPage({
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>Execution</th>
-                        <th>Candidate</th>
-                        <th>Source</th>
-                        <th>Applied</th>
-                        <th>Size</th>
+                        <th>{t("settings.cleanup.col.execution")}</th>
+                        <th>{t("settings.cleanup.col.candidate")}</th>
+                        <th>{t("settings.cleanup.col.source")}</th>
+                        <th>{t("settings.cleanup.col.applied")}</th>
+                        <th className="num">{t("settings.cleanup.col.size")}</th>
                       </tr>
                     </thead>
                     <tbody>

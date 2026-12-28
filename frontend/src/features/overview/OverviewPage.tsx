@@ -61,32 +61,10 @@ function LichtjahrEmblem() {
         <circle cx="94" cy="32" r="2.6" fill="var(--accent)" opacity="0.88" />
         <circle cx="20" cy="79" r="1.8" fill="var(--accent)" opacity="0.55" />
       </svg>
-      <svg className="home-emblem__mark" viewBox="0 0 1024 1024">
-        <defs>
-          <linearGradient id="home-k-stem" x1="0" y1="0" x2="0.2" y2="1">
-            <stop offset="0%" stopColor="#3B6EA5" />
-            <stop offset="52%" stopColor="#274C77" />
-            <stop offset="100%" stopColor="#1E3A5F" />
-          </linearGradient>
-          <linearGradient id="home-k-lower" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#2563EB" />
-            <stop offset="100%" stopColor="#4F46E5" />
-          </linearGradient>
-          <linearGradient id="home-k-ribbon" x1="0" y1="0.85" x2="1" y2="0.05">
-            <stop offset="0%" stopColor="#0284C7" />
-            <stop offset="52%" stopColor="#0EA5E9" />
-            <stop offset="100%" stopColor="#38BDF8" />
-          </linearGradient>
-        </defs>
-        <rect x="208" y="136" width="168" height="752" rx="44" ry="44" fill="url(#home-k-stem)" />
-        <path
-          d="M 416 496 C 508 492, 578 524, 646 604 L 814 826 C 832 850, 822 888, 792 888 L 668 888 C 644 888, 624 876, 608 856 L 462 666 C 432 628, 398 606, 354 600 Z"
-          fill="url(#home-k-lower)"
-        />
-        <path
-          d="M 208 648 C 208 556, 266 488, 376 446 C 464 412, 526 364, 594 276 L 664 184 C 684 156, 712 136, 748 136 L 818 136 C 844 136, 856 168, 838 192 L 664 418 C 582 524, 494 570, 384 604 C 296 632, 240 682, 208 748 Z"
-          fill="url(#home-k-ribbon)"
-        />
+      <svg className="home-emblem__mark" viewBox="0 0 64 64" fill="none">
+        <rect x="13" y="10" width="9.5" height="44" rx="2.5" fill="currentColor" />
+        <path d="M51 10H39.5L26 30.5L32.2 36.2L51 10Z" fill="var(--accent, #2563eb)" />
+        <path d="M31.2 34L51 54H39.5L25.2 39.2L31.2 34Z" fill="currentColor" />
       </svg>
     </div>
   );
@@ -122,6 +100,7 @@ export default function OverviewPage({
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [driveViewMode, setDriveViewMode] = useState<"tiles" | "details">("tiles");
   const [selectedMount, setSelectedMount] = useState<string | null>(null);
+  const [simpleDriveScope, setSimpleDriveScope] = useState<string>("all");
   const [propsVolume, setPropsVolume] = useState<VolumeUsage | null>(null);
 
   const systemDrive = volumes.find((v) => v.mountPoint.toUpperCase().startsWith("C:")) ?? volumes[0] ?? null;
@@ -139,12 +118,17 @@ export default function OverviewPage({
 
   const isEveryday = uiMode === "everyday";
 
-  // Everyday Mode stays clean, single-focus, and distraction-free.
+  // Simple Mode stays clean, spacious, and supports All Drives or per-drive focus.
   if (isEveryday) {
-    const focusFree = systemDrive ? systemDrive.freeBytes : totalFree;
-    const focusUsed = systemDrive ? systemDrive.usedBytes : totalUsed;
-    const focusTotal = systemDrive ? systemDrive.totalBytes : totalCapacity;
+    const pickedVolume =
+      simpleDriveScope === "all"
+        ? null
+        : volumes.find((v) => v.mountPoint === simpleDriveScope) ?? null;
+    const focusFree = pickedVolume ? pickedVolume.freeBytes : totalFree;
+    const focusUsed = pickedVolume ? pickedVolume.usedBytes : totalUsed;
+    const focusTotal = pickedVolume ? pickedVolume.totalBytes : totalCapacity;
     const focusPct = focusTotal > 0 ? Math.min(100, (focusUsed / focusTotal) * 100) : 0;
+    const targetMount = pickedVolume?.mountPoint ?? systemDrive?.mountPoint;
     const headline =
       focusTotal > 0 ? `${formatBytes(focusFree)} ${t("overview.drives.free")}` : t("overview.title");
 
@@ -154,9 +138,34 @@ export default function OverviewPage({
         <span className="sr-only">{t("overview.drives.title")}</span>
         <section className="home-stage" aria-label={t("overview.title")}>
           <LichtjahrEmblem />
+          {volumes.length > 0 ? (
+            <div className="simple-drive-pills" role="group" aria-label={t("overview.drives.title")}>
+              <button
+                type="button"
+                className={`simple-drive-pill${simpleDriveScope === "all" ? " is-active" : ""}`}
+                aria-pressed={simpleDriveScope === "all"}
+                onClick={() => setSimpleDriveScope("all")}
+              >
+                {t("overview.simple.allDrives")}
+              </button>
+              {volumes.map((vol) => (
+                <button
+                  key={vol.mountPoint}
+                  type="button"
+                  className={`simple-drive-pill mono${simpleDriveScope === vol.mountPoint ? " is-active" : ""}`}
+                  aria-pressed={simpleDriveScope === vol.mountPoint}
+                  onClick={() => setSimpleDriveScope(vol.mountPoint)}
+                >
+                  {vol.mountPoint.replace(/\\$/, "")}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <div className="home-stage__status">
             <span className="home-stage__kicker">
-              {systemDrive ? `${systemDrive.mountPoint} · ${t("overview.metric.free")}` : t("overview.metric.free")}
+              {pickedVolume
+                ? `${pickedVolume.mountPoint} · ${t("overview.metric.free")}`
+                : `${t("overview.simple.allDrives")} · ${t("overview.metric.free")}`}
             </span>
             <p className="home-stage__headline">{headline}</p>
             {focusTotal > 0 ? (
@@ -196,42 +205,58 @@ export default function OverviewPage({
               </div>
             ) : null}
           </div>
-          <nav className="home-quiet-links" aria-label={t("overview.drives.title")}>
+          <div className="simple-quick-grid" aria-label={t("overview.drives.title")}>
             <button
               type="button"
-              className="home-quiet-link"
-              onClick={() => onOpenStorageAnalysis?.(systemDrive?.mountPoint, "duplicates")}
+              className="simple-quick-card"
+              onClick={() => onOpenStorageAnalysis?.(targetMount, "relocations")}
             >
-              {t("storage.tab.duplicates")}
+              <span className="simple-quick-card__icon" aria-hidden="true">{MenuIcons.relocate}</span>
+              <span className="simple-quick-card__text">
+                <strong>{t("overview.drives.relocationAdvice")}</strong>
+                <span className="muted">{t("overview.simple.relocationDesc")}</span>
+              </span>
             </button>
-            <span className="home-quiet-sep" aria-hidden="true">·</span>
             <button
               type="button"
-              className="home-quiet-link"
-              onClick={() => onOpenStorageAnalysis?.(systemDrive?.mountPoint, "relocations")}
+              className="simple-quick-card"
+              onClick={() => onOpenStorageAnalysis?.(targetMount, "duplicates")}
             >
-              {t("overview.drives.relocationAdvice")}
+              <span className="simple-quick-card__icon" aria-hidden="true">{MenuIcons.layers}</span>
+              <span className="simple-quick-card__text">
+                <strong>{t("storage.tab.duplicates")}</strong>
+                <span className="muted">{t("overview.simple.duplicatesDesc")}</span>
+              </span>
             </button>
-            <span className="home-quiet-sep" aria-hidden="true">·</span>
             <button
               type="button"
-              className="home-quiet-link"
-              onClick={() => onOpenStorageAnalysis?.(systemDrive?.mountPoint, "categories")}
+              className="simple-quick-card"
+              onClick={() => onOpenStorageAnalysis?.(targetMount, "categories")}
             >
-              {t("storage.title")}
+              <span className="simple-quick-card__icon" aria-hidden="true">{MenuIcons.drive}</span>
+              <span className="simple-quick-card__text">
+                <strong>{t("storage.title")}</strong>
+                <span className="muted">{t("overview.simple.storageDesc")}</span>
+              </span>
             </button>
             {onOpenQuarantine ? (
-              <>
-                <span className="home-quiet-sep" aria-hidden="true">·</span>
-                <button type="button" className="home-quiet-link" onClick={onOpenQuarantine}>
-                  {t("quarantine.title")}
-                  {quarantineSummary && quarantineSummary.items > 0
-                    ? ` (${formatBytes(quarantineSummary.bytes)})`
-                    : ""}
-                </button>
-              </>
+              <button
+                type="button"
+                className="simple-quick-card"
+                onClick={onOpenQuarantine}
+              >
+                <span className="simple-quick-card__icon" aria-hidden="true">{MenuIcons.shield}</span>
+                <span className="simple-quick-card__text">
+                  <strong>{t("quarantine.title")}</strong>
+                  <span className="muted">
+                    {quarantineSummary && quarantineSummary.items > 0
+                      ? `${quarantineSummary.items} · ${formatBytes(quarantineSummary.bytes)}`
+                      : t("overview.simple.quarantineDesc")}
+                  </span>
+                </span>
+              </button>
             ) : null}
-          </nav>
+          </div>
         </section>
       </div>
     );
@@ -377,6 +402,18 @@ export default function OverviewPage({
               <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
             </svg>
           </button>
+          <span className="help-popover-wrap">
+            <button
+              type="button"
+              className="icon-action-btn help-popover-trigger"
+              aria-label={t("overview.drives.helpLabel")}
+            >
+              ?
+            </button>
+            <span className="help-popover-bubble" role="tooltip">
+              {t("overview.drives.dblClickHint")}
+            </span>
+          </span>
         </div>
       </div>
 
@@ -404,7 +441,7 @@ export default function OverviewPage({
                       ]
                         .filter(Boolean)
                         .join(" · ")
-                    : t("overview.drives.dblClickHint");
+                    : t("overview.drives.cleanableReady");
                 return (
                   <div
                     key={volume.mountPoint}
@@ -477,28 +514,30 @@ export default function OverviewPage({
               <span>{t("overview.recentScans")}</span>
               <span className="mono">{recentScans.length}</span>
             </div>
-            <table className="data-table native-drives-table">
-              <tbody>
-                {recentScans.slice(0, 4).map((entry) => (
-                  <tr
-                    key={entry.scanId}
-                    onDoubleClick={() => onOpenHistoryScan?.(entry.scanId)}
-                  >
-                    <td className="mono">{entry.scanId}</td>
-                    <td className="muted">{entry.total} {t("scan.candidates")}</td>
-                    <td className="num">
-                      <strong>{formatBytes(entry.candidateSummary?.bytes ?? 0)}</strong>
-                    </td>
-                    <td className="num muted">{formatDateTime(entry.startedAt)}</td>
-                    <td className="num">
-                      <Button size="sm" variant="ghost" onClick={() => onOpenHistoryScan?.(entry.scanId)}>
-                        {t("action.open")}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="native-table-scroll">
+              <table className="data-table native-drives-table native-recent-table">
+                <tbody>
+                  {recentScans.slice(0, 4).map((entry) => (
+                    <tr
+                      key={entry.scanId}
+                      onDoubleClick={() => onOpenHistoryScan?.(entry.scanId)}
+                    >
+                      <td className="mono nowrap">{entry.scanId}</td>
+                      <td className="muted nowrap">{entry.total} {t("scan.candidates")}</td>
+                      <td className="num nowrap">
+                        <strong>{formatBytes(entry.candidateSummary?.bytes ?? 0)}</strong>
+                      </td>
+                      <td className="num muted nowrap">{formatDateTime(entry.startedAt)}</td>
+                      <td className="num nowrap">
+                        <Button size="sm" variant="ghost" onClick={() => onOpenHistoryScan?.(entry.scanId)}>
+                          {t("action.open")}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         ) : null}
       </div>

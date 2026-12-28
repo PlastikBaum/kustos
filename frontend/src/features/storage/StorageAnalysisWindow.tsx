@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Badge,
@@ -27,6 +27,7 @@ import {
   type VolumeUsage,
 } from "../../lib/bridge";
 import { formatBytes, formatDateTime } from "../../lib/format";
+import { computeDynamicEta, formatEtaText, recordTaskDuration } from "../../lib/eta";
 import DiskTreemap from "./DiskTreemap";
 
 export type StorageTab = "categories" | "files" | "duplicates" | "relocations";
@@ -48,10 +49,13 @@ type VolumeState = {
 
 type Props = {
   open: boolean;
+  visible?: boolean;
   embedded?: boolean;
+  uiMode?: "everyday" | "power";
   volumes: VolumeUsage[];
   initialMountPoint?: string | null;
   initialTab?: StorageTab;
+  reloadToken?: number;
   onMountPointChange?: (mountPoint: string) => void;
   onTabChange?: (tab: StorageTab) => void;
   onClose: () => void;
@@ -100,10 +104,13 @@ function parentDirectory(filePath: string): string {
 
 export default function StorageAnalysisWindow({
   open,
+  visible = true,
   embedded = false,
+  uiMode = "power",
   volumes,
   initialMountPoint = null,
   initialTab = "categories",
+  reloadToken = 0,
   onMountPointChange,
   onTabChange,
   onClose,
@@ -119,11 +126,15 @@ export default function StorageAnalysisWindow({
   const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>("type");
   const [volumeStates, setVolumeStates] = useState<Record<string, VolumeState>>({});
   const [analysing, setAnalysing] = useState<Record<string, boolean>>({});
+  const [analysisStartedAt, setAnalysisStartedAt] = useState<Record<string, number>>({});
   const [liveProgress, setLiveProgress] = useState<DiskAnalysisProgress | null>(null);
   const [analysisErrors, setAnalysisErrors] = useState<Record<string, string>>({});
   const [relocations, setRelocations] = useState<RelocationSuggestion[] | null>(null);
   const [relocationBusy, setRelocationBusy] = useState(false);
   const [relocationError, setRelocationError] = useState<string | null>(null);
+  const [relocationCleanBusyId, setRelocationCleanBusyId] = useState<string | null>(null);
+  const [relocationCleanNotice, setRelocationCleanNotice] = useState<string | null>(null);
+  const lastReloadTokenRef = useRef(reloadToken);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [focusedFolder, setFocusedFolder] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -133,6 +144,7 @@ export default function StorageAnalysisWindow({
   const [folderView, setFolderView] = useState<"list" | "treemap">("list");
   const [dupResult, setDupResult] = useState<DuplicateScanResult | null>(null);
   const [dupBusy, setDupBusy] = useState(false);
+  const [dupStartedAt, setDupStartedAt] = useState<number | undefined>(undefined);
   const [dupError, setDupError] = useState<string | null>(null);
   const [dupMinBytes, setDupMinBytes] = useState(String(1024 * 1024));
   const [selectedDups, setSelectedDups] = useState<Set<string>>(new Set());
@@ -149,6 +161,7 @@ export default function StorageAnalysisWindow({
       return;
     }
     setDupBusy(true);
+    setDupStartedAt(Date.now());
     setDupError(null);
     setDupCleanResult(null);
     setSelectedDups(new Set());
@@ -205,7 +218,13 @@ export default function StorageAnalysisWindow({
       const paths = Array.from(selectedDups);
       const res = await bridge.quarantineDuplicatePaths(paths);
       setDupCleanResult(res);
-      const removedSet = new Set(paths);
+      const removedList =
+        res.cleanedPaths && res.cleanedPaths.length > 0
+          ? res.cleanedPaths
+          : res.failed === 0
+            ? paths
+            : [];
+      const removedSet = new Set(removedList);
       setDupResult((prev) => {
         if (!prev) return prev;
         const nextGroups = (prev.groups ?? [])
@@ -244,7 +263,9 @@ export default function StorageAnalysisWindow({
   }, [open]);
 
   const analysePath = async (mountPoint: string, targetPath: string, nextTrail?: string[]) => {
+    const startedMs = Date.now();
     setAnalysing((prev) => ({ ...prev, [mountPoint]: true }));
+    setAnalysisStartedAt((prev) => ({ ...prev, [mountPoint]: startedMs }));
     setLiveProgress({ mountPoint: targetPath, files: 0, dirs: 0, bytes: 0, currentPath: targetPath });
     setAnalysisErrors((prev) => {
       const next = { ...prev };
@@ -253,6 +274,7 @@ export default function StorageAnalysisWindow({
     });
     try {
       const result = await bridge.analyseVolume(targetPath);
+      recordTaskDuration(`storage:${mountPoint}`, (Date.now() - startedMs) / 1000);
       setVolumeStates((prev) => ({
         ...prev,
         [mountPoint]: {
@@ -321,6 +343,42 @@ export default function StorageAnalysisWindow({
       void loadRelocations();
     }
   }, [open, initialMountPoint, initialTab]);
+
+  const cleanRelocationCache = async (item: RelocationSuggestion) => {
+    setRelocationCleanBusyId(item.id);
+    setRelocationError(null);
+    setRelocationCleanNotice(null);
+    try {
+      const res = await bridge.cleanRelocationOldCache(item.id);
+      setRelocationCleanNotice(
+        t("storage.relocation.cleanedNotice", {
+          name: item.name,
+          size: formatBytes(res.bytes),
+        }),
+      );
+      await loadRelocations();
+    } catch (cause) {
+      setRelocationError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setRelocationCleanBusyId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!open || !visible || reloadToken === lastReloadTokenRef.current) {
+      lastReloadTokenRef.current = reloadToken;
+      return;
+    }
+    lastReloadTokenRef.current = reloadToken;
+    const activeMount = volumes.find((v) => v.mountPoint === selectedMount)?.mountPoint ?? volumes[0]?.mountPoint ?? "";
+    if (activeTab === "relocations") {
+      void loadRelocations();
+    } else if (activeTab === "duplicates" && activeMount && !dupBusy) {
+      void runDuplicateScan();
+    } else if (activeMount && !analysing[activeMount]) {
+      void analysePath(activeMount, activeMount, [activeMount]);
+    }
+  }, [reloadToken, open, visible, activeTab, selectedMount, volumes]);
 
   useEffect(() => {
     if (open && activeTab === "relocations" && relocations === null && !relocationBusy) {
@@ -578,7 +636,9 @@ export default function StorageAnalysisWindow({
               {dupBusy ? (
                 <TaskProgress
                   showTimer
+                  startedAt={dupStartedAt}
                   title={t("storage.duplicates.scanning")}
+                  etaText={t("progress.eta.typical")}
                   currentPath={currentPath || mount}
                   cancelLabel={t("action.cancel")}
                   onCancel={() => void bridge.cancelDuplicateScan()}
@@ -882,17 +942,22 @@ export default function StorageAnalysisWindow({
                     {t("storage.relocationSubtitle")}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="icon-action-btn"
-                  aria-label={t("action.refresh")}
-                  title={t("action.refresh")}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={relocationBusy}
                   disabled={relocationBusy}
                   onClick={() => void loadRelocations()}
                 >
-                  {MenuIcons.refresh}
-                </button>
+                  <span className="btn-icon" aria-hidden="true">{MenuIcons.refresh}</span>
+                  {t("action.refresh")}
+                </Button>
               </div>
+              {relocationCleanNotice ? (
+                <Alert tone="success" title={t("storage.relocationTitle")}>
+                  {relocationCleanNotice}
+                </Alert>
+              ) : null}
               {relocationError ? (
                 <Alert tone="danger" title="Could not check relocations">
                   {relocationError}
@@ -923,6 +988,13 @@ export default function StorageAnalysisWindow({
                             {" "}
                             · {formatBytes(item.bytes)} ({t("storage.filesCount", { count: item.files.toLocaleString(locale) })})
                           </span>
+                          {item.alreadyRedirected ? (
+                            <span style={{ marginLeft: 8 }}>
+                              <Badge tone="safe">
+                                {t("storage.relocation.redirectedBadge")}
+                              </Badge>
+                            </span>
+                          ) : null}
                         </div>
                         <div className="relocation-row__actions">
                           <button
@@ -957,7 +1029,7 @@ export default function StorageAnalysisWindow({
                       </div>
                       <div className="relocation-row__cmd">
                         <code className="mono">{item.command}</code>
-                        <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                        <div style={{ display: "flex", gap: "6px", flexShrink: 0, flexWrap: "wrap" }}>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -971,6 +1043,15 @@ export default function StorageAnalysisWindow({
                             onClick={() => copyText(item.id, item.command)}
                           >
                             {copiedKey === item.id ? t("scan.drawer.copied") : t("storage.action.copyCommand")}
+                          </Button>
+                          <Button
+                            variant={item.alreadyRedirected ? "primary" : "ghost"}
+                            size="sm"
+                            loading={relocationCleanBusyId === item.id}
+                            disabled={relocationCleanBusyId !== null}
+                            onClick={() => void cleanRelocationCache(item)}
+                          >
+                            {t("storage.relocation.cleanOld")}
                           </Button>
                         </div>
                       </div>
@@ -1113,20 +1194,40 @@ export default function StorageAnalysisWindow({
                 </Alert>
               ) : null}
 
-              {isBusy ? (
-                <TaskProgress
-                  showTimer
-                  title={t("storage.analysing", { path: currentPath })}
-                  meta={
-                    liveProgress && liveProgress.files > 0
-                      ? `${liveProgress.files.toLocaleString()} files · ${formatBytes(liveProgress.bytes)}`
-                      : undefined
-                  }
-                  currentPath={liveProgress?.currentPath}
-                  cancelLabel={t("action.cancel")}
-                  onCancel={() => void bridge.cancelDiskAnalysis()}
-                />
-              ) : null}
+              {isBusy ? (() => {
+                const elapsedSec = analysisStartedAt[mount]
+                  ? Math.max(0, (Date.now() - analysisStartedAt[mount]) / 1000)
+                  : 0;
+                const progressFraction =
+                  activeVolume.usedBytes > 0 && liveProgress && liveProgress.bytes > 0
+                    ? Math.min(0.95, liveProgress.bytes / activeVolume.usedBytes)
+                    : 0;
+                const storageEta = formatEtaText(
+                  computeDynamicEta({
+                    key: `storage:${mount}`,
+                    elapsedSec,
+                    progressFraction,
+                    fallbackRangeSec: [8, 18],
+                  }),
+                  t,
+                );
+                return (
+                  <TaskProgress
+                    showTimer
+                    startedAt={analysisStartedAt[mount]}
+                    title={t("storage.analysing", { path: currentPath })}
+                    etaText={storageEta}
+                    meta={
+                      liveProgress && liveProgress.files > 0
+                        ? `${liveProgress.files.toLocaleString()} files · ${formatBytes(liveProgress.bytes)}`
+                        : undefined
+                    }
+                    currentPath={liveProgress?.currentPath}
+                    cancelLabel={t("action.cancel")}
+                    onCancel={() => void bridge.cancelDiskAnalysis()}
+                  />
+                );
+              })() : null}
 
               {!isBusy && !analysis ? (
                 <div className="storage-landing">

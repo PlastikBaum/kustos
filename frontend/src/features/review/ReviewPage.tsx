@@ -27,6 +27,7 @@ const REVIEW_PAGE_SIZE = 100;
 
 type Props = {
   plan: Plan | null;
+  uiMode?: "everyday" | "power";
   executionStrategy?: string;
   elevated?: boolean;
   onOpenScan: () => void;
@@ -53,8 +54,23 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+function localizeWarning(
+  raw: string,
+  t: (key: any, params?: Record<string, string | number>) => string,
+): string {
+  const runningMatch = raw.match(/required applications are running:\s*(.+)$/i);
+  if (runningMatch) {
+    return t("review.precond.runningApps", { apps: runningMatch[1].trim() });
+  }
+  if (/tree root checked;\s*hard links inside the tree are not fully validated/i.test(raw)) {
+    return t("review.precond.treeRootNote");
+  }
+  return raw;
+}
+
 export default function ReviewPage({
   plan,
+  uiMode = "power",
   executionStrategy = "quarantine",
   elevated = false,
   onOpenScan,
@@ -112,12 +128,12 @@ export default function ReviewPage({
   if (!plan) {
     return (
       <EmptyState
-        eyebrow="Review"
-        title="No plan is awaiting review."
-        description="Build a plan from scan candidates first. Plans are immutable; changing the selection creates a new plan instead of editing this one."
+        eyebrow={t("review.kicker")}
+        title={t("review.emptyTitle")}
+        description={t("review.emptyDesc")}
       >
         <Button variant="primary" onClick={onOpenScan}>
-          Open scan
+          {t("review.openScan")}
         </Button>
       </EmptyState>
     );
@@ -128,9 +144,11 @@ export default function ReviewPage({
   const warnings = plan.warnings ?? [];
   const totalSize = candidates.reduce((sum, candidate) => sum + candidate.size, 0);
   const recycleBin = executionStrategy === "recycle-bin";
-  const strategyLabel = recycleBin ? "Windows Recycle Bin" : "Kustos quarantine";
-  const actionVerb = recycleBin ? "Recycle" : "Quarantine";
+  const actionVerb = recycleBin ? t("review.verb.recycle") : t("review.verb.quarantine");
   const needsElevation = plan.requiresRoot && !elevated;
+  const runningApps = Array.from(
+    new Set(preconditions.flatMap((p) => p.runningApps ?? []).filter(Boolean)),
+  );
 
   const requestChallenge = async () => {
     setError(null);
@@ -191,10 +209,7 @@ export default function ReviewPage({
     }
   };
 
-  const executePlan = async () => {
-    if (!token) {
-      return;
-    }
+  const executePlanWithToken = async (activeToken: string) => {
     setError(null);
     setExecutionError(null);
     setExecution(null);
@@ -205,7 +220,7 @@ export default function ReviewPage({
     });
     setExecuting(true);
     try {
-      const result = await bridge.executePlan(plan.id, token);
+      const result = await bridge.executePlan(plan.id, activeToken);
       setExecution(result);
       setToken(null);
       setChallenge(null);
@@ -222,6 +237,303 @@ export default function ReviewPage({
     }
   };
 
+  const executePlan = async () => {
+    if (!token) return;
+    await executePlanWithToken(token);
+  };
+
+  const runSimpleOneClickClean = async () => {
+    if (needsElevation || plan.risk === Risk.RiskDangerous) {
+      setConfirmOpen(true);
+      return;
+    }
+    setError(null);
+    setExecutionError(null);
+    setExecuting(true);
+    try {
+      const phrase = await bridge.planChallenge(plan.id);
+      const issued = await bridge.confirmPlan(plan.id, phrase);
+      await executePlanWithToken(issued);
+    } catch (cause) {
+      setExecutionError(errorMessage(cause));
+      setExecuting(false);
+    }
+  };
+
+  const confirmDialog = (
+    <Dialog
+      open={confirmOpen}
+      onOpenChange={(open) => {
+        if (!open && (executing || elevationBusy)) {
+          return;
+        }
+        setConfirmOpen(open);
+      }}
+      title={t("review.dialog.title")}
+      description={t("review.dialog.desc", {
+        risk: translateRisk(locale, plan.risk),
+        hash: shortHash(plan.hash, 12),
+        count: candidates.length,
+        size: formatBytes(totalSize),
+      })}
+      footer={
+        <>
+          {executing ? (
+            <Button variant="danger" onClick={() => void bridge.cancelExecution()}>
+              {t("review.dialog.cancelExecution")}
+            </Button>
+          ) : (
+            <Button disabled={elevationBusy} onClick={() => setConfirmOpen(false)}>
+              {t("action.close")} <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
+            </Button>
+          )}
+          {token ? (
+            needsElevation ? (
+              <Button
+                variant="primary"
+                loading={elevationBusy}
+                disabled={elevationBusy}
+                onClick={() => void runElevated()}
+              >
+                {t("review.dialog.runElevated")} <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                loading={executing}
+                disabled={executing}
+                onClick={() => void executePlan()}
+              >
+                {candidates.length === 1
+                  ? t("review.dialog.executeActionOne", { verb: actionVerb })
+                  : t("review.dialog.executeAction", { verb: actionVerb, count: candidates.length })}{" "}
+                <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+              </Button>
+            )
+          ) : challenge ? (
+            <>
+              <Button disabled={requesting} onClick={() => void requestChallenge()}>
+                {t("review.dialog.newPhrase")}
+              </Button>
+              <Button
+                variant="primary"
+                loading={confirming}
+                disabled={answer.trim() === ""}
+                onClick={() => void confirmPlan()}
+              >
+                {t("review.dialog.confirmPlan")} <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+              </Button>
+            </>
+          ) : (
+            <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
+              {t("review.dialog.requestPhrase")} <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
+            </Button>
+          )}
+        </>
+      }
+    >
+      {token ? (
+        <>
+          <Alert tone="success" title={t("review.dialog.tokenIssuedTitle")}>
+            {t("review.dialog.tokenIssuedDesc")}
+          </Alert>
+          {needsElevation ? (
+            <Alert tone="warning" title={t("review.dialog.elevationHelperTitle")}>
+              {t("review.dialog.elevationHelperDesc")}
+            </Alert>
+          ) : null}
+          <Alert
+            tone="warning"
+            title={
+              recycleBin
+                ? t("review.dialog.strategyRecycleTitle")
+                : t("review.dialog.strategyQuarantineTitle")
+            }
+          >
+            {recycleBin
+              ? t("review.dialog.strategyRecycleDesc", { count: candidates.length })
+              : t("review.dialog.strategyQuarantineDesc", { count: candidates.length })}
+          </Alert>
+        </>
+      ) : challenge ? (
+        <div className="challenge-form">
+          <p className="muted">{t("review.dialog.typePhrase")}</p>
+          <code className="challenge-phrase">{challenge}</code>
+          <Field label={t("review.dialog.phraseLabel")} htmlFor="plan-answer">
+            <Input
+              id="plan-answer"
+              value={answer}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setAnswer(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && answer.trim() !== "" && !confirming) {
+                  event.preventDefault();
+                  void confirmPlan();
+                }
+              }}
+            />
+          </Field>
+        </div>
+      ) : (
+        <p className="muted dialog-lede">
+          {recycleBin ? t("review.dialog.ledeRecycle") : t("review.dialog.ledeQuarantine")}
+        </p>
+      )}
+
+      {executing ? (
+        <TaskProgress
+          title={t("review.dialog.progressTitle", { verb: actionVerb })}
+          percent={
+            (executionProgress?.total || candidates.length) > 0
+              ? Math.round(
+                  ((executionProgress?.processed ?? 0) /
+                    (executionProgress?.total || candidates.length)) *
+                    100,
+                )
+              : undefined
+          }
+          showTimer={false}
+          meta={`${executionProgress?.processed ?? 0} / ${executionProgress?.total ?? candidates.length}${
+            executionProgress?.message ? ` · ${titleCase(executionProgress.message)}` : ""
+          }`}
+          currentPath={executionProgress?.current}
+        />
+      ) : null}
+
+      {elevationError ? (
+        <Alert tone="danger" title={t("review.error.elevation")}>
+          {elevationError}
+        </Alert>
+      ) : null}
+      {executionError ? (
+        <Alert tone="danger" title={t("review.error.execution")}>
+          {executionError}
+        </Alert>
+      ) : null}
+      {error ? (
+        <Alert tone="danger" title={t("review.error.confirmation")}>
+          {error}
+        </Alert>
+      ) : null}
+    </Dialog>
+  );
+
+  // Dedicated cohesive Simple Mode confirmation & completion view
+  if (uiMode === "everyday") {
+    return (
+      <div className="simple-review-page">
+        <div className="simple-result-hero">
+          <div className="simple-result-hero__badge" aria-hidden="true">
+            {execution ? MenuIcons.check : MenuIcons.shield}
+          </div>
+          {execution ? (
+            <>
+              <h2 className="simple-result-hero__title">
+                {t("review.simple.doneTitle", {
+                  count: execution.applied,
+                  size: formatBytes(execution.estimatedBytes ?? 0),
+                })}
+              </h2>
+              <p className="simple-result-hero__sub muted">
+                {t("review.simple.doneSubtitle", {
+                  skipped: execution.skipped,
+                  failed: execution.failed,
+                })}
+              </p>
+              <div className="simple-result-hero__actions">
+                <Button variant="primary" onClick={onOpenScan}>
+                  {t("review.simple.backToScan")}
+                </Button>
+                {onOpenHistory ? (
+                  <Button variant="ghost" onClick={onOpenHistory}>
+                    {t("review.simple.openQuarantine")}
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="simple-result-hero__title">
+                {t("review.simple.title", { size: formatBytes(totalSize) })}
+              </h2>
+              <p className="simple-result-hero__sub muted">
+                {recycleBin
+                  ? t("review.simple.subtitleRecycle", { count: candidates.length })
+                  : t("review.simple.subtitleQuarantine", { count: candidates.length })}
+              </p>
+              {runningApps.length > 0 ? (
+                <Alert tone="warning" title={t("review.precond.runningApps", { apps: runningApps.join(", ") })}>
+                  {t("review.simple.runningAppsNotice", { apps: runningApps.join(", ") })}
+                </Alert>
+              ) : null}
+              {executionError ? (
+                <Alert tone="danger" title={t("review.error.execution")}>
+                  {executionError}
+                </Alert>
+              ) : null}
+              {executing ? (
+                <div style={{ width: "100%", maxWidth: 480, marginTop: 12 }}>
+                  <TaskProgress
+                    title={t("review.dialog.progressTitle", { verb: actionVerb })}
+                    percent={
+                      (executionProgress?.total || candidates.length) > 0
+                        ? Math.round(
+                            ((executionProgress?.processed ?? 0) /
+                              (executionProgress?.total || candidates.length)) *
+                              100,
+                          )
+                        : undefined
+                    }
+                    showTimer={false}
+                    meta={`${executionProgress?.processed ?? 0} / ${executionProgress?.total ?? candidates.length}`}
+                    currentPath={executionProgress?.current}
+                    cancelLabel={t("review.dialog.cancelExecution")}
+                    onCancel={() => void bridge.cancelExecution()}
+                  />
+                </div>
+              ) : (
+                <div className="simple-result-hero__actions">
+                  <Button
+                    variant="primary"
+                    loading={executing}
+                    onClick={() => void runSimpleOneClickClean()}
+                  >
+                    {t("review.simple.confirmBtn", {
+                      count: candidates.length,
+                      size: formatBytes(totalSize),
+                    })}
+                  </Button>
+                  <Button variant="ghost" onClick={onOpenScan}>
+                    {t("review.simple.backToScan")}
+                  </Button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {!execution ? (
+          <div className="everyday-scan-list simple-review-list">
+            {candidates.slice(0, 60).map((candidate) => (
+              <div key={candidate.id} className="simple-item-row">
+                <div className="simple-item-row__info">
+                  <PathDisplay path={candidate.path} />
+                </div>
+                <Badge tone={riskTone(candidate.risk)}>
+                  {translateRisk(locale, candidate.risk)}
+                </Badge>
+                <span className="mono">{formatBytes(candidate.size)}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {confirmDialog}
+      </div>
+    );
+  }
+
   return (
     <div className="review-page">
       <section className="section">
@@ -235,9 +547,7 @@ export default function ReviewPage({
           </div>
         </div>
         <p className="muted panel-intro">
-          Review the frozen selection and its preconditions. Building a plan does not execute it;
-          execution requires a separate confirmation token and an explicit
-          {recycleBin ? " recycle-bin" : " quarantine"} action.
+          {recycleBin ? t("review.intro.recycleBin") : t("review.intro.quarantine")}
         </p>
 
         <div className="review-meta-strip">
@@ -253,7 +563,7 @@ export default function ReviewPage({
           {plan.requiresRoot && !needsElevation ? (
             <>
               <span>·</span>
-              <Badge tone="caution">Elevation required</Badge>
+              <Badge tone="caution">{t("review.elevationRequired")}</Badge>
             </>
           ) : null}
           {warnings.length > 0 ? (
@@ -271,10 +581,8 @@ export default function ReviewPage({
         </div>
 
         {needsElevation ? (
-          <Alert tone="warning" title="Elevation required">
-            This plan contains items that require administrator rights. Confirmation will create a
-            job-scoped elevation request; the separate helper will execute only this plan through a
-            UAC prompt. Kustos never silently elevates itself.
+          <Alert tone="warning" title={t("review.elevationRequired")}>
+            {t("review.elevationDesc")}
           </Alert>
         ) : null}
       </section>
@@ -282,7 +590,7 @@ export default function ReviewPage({
       {!execution && !elevationJob ? (
         <section className="section review-table-section">
           <div className="scan-topbar">
-            <div className="subtabs" role="tablist" aria-label="Plan details">
+            <div className="subtabs" role="tablist" aria-label={t("review.title")}>
               <button
                 type="button"
                 role="tab"
@@ -328,20 +636,23 @@ export default function ReviewPage({
               ) : null}
               <Button variant="primary" size="sm" onClick={() => setConfirmOpen(true)}>
                 <span className="btn-icon" aria-hidden="true">{MenuIcons.shield}</span>
-                Review confirmation…
+                {t("review.action.reviewConfirm")}
               </Button>
             </div>
           </div>
 
-          <div className="data-table-wrap scan-table-scroll" aria-label={reviewTab === "candidates" ? "Plan candidates" : "Plan preconditions"}>
+          <div
+            className="data-table-wrap scan-table-scroll"
+            aria-label={reviewTab === "candidates" ? t("review.candidates") : t("review.preconditions")}
+          >
             {reviewTab === "candidates" ? (
               <table className="data-table">
                 <thead>
                   <tr>
                     <th>{t("scan.col.path")}</th>
                     <th>{t("scan.col.risk")}</th>
-                    <th>{t("scan.col.size")}</th>
-                    <th>{t("scan.col.files")}</th>
+                    <th className="num">{t("scan.col.size")}</th>
+                    <th className="num">{t("scan.col.files")}</th>
                     <th>{t("scan.col.rules")}</th>
                   </tr>
                 </thead>
@@ -369,7 +680,7 @@ export default function ReviewPage({
                   <tr>
                     <th>{t("review.col.candidate")}</th>
                     <th>{t("review.col.fileId")}</th>
-                    <th>{t("review.col.links")}</th>
+                    <th className="num">{t("review.col.links")}</th>
                     <th>{t("review.col.runningApps")}</th>
                     <th>{t("review.col.warnings")}</th>
                   </tr>
@@ -379,12 +690,14 @@ export default function ReviewPage({
                     <tr key={precondition.candidateId}>
                       <td className="mono">{precondition.candidateId}</td>
                       <td className="mono" title={precondition.fileId}>
-                        {shortHash(precondition.fileId || "", 18) || "unavailable"}
+                        {shortHash(precondition.fileId || "", 18) || t("review.precond.unavailable")}
                       </td>
                       <td className="num">{precondition.linkCount ?? 0}</td>
                       <td>{precondition.runningApps?.join(", ") || "—"}</td>
                       <td className="precondition-warnings">
-                        {precondition.warnings?.join(" ") || "—"}
+                        {precondition.warnings && precondition.warnings.length > 0
+                          ? precondition.warnings.map((w) => localizeWarning(w, t)).join(" ")
+                          : "—"}
                       </td>
                     </tr>
                   ))}
@@ -433,263 +746,94 @@ export default function ReviewPage({
           })()}
         </section>
       ) : (
-      <section className="section">
-        <div className="panel-head">
-          <div>
-            <p className="eyebrow">Execution result</p>
-            <h3>
-              {execution
-                ? recycleBin
-                  ? "Recycle completed"
-                  : "Quarantine completed"
-                : "Elevation requested"}
-            </h3>
+        <section className="section">
+          <div className="panel-head">
+            <div>
+              <p className="eyebrow">{t("review.result.eyebrow")}</p>
+              <h3>
+                {execution
+                  ? recycleBin
+                    ? t("review.result.recycleDone")
+                    : t("review.result.quarantineDone")
+                  : t("review.result.elevationDone")}
+              </h3>
+            </div>
           </div>
-        </div>
 
-        {elevationJob ? (
-          <>
-            <Alert tone="success" title="Elevation requested">
-              The job-scoped elevation request <span className="mono">{elevationJob}</span> was
-              launched through UAC. Accept the prompt to let the helper execute only this plan. The
-              helper runs separately; results and audit events will appear in History.
-            </Alert>
-            <p className="muted panel-intro">
-              Kustos did not change its own privileges. No silent elevation occurred.
-            </p>
-            {onOpenHistory ? (
-              <div className="execution-result-actions">
-                <Button variant="primary" onClick={onOpenHistory}>
-                  Open execution history
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : execution ? (
-          <>
-            <dl className="detail-grid">
-              <div>
-                <dt>Execution</dt>
-                <dd className="mono">{execution.id}</dd>
-              </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{titleCase(execution.status)}</dd>
-              </div>
-              <div>
-                <dt>{recycleBin ? "Recycled" : "Quarantined"}</dt>
-                <dd>{execution.applied}</dd>
-              </div>
-              <div>
-                <dt>Skipped</dt>
-                <dd>{execution.skipped}</dd>
-              </div>
-              <div>
-                <dt>Failed</dt>
-                <dd>{execution.failed}</dd>
-              </div>
-              <div>
-                <dt>Moved size</dt>
-                <dd>{formatBytes(execution.estimatedBytes ?? 0)}</dd>
-              </div>
-              <div>
-                <dt>Free-space delta</dt>
-                <dd>
-                  {execution.reclaimedBytes && execution.reclaimedBytes > 0
-                    ? `+${formatBytes(execution.reclaimedBytes)}`
-                    : "Unchanged (quarantined on volume)"}
-                </dd>
-              </div>
-              <div>
-                <dt>Started</dt>
-                <dd>{formatDateTime(execution.startedAt)}</dd>
-              </div>
-            </dl>
-            <p className="muted panel-intro">
-              {recycleBin
-                ? "Recycle Bin items are managed by Windows and must be restored from Explorer. Skipped items were not moved because their revalidated preconditions changed."
-                : "Quarantined items can be restored from History. Skipped items were not moved because their revalidated preconditions changed."}
-            </p>
-            {onOpenHistory ? (
-              <div className="execution-result-actions">
-                <Button variant="primary" onClick={onOpenHistory}>
-                  Open execution history
-                </Button>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <p className="muted panel-intro">
-              Confirmation is a separate, focused step. It binds a single-use token to this exact
-              plan hash. A separate action then moves the items to {strategyLabel}. Nothing is
-              permanently deleted;{" "}
-              {recycleBin
-                ? "Windows manages the Recycle Bin and Kustos cannot restore from it."
-                : "applied items can be restored from History."}
-            </p>
-
-            {tokenIssued && !confirmOpen ? (
-              <Alert tone="success" title="Confirmation token issued">
-                Reopen confirmation to run the execution action, or close the dialog and return to
-                the plan.
+          {elevationJob ? (
+            <>
+              <Alert tone="success" title={t("review.result.elevationDone")}>
+                {t("review.result.elevationBody", { job: elevationJob })}
               </Alert>
-            ) : null}
-          </>
-        )}
-      </section>
+              <p className="muted panel-intro">{t("review.result.elevationNote")}</p>
+              {onOpenHistory ? (
+                <div className="execution-result-actions">
+                  <Button variant="primary" onClick={onOpenHistory}>
+                    {t("review.result.openHistory")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : execution ? (
+            <>
+              <dl className="detail-grid">
+                <div>
+                  <dt>{t("review.result.execution")}</dt>
+                  <dd className="mono">{execution.id}</dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.status")}</dt>
+                  <dd>{titleCase(execution.status)}</dd>
+                </div>
+                <div>
+                  <dt>{recycleBin ? t("review.result.recycled") : t("review.result.quarantined")}</dt>
+                  <dd>{execution.applied}</dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.skipped")}</dt>
+                  <dd>{execution.skipped}</dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.failed")}</dt>
+                  <dd>{execution.failed}</dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.movedSize")}</dt>
+                  <dd>{formatBytes(execution.estimatedBytes ?? 0)}</dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.freeSpaceDelta")}</dt>
+                  <dd>
+                    {execution.reclaimedBytes && execution.reclaimedBytes > 0
+                      ? `+${formatBytes(execution.reclaimedBytes)}`
+                      : t("review.result.unchangedOnVolume")}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("review.result.started")}</dt>
+                  <dd>{formatDateTime(execution.startedAt)}</dd>
+                </div>
+              </dl>
+              <p className="muted panel-intro">
+                {recycleBin ? t("review.result.footerRecycle") : t("review.result.footerQuarantine")}
+              </p>
+              {onOpenHistory ? (
+                <div className="execution-result-actions">
+                  <Button variant="primary" onClick={onOpenHistory}>
+                    {t("review.result.openHistory")}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : tokenIssued && !confirmOpen ? (
+            <Alert tone="success" title={t("review.dialog.tokenIssuedTitle")}>
+              {t("review.dialog.tokenIssuedDesc")}
+            </Alert>
+          ) : null}
+        </section>
       )}
 
-      <Dialog
-        open={confirmOpen}
-        onOpenChange={(open) => {
-          if (!open && (executing || elevationBusy)) {
-            return;
-          }
-          setConfirmOpen(open);
-        }}
-        title="Confirm this plan"
-        description={`${titleCase(plan.risk)} risk · Plan ${shortHash(plan.hash, 16)} · ${candidates.length} candidate${candidates.length === 1 ? "" : "s"} · ${formatBytes(totalSize)}`}
-        footer={
-          <>
-            {executing ? (
-              <Button
-                variant="danger"
-                onClick={() => void bridge.cancelExecution()}
-              >
-                Cancel execution
-              </Button>
-            ) : (
-              <Button disabled={elevationBusy} onClick={() => setConfirmOpen(false)}>
-                Close <kbd className="btn-kbd" aria-hidden="true">Esc</kbd>
-              </Button>
-            )}
-            {token ? (
-              needsElevation ? (
-                <Button
-                  variant="primary"
-                  loading={elevationBusy}
-                  disabled={elevationBusy}
-                  onClick={() => void runElevated()}
-                >
-                  Run elevated <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  loading={executing}
-                  disabled={executing}
-                  onClick={() => void executePlan()}
-                >
-                  {actionVerb} {candidates.length} item{candidates.length === 1 ? "" : "s"}{" "}
-                  <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
-                </Button>
-              )
-            ) : challenge ? (
-              <>
-                <Button disabled={requesting} onClick={() => void requestChallenge()}>
-                  New phrase
-                </Button>
-                <Button
-                  variant="primary"
-                  loading={confirming}
-                  disabled={answer.trim() === ""}
-                  onClick={() => void confirmPlan()}
-                >
-                  Confirm plan <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
-                </Button>
-              </>
-            ) : (
-              <Button variant="primary" loading={requesting} onClick={() => void requestChallenge()}>
-                Request confirmation phrase <kbd className="btn-kbd" aria-hidden="true">Enter</kbd>
-              </Button>
-            )}
-          </>
-        }
-      >
-        {token ? (
-          <>
-            <Alert tone="success" title="Confirmation token issued">
-              The challenge was accepted. No file action has run yet.
-            </Alert>
-            {needsElevation ? (
-              <Alert tone="warning" title="Elevation helper">
-                This will write a job-scoped request and open a UAC prompt. The helper can only
-                execute this plan; no silent elevation or arbitrary command is possible.
-              </Alert>
-            ) : null}
-            <Alert
-              tone="warning"
-              title={recycleBin ? "Recycle Bin strategy" : "Quarantine strategy"}
-            >
-              {recycleBin
-                ? `This will send ${candidates.length} item${candidates.length === 1 ? "" : "s"} to the Windows Recycle Bin. Kustos cannot restore them; use Windows Explorer. Items that changed since the plan was built are skipped. Windows decides whether the items are retained; this is not a permanent-delete action.`
-                : `This will move ${candidates.length} item${candidates.length === 1 ? "" : "s"} into the Kustos quarantine. Nothing is permanently deleted. Items that changed since the plan was built are skipped; applied items can be restored from History.`}
-            </Alert>
-          </>
-        ) : challenge ? (
-          <div className="challenge-form">
-            <p className="muted">Type this phrase exactly:</p>
-            <code className="challenge-phrase">{challenge}</code>
-            <Field label="Confirmation phrase" htmlFor="plan-answer">
-              <Input
-                id="plan-answer"
-                value={answer}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(event) => setAnswer(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && answer.trim() !== "" && !confirming) {
-                    event.preventDefault();
-                    void confirmPlan();
-                  }
-                }}
-              />
-            </Field>
-          </div>
-        ) : (
-          <p className="muted dialog-lede">
-            This step issues a single-use confirmation token. A separate
-            {recycleBin ? " recycle-bin" : " quarantine"} action is enabled after confirmation.
-          </p>
-        )}
-
-        {executing ? (
-          <TaskProgress
-            title={`${actionVerb} progress`}
-            percent={
-              (executionProgress?.total || candidates.length) > 0
-                ? Math.round(
-                    ((executionProgress?.processed ?? 0) /
-                      (executionProgress?.total || candidates.length)) *
-                      100,
-                  )
-                : undefined
-            }
-            showTimer={false}
-            meta={`${executionProgress?.processed ?? 0} / ${executionProgress?.total ?? candidates.length}${
-              executionProgress?.message ? ` · ${titleCase(executionProgress.message)}` : ""
-            }`}
-            currentPath={executionProgress?.current}
-          />
-        ) : null}
-
-        {elevationError ? (
-          <Alert tone="danger" title="Elevation request failed">
-            {elevationError}
-          </Alert>
-        ) : null}
-        {executionError ? (
-          <Alert tone="danger" title="Execution failed">
-            {executionError}
-          </Alert>
-        ) : null}
-        {error ? (
-          <Alert tone="danger" title="Confirmation failed">
-            {error}
-          </Alert>
-        ) : null}
-      </Dialog>
+      {confirmDialog}
 
       <Dialog
         open={warningsOpen}
@@ -705,11 +849,13 @@ export default function ReviewPage({
           items={warnings}
           itemHeight={26}
           maxHeight={360}
-          ariaLabel="Plan warnings"
-          renderItem={(warning) => <span title={warning}>• {warning}</span>}
+          ariaLabel={t("review.warningsTitle", { count: warnings.length })}
+          renderItem={(warning) => {
+            const text = localizeWarning(warning, t);
+            return <span title={text}>• {text}</span>;
+          }}
         />
       </Dialog>
     </div>
   );
 }
-

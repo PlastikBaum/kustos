@@ -46,6 +46,8 @@ func TestCollectRelocationSuggestionsDetectsHeavyCaches(t *testing.T) {
 		},
 	}
 
+	t.Setenv("USERPROFILE", t.TempDir())
+	t.Setenv("NPM_CONFIG_CACHE", "")
 	suggestions, err := collectRelocationSuggestions(context.Background(), specs, "D:", 1024)
 	if err != nil {
 		t.Fatalf("collectRelocationSuggestions failed: %v", err)

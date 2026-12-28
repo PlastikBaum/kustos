@@ -30,11 +30,12 @@ type SystemGiant struct {
 // QuickCleanResult reports the outcome of a direct Safe-cache clean or
 // duplicate-file quarantine action.
 type QuickCleanResult struct {
-	Cleaned int      `json:"cleaned"`
-	Failed  int      `json:"failed"`
-	Bytes   int64    `json:"bytes"`
-	Mode    string   `json:"mode"` // "direct" | "quarantine"
-	Errors  []string `json:"errors,omitempty"`
+	Cleaned      int      `json:"cleaned"`
+	Failed       int      `json:"failed"`
+	Bytes        int64    `json:"bytes"`
+	Mode         string   `json:"mode"` // "direct" | "quarantine"
+	CleanedPaths []string `json:"cleanedPaths,omitempty"`
+	Errors       []string `json:"errors,omitempty"`
 }
 
 // SystemGiants inspects well-known Drive C system space consumers (virtual
@@ -182,9 +183,18 @@ func (s *Service) QuickCleanSafeCandidates(ctx context.Context, scanID string, c
 		}
 	}
 
+	cleanedIDs := make([]string, 0, len(targets))
 	for _, c := range targets {
 		if err := ctx.Err(); err != nil {
+			if len(cleanedIDs) > 0 {
+				s.scans.RemoveCandidates(scanID, cleanedIDs)
+			}
 			return res, err
+		}
+		if _, statErr := os.Lstat(c.Path); errors.Is(statErr, os.ErrNotExist) {
+			// Path was already removed earlier; drop from snapshot without double-counting.
+			cleanedIDs = append(cleanedIDs, c.ID)
+			continue
 		}
 		if directDelete {
 			if err := os.RemoveAll(c.Path); err != nil {
@@ -196,6 +206,8 @@ func (s *Service) QuickCleanSafeCandidates(ctx context.Context, scanID string, c
 			}
 			res.Cleaned++
 			res.Bytes += c.Size
+			cleanedIDs = append(cleanedIDs, c.ID)
+			res.CleanedPaths = append(res.CleanedPaths, c.Path)
 		} else {
 			dest := filepath.Join(qDir, c.ID+"_"+filepath.Base(c.Path))
 			if err := movePathSafe(c.Path, dest); err != nil {
@@ -207,9 +219,14 @@ func (s *Service) QuickCleanSafeCandidates(ctx context.Context, scanID string, c
 			}
 			res.Cleaned++
 			res.Bytes += c.Size
+			cleanedIDs = append(cleanedIDs, c.ID)
+			res.CleanedPaths = append(res.CleanedPaths, c.Path)
 		}
 	}
 
+	if len(cleanedIDs) > 0 {
+		s.scans.RemoveCandidates(scanID, cleanedIDs)
+	}
 	if res.Cleaned > 0 {
 		s.InvalidateDiskAnalysisCache()
 	}
@@ -275,6 +292,7 @@ func (s *Service) QuarantineDuplicatePaths(ctx context.Context, paths []string) 
 		}
 		res.Cleaned++
 		res.Bytes += info.Size()
+		res.CleanedPaths = append(res.CleanedPaths, cleaned)
 	}
 
 	if res.Cleaned > 0 {

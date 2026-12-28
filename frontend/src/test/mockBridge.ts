@@ -668,6 +668,14 @@ export function installMockBridge(info: Info = sampleInfo(), presets: PresetSumm
     sha256: "abc123",
     message: "Updated",
   });
+  vi.spyOn(bridge, "cleanRelocationOldCache").mockResolvedValue({
+    cleaned: 1,
+    failed: 0,
+    bytes: 512000,
+    mode: "direct",
+    cleanedPaths: [],
+    errors: [],
+  });
   return {
     infoSpy,
     presetsSpy,

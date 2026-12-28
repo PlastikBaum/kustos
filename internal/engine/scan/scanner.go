@@ -22,12 +22,14 @@ import (
 const progressEvery = 250
 
 type progressReporter struct {
-	callback func(engine.ScanProgress)
-	files    int
-	dirs     int
-	bytes    int64
-	seen     int
-	current  string
+	callback       func(engine.ScanProgress)
+	files          int
+	dirs           int
+	bytes          int64
+	seen           int
+	current        string
+	completedRules int
+	totalRules     int
 }
 
 func (p *progressReporter) count(entry domain.FileEntry) {
@@ -41,11 +43,13 @@ func (p *progressReporter) count(entry domain.FileEntry) {
 	p.current = entry.Path
 	if p.callback != nil && p.seen%progressEvery == 0 {
 		p.callback(engine.ScanProgress{
-			Phase:   "scan",
-			Current: p.current,
-			Files:   p.files,
-			Dirs:    p.dirs,
-			Bytes:   p.bytes,
+			Phase:          "scan",
+			Current:        p.current,
+			Files:          p.files,
+			Dirs:           p.dirs,
+			Bytes:          p.bytes,
+			CompletedRules: p.completedRules,
+			TotalRules:     p.totalRules,
 		})
 	}
 }
@@ -53,11 +57,13 @@ func (p *progressReporter) count(entry domain.FileEntry) {
 func (p *progressReporter) flush() {
 	if p.callback != nil {
 		p.callback(engine.ScanProgress{
-			Phase:   "scan",
-			Current: p.current,
-			Files:   p.files,
-			Dirs:    p.dirs,
-			Bytes:   p.bytes,
+			Phase:          "scan",
+			Current:        p.current,
+			Files:          p.files,
+			Dirs:           p.dirs,
+			Bytes:          p.bytes,
+			CompletedRules: p.completedRules,
+			TotalRules:     p.totalRules,
 		})
 	}
 }
@@ -130,7 +136,11 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 		summary.Warnings = append(summary.Warnings, "configured scan roots matched no paths; no rules were scanned")
 	}
 	candidates := make(map[string]*domain.Candidate)
-	progress := &progressReporter{callback: request.Progress}
+	totalRules := 0
+	for _, preset := range selected {
+		totalRules += len(preset.Rules)
+	}
+	progress := &progressReporter{callback: request.Progress, totalRules: totalRules}
 	now := s.clock.Now()
 
 	for _, preset := range selected {
@@ -143,6 +153,8 @@ func (s *Scanner) Scan(ctx context.Context, request engine.ScanRequest, sink eng
 			if err := s.scanRule(ctx, preset, rule, now, &summary, candidates, progress); err != nil {
 				return summary, err
 			}
+			progress.completedRules++
+			progress.flush()
 		}
 	}
 

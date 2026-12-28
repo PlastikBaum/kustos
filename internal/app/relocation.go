@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,21 +11,24 @@ import (
 	"strings"
 	"time"
 
+	"kustos/internal/engine/protect"
 	windowsplatform "kustos/internal/platform/windows"
 )
 
 // RelocationSuggestion describes a heavy cache or package store currently on
 // the system drive along with a safe, user-controlled way to relocate it.
 type RelocationSuggestion struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	CurrentPath     string `json:"currentPath"`
-	Bytes           int64  `json:"bytes"`
-	Files           int    `json:"files"`
-	SuggestedTarget string `json:"suggestedTarget,omitempty"`
-	EnvVar          string `json:"envVar,omitempty"`
-	Command         string `json:"command"`
-	Rationale       string `json:"rationale"`
+	ID                string `json:"id"`
+	Name              string `json:"name"`
+	CurrentPath       string `json:"currentPath"`
+	Bytes             int64  `json:"bytes"`
+	Files             int    `json:"files"`
+	SuggestedTarget   string `json:"suggestedTarget,omitempty"`
+	EnvVar            string `json:"envVar,omitempty"`
+	Command           string `json:"command"`
+	Rationale         string `json:"rationale"`
+	AlreadyRedirected bool   `json:"alreadyRedirected,omitempty"`
+	ConfiguredTarget  string `json:"configuredTarget,omitempty"`
 }
 
 type relocationSpec struct {
@@ -82,7 +87,7 @@ func defaultRelocationSpecs() []relocationSpec {
 	}
 
 	psWrap := func(target, action, label string) string {
-		return `New-Item -ItemType Directory -Force -Path "` + target + `" | Out-Null; ` + action + `; Write-Host "Done! ` + label + ` -> ` + target + `. Restart your terminal/app, then clean the old C: folder in Kustos." -ForegroundColor Green`
+		return `New-Item -ItemType Directory -Force -Path "` + target + `" | Out-Null; ` + action + `; Write-Host "Done! ` + label + ` -> ` + target + `. Click Refresh in Kustos, then clean the old C: folder." -ForegroundColor Green`
 	}
 
 	return []relocationSpec{
@@ -229,16 +234,23 @@ func collectRelocationSuggestions(parent context.Context, specs []relocationSpec
 		} else {
 			target = filepath.Join(`D:\`, spec.targetSub)
 		}
+		configured := detectConfiguredTarget(spec)
+		alreadyRedirected := configured != "" && !strings.EqualFold(filepath.Clean(configured), filepath.Clean(dir)) && !strings.HasPrefix(strings.ToUpper(filepath.Clean(configured)), "C:")
+		if alreadyRedirected {
+			target = configured
+		}
 		suggestions = append(suggestions, RelocationSuggestion{
-			ID:              spec.id,
-			Name:            spec.name,
-			CurrentPath:     dir,
-			Bytes:           bytes,
-			Files:           files,
-			SuggestedTarget: target,
-			EnvVar:          spec.envVar,
-			Command:         spec.cmdFn(target),
-			Rationale:       spec.rationale,
+			ID:                spec.id,
+			Name:              spec.name,
+			CurrentPath:       dir,
+			Bytes:             bytes,
+			Files:             files,
+			SuggestedTarget:   target,
+			EnvVar:            spec.envVar,
+			Command:           spec.cmdFn(target),
+			Rationale:         spec.rationale,
+			AlreadyRedirected: alreadyRedirected,
+			ConfiguredTarget:  configured,
 		})
 	}
 
@@ -249,6 +261,132 @@ func collectRelocationSuggestions(parent context.Context, specs []relocationSpec
 		return suggestions[i].ID < suggestions[j].ID
 	})
 	return suggestions, nil
+}
+
+// detectConfiguredTarget inspects live Windows HKCU\Environment and tool config
+// files (~/.npmrc, %APPDATA%\go\env) so Kustos immediately recognises completed
+// relocations on Refresh without needing an app restart.
+func detectConfiguredTarget(spec relocationSpec) string {
+	if spec.envVar != "" {
+		if val := windowsplatform.ReadUserEnvVar(spec.envVar); val != "" {
+			return val
+		}
+	}
+	switch spec.id {
+	case "reloc.npm":
+		if home := os.Getenv("USERPROFILE"); home != "" {
+			if val := readKeyValueConfig(filepath.Join(home, ".npmrc"), "cache"); val != "" {
+				return val
+			}
+		}
+	case "reloc.go-mod":
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			if val := readKeyValueConfig(filepath.Join(appData, "go", "env"), "GOMODCACHE"); val != "" {
+				return val
+			}
+		}
+	case "reloc.go-build":
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			if val := readKeyValueConfig(filepath.Join(appData, "go", "env"), "GOCACHE"); val != "" {
+				return val
+			}
+		}
+	}
+	return ""
+}
+
+func readKeyValueConfig(path, key string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	keyLower := strings.ToLower(key)
+	for _, line := range strings.Split(string(raw), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
+			continue
+		}
+		idx := strings.IndexByte(trimmed, '=')
+		if idx <= 0 {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(trimmed[:idx])) == keyLower {
+			val := strings.TrimSpace(trimmed[idx+1:])
+			return strings.Trim(val, `"'`)
+		}
+	}
+	return ""
+}
+
+// CleanRelocationOldCache removes a leftover default C: cache directory for a
+// known relocation ID after the user has confirmed they want to reclaim it.
+func (s *Service) CleanRelocationOldCache(id string) (QuickCleanResult, error) {
+	var targetDir string
+	for _, spec := range defaultRelocationSpecs() {
+		if spec.id == id {
+			targetDir = spec.pathFn()
+			break
+		}
+	}
+	if strings.TrimSpace(targetDir) == "" {
+		return QuickCleanResult{}, fmt.Errorf("unknown relocation target %q", id)
+	}
+	policy := protect.Default()
+	if policy.IsProtected(targetDir) {
+		return QuickCleanResult{}, errors.New("refusing to clean protected path")
+	}
+	info, err := os.Stat(targetDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return QuickCleanResult{Mode: "direct"}, nil
+		}
+		return QuickCleanResult{}, err
+	}
+	if !info.IsDir() {
+		return QuickCleanResult{}, errors.New("relocation cache target is not a directory")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), relocationTimeout)
+	bytesBefore, filesBefore := measureDirBounded(ctx, targetDir, relocationMaxFiles)
+	cancel()
+
+	res := QuickCleanResult{Mode: "direct"}
+	entries, err := os.ReadDir(targetDir)
+	if err != nil {
+		return res, err
+	}
+	for _, entry := range entries {
+		full := filepath.Join(targetDir, entry.Name())
+		if policy.IsProtected(full) {
+			res.Failed++
+			continue
+		}
+		if err := os.RemoveAll(full); err != nil {
+			res.Failed++
+			if len(res.Errors) < 10 {
+				res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", full, err))
+			}
+			continue
+		}
+		res.Cleaned++
+		res.CleanedPaths = append(res.CleanedPaths, full)
+	}
+	if res.Failed == 0 {
+		res.Bytes = bytesBefore
+		if res.Cleaned == 0 && filesBefore > 0 {
+			res.Cleaned = filesBefore
+		}
+	} else {
+		ctx2, cancel2 := context.WithTimeout(context.Background(), relocationTimeout)
+		bytesAfter, _ := measureDirBounded(ctx2, targetDir, relocationMaxFiles)
+		cancel2()
+		if bytesBefore > bytesAfter {
+			res.Bytes = bytesBefore - bytesAfter
+		}
+	}
+	if res.Cleaned > 0 || res.Bytes > 0 {
+		s.InvalidateDiskAnalysisCache(targetDir)
+	}
+	return res, nil
 }
 
 func measureDirBounded(ctx context.Context, root string, maxFiles int) (int64, int) {

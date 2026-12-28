@@ -63,6 +63,11 @@ func (k *KustosService) RelocationSuggestions() ([]app.RelocationSuggestion, err
 	return k.service.RelocationSuggestions()
 }
 
+// CleanRelocationOldCache clears leftover files in a known C: cache folder after relocation.
+func (k *KustosService) CleanRelocationOldCache(id string) (app.QuickCleanResult, error) {
+	return k.service.CleanRelocationOldCache(id)
+}
+
 // OpenDataFolder opens Kustos's local data directory in Windows Explorer.
 func (k *KustosService) OpenDataFolder() error {
 	return k.service.OpenDataFolder()

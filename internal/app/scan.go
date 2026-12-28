@@ -174,12 +174,14 @@ type scanSession struct {
 
 // ScanProgressEvent is streamed to desktop hosts during and at the end of a scan.
 type ScanProgressEvent struct {
-	ScanID     string     `json:"scanId"`
-	Status     ScanStatus `json:"status"`
-	Files      int        `json:"files"`
-	Dirs       int        `json:"dirs"`
-	Bytes      int64      `json:"bytes"`
-	Candidates int        `json:"candidates"`
+	ScanID         string     `json:"scanId"`
+	Status         ScanStatus `json:"status"`
+	Files          int        `json:"files"`
+	Dirs           int        `json:"dirs"`
+	Bytes          int64      `json:"bytes"`
+	Candidates     int        `json:"candidates"`
+	CompletedRules int        `json:"completedRules,omitempty"`
+	TotalRules     int        `json:"totalRules,omitempty"`
 }
 
 // ScanManager owns read-only scan sessions. It never exposes a destructive
@@ -393,12 +395,14 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 			if hook != nil && time.Since(lastEmit) >= 150*time.Millisecond {
 				lastEmit = time.Now()
 				hook(ScanProgressEvent{
-					ScanID:     session.id,
-					Status:     ScanStatusRunning,
-					Files:      progress.Files,
-					Dirs:       progress.Dirs,
-					Bytes:      progress.Bytes,
-					Candidates: candCount,
+					ScanID:         session.id,
+					Status:         ScanStatusRunning,
+					Files:          progress.Files,
+					Dirs:           progress.Dirs,
+					Bytes:          progress.Bytes,
+					Candidates:     candCount,
+					CompletedRules: progress.CompletedRules,
+					TotalRules:     progress.TotalRules,
 				})
 			}
 		},
@@ -429,6 +433,7 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 	finalDirs := session.summary.Dirs
 	finalBytes := session.summary.Bytes
 	finalCands := len(session.candidates)
+	finalTotalRules := session.progress.TotalRules
 	m.mu.Unlock()
 
 	if archive != nil {
@@ -442,12 +447,14 @@ func (m *ScanManager) run(ctx context.Context, session *scanSession, scanner eng
 
 	if hook != nil {
 		hook(ScanProgressEvent{
-			ScanID:     session.id,
-			Status:     finalStatus,
-			Files:      finalFiles,
-			Dirs:       finalDirs,
-			Bytes:      finalBytes,
-			Candidates: finalCands,
+			ScanID:         session.id,
+			Status:         finalStatus,
+			Files:          finalFiles,
+			Dirs:           finalDirs,
+			Bytes:          finalBytes,
+			Candidates:     finalCands,
+			CompletedRules: finalTotalRules,
+			TotalRules:     finalTotalRules,
 		})
 	}
 }
@@ -574,6 +581,58 @@ func (m *ScanManager) Snapshot(scanID string) (ScanSnapshot, error) {
 		PolicySignature: session.policySignature,
 		Error:           session.err,
 	}, nil
+}
+
+// RemoveCandidates removes already-cleaned candidate IDs from a scan session,
+// recomputes its candidate summary, and updates the persisted archive so
+// neither the UI nor subsequent quick-clean calls see stale entries.
+func (m *ScanManager) RemoveCandidates(scanID string, ids []string) {
+	if strings.TrimSpace(scanID) == "" || len(ids) == 0 {
+		return
+	}
+	if err := m.ensureSessionLoaded(scanID); err != nil {
+		return
+	}
+	removeSet := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			removeSet[id] = true
+		}
+	}
+	if len(removeSet) == 0 {
+		return
+	}
+
+	m.mu.Lock()
+	session, ok := m.sessions[scanID]
+	if !ok {
+		m.mu.Unlock()
+		return
+	}
+	remaining := make([]domain.Candidate, 0, len(session.candidates))
+	var nextSummary CandidateSummary
+	changed := false
+	for _, c := range session.candidates {
+		if removeSet[c.ID] {
+			changed = true
+			continue
+		}
+		remaining = append(remaining, c)
+		addToCandidateSummary(&nextSummary, c)
+	}
+	if !changed {
+		m.mu.Unlock()
+		return
+	}
+	session.candidates = remaining
+	session.candidateSummary = nextSummary
+	record := scanRecordFromSession(session)
+	archive := m.archive
+	m.mu.Unlock()
+
+	if archive != nil {
+		_ = archive.Save(record)
+	}
 }
 
 // List returns scan summaries newest first, including indexed/restored sessions.

@@ -133,6 +133,7 @@ export default function App() {
   const [profileBundleNotice, setProfileBundleNotice] = useState<string | null>(null);
   const [profileBundleError, setProfileBundleError] = useState<string | null>(null);
   const [storageOpen, setStorageOpen] = useState(false);
+  const [storageMounted, setStorageMounted] = useState(false);
   const [storageMount, setStorageMount] = useState<string | null>(null);
   const [storageTab, setStorageTab] = useState<StorageTab>("categories");
   const [historyScans, setHistoryScans] = useState<ScanListEntry[]>([]);
@@ -146,7 +147,6 @@ export default function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideStep, setGuideStep] = useState(0);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateCheckResult | null>(null);
-  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<
     "appearance" | "language" | "shortcuts" | "scope" | "profile" | "execution" | "storage" | "updates"
@@ -171,6 +171,7 @@ export default function App() {
     { id: "home", kind: "overview", pinned: true },
   ]);
   const [activeScanTabId, setActiveScanTabId] = useState<string | null>(null);
+  const [autoSmartCleanTabId, setAutoSmartCleanTabId] = useState<string | null>(null);
   const [runningScanTabs, setRunningScanTabs] = useState<Record<string, boolean>>({});
   const [draggingTabId, setDraggingTabId] = useState<string | null>(null);
   const [dismissedInterruptedId, setDismissedInterruptedId] = useState<string | null>(null);
@@ -297,6 +298,12 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  useEffect(() => {
+    if (storageOpen && !storageMounted) {
+      setStorageMounted(true);
+    }
+  }, [storageOpen, storageMounted]);
 
   useEffect(() => {
     if (!consoleOpen) {
@@ -2456,8 +2463,27 @@ export default function App() {
           quarantineBadge={quarantineBadge}
           quarantineTitle={t("quarantine.title")}
           onOpenQuarantine={() => navigate("quarantine", true)}
-          onOpenSettings={() => openSettingsTab("appearance")}
+          onOpenSettings={() => {
+            if (settingsOpen) {
+              setSettingsOpen(false);
+            } else {
+              openSettingsTab(availableUpdate?.available ? "updates" : "appearance");
+            }
+          }}
           settingsLabel={t("nav.settings")}
+          settingsActive={settingsOpen}
+          hasUpdateBadge={!!availableUpdate?.available}
+          updatePillLabel={
+            availableUpdate?.available
+              ? t("updates.pillAvailable", { version: availableUpdate.latestVersion })
+              : undefined
+          }
+          updatePillTooltip={
+            availableUpdate?.available
+              ? t("updates.pillTooltip", { version: availableUpdate.latestVersion })
+              : undefined
+          }
+          onClickUpdatePill={() => openSettingsTab("updates")}
           isDark={theme.mode === "dark"}
           themeLabel={t("titlebar.toggleTheme")}
           onToggleTheme={() =>
@@ -2505,24 +2531,6 @@ export default function App() {
                 >
                   {MenuIcons.shield}
                   {quarantineBadge ? <span className="activity-bar__dot" aria-hidden="true" /> : null}
-                </button>
-              </div>
-              <div className="activity-bar__group">
-                <button
-                  type="button"
-                  className={`activity-bar__btn${settingsOpen ? " is-active" : ""}`}
-                  aria-label={t("nav.settings")}
-                  title={`${t("nav.settings")} (${userShortcuts.openSettings})`}
-                  onClick={() => {
-                    if (settingsOpen) {
-                      setSettingsOpen(false);
-                    } else {
-                      openSettingsTab(availableUpdate?.available ? "updates" : "appearance");
-                    }
-                  }}
-                >
-                  {MenuIcons.settings}
-                  {availableUpdate?.available ? <span className="activity-bar__dot" aria-hidden="true" /> : null}
                 </button>
               </div>
             </nav>
@@ -2687,50 +2695,41 @@ export default function App() {
             </div>
           ) : null}
 
-          {availableUpdate?.available && !updateBannerDismissed ? (
-            <div className="update-banner" role="status">
-              <span>{t("updates.bannerText", { version: availableUpdate.latestVersion })}</span>
-              <div className="update-banner__actions">
-                <Button size="sm" variant="primary" onClick={() => openSettingsTab("updates")}>
-                  {t("updates.bannerAction")}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setUpdateBannerDismissed(true)}>
-                  ×
-                </Button>
-              </div>
+          {!loading && !error && info && (storageMounted || storageOpen) && (
+            <div className="storage-keepalive-wrap" hidden={!storageOpen}>
+              <StorageAnalysisWindow
+                open={storageMounted || storageOpen}
+                visible={storageOpen}
+                embedded
+                uiMode={theme.uiMode}
+                volumes={volumes}
+                initialMountPoint={storageMount}
+                initialTab={storageTab}
+                reloadToken={reloadToken}
+                onMountPointChange={(nextMount) => {
+                  const prevMount = storageMount || volumes[0]?.mountPoint || "drive";
+                  const prevTabId = `storage:${prevMount}`;
+                  const nextTabId = `storage:${nextMount}`;
+                  setStorageMount(nextMount);
+                  setOpenTabs((prev) => {
+                    const alreadyHasTarget = prev.some((t) => t.id === nextTabId);
+                    if (alreadyHasTarget) {
+                      return prev;
+                    }
+                    return prev.map((t) =>
+                      t.id === prevTabId
+                        ? { ...t, id: nextTabId, mountPoint: nextMount }
+                        : t,
+                    );
+                  });
+                }}
+                onTabChange={(nextTab) => setStorageTab(nextTab)}
+                onClose={() => closeWorkspaceTab(activeTabId)}
+                onScanFolder={handleScanFolder}
+                onCreateRuleForFolder={handleCreateRuleForFolder}
+                onCreateRuleForFile={handleCreateRuleForFile}
+              />
             </div>
-          ) : null}
-
-          {!loading && !error && info && storageOpen && (
-            <StorageAnalysisWindow
-              open={storageOpen}
-              embedded
-              volumes={volumes}
-              initialMountPoint={storageMount}
-              initialTab={storageTab}
-              onMountPointChange={(nextMount) => {
-                const prevMount = storageMount || volumes[0]?.mountPoint || "drive";
-                const prevTabId = `storage:${prevMount}`;
-                const nextTabId = `storage:${nextMount}`;
-                setStorageMount(nextMount);
-                setOpenTabs((prev) => {
-                  const alreadyHasTarget = prev.some((t) => t.id === nextTabId);
-                  if (alreadyHasTarget) {
-                    return prev;
-                  }
-                  return prev.map((t) =>
-                    t.id === prevTabId
-                      ? { ...t, id: nextTabId, mountPoint: nextMount }
-                      : t,
-                  );
-                });
-              }}
-              onTabChange={(nextTab) => setStorageTab(nextTab)}
-              onClose={() => closeWorkspaceTab(activeTabId)}
-              onScanFolder={handleScanFolder}
-              onCreateRuleForFolder={handleCreateRuleForFolder}
-              onCreateRuleForFile={handleCreateRuleForFile}
-            />
           )}
 
           {!loading && !error && info && !storageOpen && (
@@ -2746,7 +2745,22 @@ export default function App() {
                   recentScans={recentScans.length > 0 ? recentScans : historyScans}
                   plan={plan}
                   executionStrategy={policySettings?.executionStrategy}
-                  onOpenScan={() => navigate("scan", true)}
+                  onOpenScan={() => {
+                    if (theme.uiMode === "everyday") {
+                      const seq = scanTabSeqRef.current++;
+                      const id = `scan:${seq}`;
+                      setSettingsOpen(false);
+                      setStorageOpen(false);
+                      setOpenTabs((prev) => [...prev, { id, kind: "scan", scanId: null, scanIndex: seq }]);
+                      setActiveScanTabId(id);
+                      setAutoSmartCleanTabId(id);
+                      setScanId(null);
+                      setBackStack((prev) => [...prev, section]);
+                      setSection("scan");
+                    } else {
+                      navigate("scan", true);
+                    }
+                  }}
                   onOpenHistory={() => navigate("history", true)}
                   onOpenHistoryScan={handleOpenHistoryScan}
                   onOpenReview={() => navigate("review", true)}
@@ -2770,6 +2784,8 @@ export default function App() {
                         defaultPresetIds={policySettings?.defaultPresetIds}
                         active={isActiveScan && !settingsOpen && !storageOpen}
                         uiMode={theme.uiMode}
+                        autoSmartClean={theme.uiMode === "everyday" && autoSmartCleanTabId === tab.id}
+                        reloadToken={reloadToken}
                         safeCleanupMode={theme.safeCleanupMode}
                         systemGiants={systemGiants}
                         dockLayout={theme.dockLayout}
@@ -2804,9 +2820,25 @@ export default function App() {
               {section === "review" && (
                 <ReviewPage
                   plan={plan}
+                  uiMode={theme.uiMode}
                   executionStrategy={policySettings?.executionStrategy}
                   elevated={info.elevated}
-                  onOpenScan={() => navigate("scan", true)}
+                  onOpenScan={() => {
+                    if (theme.uiMode === "everyday") {
+                      const seq = scanTabSeqRef.current++;
+                      const id = `scan:${seq}`;
+                      setSettingsOpen(false);
+                      setStorageOpen(false);
+                      setOpenTabs((prev) => [...prev, { id, kind: "scan", scanId: null, scanIndex: seq }]);
+                      setActiveScanTabId(id);
+                      setAutoSmartCleanTabId(id);
+                      setScanId(null);
+                      setBackStack((prev) => [...prev, section]);
+                      setSection("scan");
+                    } else {
+                      navigate("scan", true);
+                    }
+                  }}
                   onOpenHistory={() => navigate("history", true)}
                   onDiscardPlan={handleDiscardPlan}
                 />

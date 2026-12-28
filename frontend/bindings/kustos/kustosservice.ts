@@ -79,6 +79,13 @@ export function CheckForUpdate(includePrereleases: boolean): $CancellablePromise
 }
 
 /**
+ * CleanRelocationOldCache clears leftover files in a known C: cache folder after relocation.
+ */
+export function CleanRelocationOldCache(id: string): $CancellablePromise<app$0.QuickCleanResult> {
+    return $Call.ByID(3505195802, id);
+}
+
+/**
  * ConfirmPlan validates the typed challenge and returns a single-use token.
  */
 export function ConfirmPlan(planID: string, answer: string): $CancellablePromise<string> {

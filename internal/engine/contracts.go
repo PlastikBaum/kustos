@@ -40,11 +40,13 @@ type Process interface {
 
 // ScanProgress is an intentionally small, batchable progress event.
 type ScanProgress struct {
-	Phase   string `json:"phase"`
-	Current string `json:"current,omitempty"`
-	Files   int    `json:"files"`
-	Dirs    int    `json:"dirs"`
-	Bytes   int64  `json:"bytes"`
+	Phase          string `json:"phase"`
+	Current        string `json:"current,omitempty"`
+	Files          int    `json:"files"`
+	Dirs           int    `json:"dirs"`
+	Bytes          int64  `json:"bytes"`
+	CompletedRules int    `json:"completedRules,omitempty"`
+	TotalRules     int    `json:"totalRules,omitempty"`
 }
 
 // ScanRequest describes a read-only discovery run.
@@ -74,8 +76,9 @@ type Scanner interface {
 
 // PlanRequest turns a scan selection into an immutable plan.
 type PlanRequest struct {
-	ScanID   string   `json:"scanId"`
-	Selected []string `json:"selected"`
+	ScanID    string   `json:"scanId"`
+	Selected  []string `json:"selected"`
+	SkipStale bool     `json:"skipStale,omitempty"`
 }
 
 // Planner builds an immutable plan; it must not perform file actions.

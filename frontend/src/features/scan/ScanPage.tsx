@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { exportScanCandidatesCSV, exportScanCandidatesJSON } from "../../lib/export";
+import { computeDynamicEta, formatEtaText, recordTaskDuration } from "../../lib/eta";
 import {
   translatePresetName,
   translateRisk,
@@ -63,6 +64,8 @@ type Props = {
   onNewScanTab?: () => void;
   active?: boolean;
   uiMode?: "everyday" | "power";
+  autoSmartClean?: boolean;
+  reloadToken?: number;
   safeCleanupMode?: "direct" | "quarantine";
   systemGiants?: SystemGiant[];
   dockLayout?: string;
@@ -121,6 +124,8 @@ export default function ScanPage({
   onNewScanTab,
   active = true,
   uiMode = "power",
+  autoSmartClean = false,
+  reloadToken = 0,
   safeCleanupMode = "direct",
   systemGiants = [],
   dockLayout = "",
@@ -148,12 +153,21 @@ export default function ScanPage({
   const [planError, setPlanError] = useState<string | null>(null);
   const [quickCleanBusy, setQuickCleanBusy] = useState(false);
   const [quickCleanResult, setQuickCleanResult] = useState<QuickCleanResult | null>(null);
+  const [pageReloadTick, setPageReloadTick] = useState(0);
+  const [expandedSimpleDomains, setExpandedSimpleDomains] = useState<Set<string>>(() => new Set());
+  const [simpleDomainItems, setSimpleDomainItems] = useState<Record<string, Candidate[]>>({});
+  const [simpleDomainLoading, setSimpleDomainLoading] = useState<Record<string, boolean>>({});
+  const autoScanTriggeredRef = useRef(false);
+  const autoCleanTriggeredRef = useRef(false);
+  const lastReloadTokenRef = useRef(reloadToken);
   const [warningsOpen, setWarningsOpen] = useState(false);
   const [page, setPage] = useState<ScanPageResult | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedTotalBytes, setSelectedTotalBytes] = useState<number>(0);
   const [selectedByDomain, setSelectedByDomain] = useState<Record<string, Set<string>>>({});
+  const [wholeScanSelectedDomains, setWholeScanSelectedDomains] = useState<Set<string>>(new Set());
   const [selectedByRule, setSelectedByRule] = useState<Record<string, Set<string>>>({});
   const [detail, setDetail] = useState<Candidate | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -328,6 +342,8 @@ export default function ScanPage({
                   files: ev.files,
                   dirs: ev.dirs,
                   bytes: ev.bytes,
+                  completedRules: ev.completedRules ?? prev.progress.completedRules,
+                  totalRules: ev.totalRules ?? prev.progress.totalRules,
                 },
               }
             : prev,
@@ -349,13 +365,30 @@ export default function ScanPage({
         window.clearTimeout(timer);
       }
     };
-  }, [scanId, offset, pageSize, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, sortBy]);
+  }, [scanId, offset, pageSize, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, sortBy, pageReloadTick]);
 
+  // Propagate global TitleBar Refresh into the active ScanPage.
+  useEffect(() => {
+    if (reloadToken === lastReloadTokenRef.current) return;
+    lastReloadTokenRef.current = reloadToken;
+    if (active && scanId) {
+      setPageReloadTick((tick) => tick + 1);
+    }
+  }, [reloadToken, active, scanId]);
+
+  const scanStartedAtRef = useRef<number | null>(null);
   useEffect(() => {
     if (!scanInFlight) {
+      if (scanStartedAtRef.current !== null && completed) {
+        recordTaskDuration("scan:cleanup", (Date.now() - scanStartedAtRef.current) / 1000);
+      }
+      scanStartedAtRef.current = null;
       setTipIndex(0);
       setElapsedSec(0);
       return;
+    }
+    if (scanStartedAtRef.current === null) {
+      scanStartedAtRef.current = Date.now();
     }
     const tipTimer = window.setInterval(() => {
       setTipIndex((prev) => (prev + 1) % 4);
@@ -367,7 +400,7 @@ export default function ScanPage({
       window.clearInterval(tipTimer);
       window.clearInterval(clockTimer);
     };
-  }, [scanInFlight]);
+  }, [scanInFlight, completed]);
 
   const breakdown = page?.breakdown;
 
@@ -593,11 +626,15 @@ export default function ScanPage({
   }, [candidates, query, domainFilter, riskFilter, ruleFilter, minSizeFilter, ageDaysFilter, selectedOnlyFilter, selectedIds, sortBy]);
 
   const selectedSummary = useMemo(() => {
-    const selected = candidates.filter((candidate) => selectedIds.has(candidate.id));
-    return selected.reduce((sum, candidate) => sum + candidate.size, 0);
-  }, [candidates, selectedIds]);
+    if (selectedIds.size === 0) return 0;
+    const onPage = candidates
+      .filter((candidate) => selectedIds.has(candidate.id))
+      .reduce((sum, candidate) => sum + candidate.size, 0);
+    return Math.max(selectedTotalBytes, onPage);
+  }, [candidates, selectedIds, selectedTotalBytes]);
 
   const toggleCandidate = (candidateId: string, checked: boolean) => {
+    const wasSelected = selectedIds.has(candidateId);
     setSelectedIds((previous) => {
       const next = new Set(previous);
       if (checked) {
@@ -605,18 +642,45 @@ export default function ScanPage({
       } else {
         next.delete(candidateId);
       }
+      if (next.size === 0) {
+        setSelectedTotalBytes(0);
+      }
       return next;
     });
-    const matched = candidates.find((c) => c.id === candidateId);
+    let matched = candidates.find((c) => c.id === candidateId);
+    if (!matched) {
+      for (const list of Object.values(simpleDomainItems)) {
+        const found = list.find((c) => c.id === candidateId);
+        if (found) {
+          matched = found;
+          break;
+        }
+      }
+    }
     if (matched) {
+      if (checked !== wasSelected) {
+        setSelectedTotalBytes((prev) =>
+          Math.max(0, prev + (checked ? matched!.size : -matched!.size)),
+        );
+      }
       const ruleId = (matched.ruleIds ?? [])[0] ?? "unclassified";
       const dom = inferRuleDomain(ruleId);
+      if (!checked && wholeScanSelectedDomains.has(dom)) {
+        setWholeScanSelectedDomains((prev) => {
+          const next = new Set(prev);
+          next.delete(dom);
+          return next;
+        });
+      }
       setSelectedByDomain((prev) => {
         const next = { ...prev };
-        const set = new Set(next[dom] ?? []);
-        if (checked) set.add(candidateId);
-        else set.delete(candidateId);
-        next[dom] = set;
+        const seeded =
+          !checked && wholeScanSelectedDomains.has(dom) && simpleDomainItems[dom]
+            ? new Set(simpleDomainItems[dom].map((item) => item.id))
+            : new Set(next[dom] ?? []);
+        if (checked) seeded.add(candidateId);
+        else seeded.delete(candidateId);
+        next[dom] = seeded;
         return next;
       });
       setSelectedByRule((prev) => {
@@ -632,7 +696,9 @@ export default function ScanPage({
 
   const clearAllSelection = () => {
     setSelectedIds(new Set());
+    setSelectedTotalBytes(0);
     setSelectedByDomain({});
+    setWholeScanSelectedDomains(new Set());
     setSelectedByRule({});
   };
 
@@ -1115,7 +1181,7 @@ export default function ScanPage({
     setPlanError(null);
     setBuilding(true);
     try {
-      const plan = await bridge.buildPlan({ scanId, selected: Array.from(selectedIds) });
+      const plan = await bridge.buildPlan({ scanId, selected: Array.from(selectedIds), skipStale: true });
       onPlanBuilt(plan);
     } catch (cause) {
       setPlanError(errorMessage(cause));
@@ -1145,6 +1211,15 @@ export default function ScanPage({
         safeCleanupMode === "direct",
       );
       setQuickCleanResult(res);
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) {
+          next.delete(id);
+        }
+        return next;
+      });
+      setOffset(0);
+      setPageReloadTick((tick) => tick + 1);
       onAfterQuickClean?.();
     } catch (cause) {
       setError(errorMessage(cause));
@@ -1153,9 +1228,33 @@ export default function ScanPage({
     }
   };
 
+  // Simple Mode 1-Click Smart Clean: auto-start scan immediately, then auto-free verified Safe items once scan completes.
+  useEffect(() => {
+    if (!autoSmartClean || scanId || starting || autoScanTriggeredRef.current || presets.length === 0) {
+      return;
+    }
+    autoScanTriggeredRef.current = true;
+    void startScan();
+  }, [autoSmartClean, scanId, starting, presets.length]);
+
+  useEffect(() => {
+    if (
+      !autoSmartClean ||
+      !completed ||
+      !scanId ||
+      quickCleanBusy ||
+      autoCleanTriggeredRef.current ||
+      (breakdown?.riskSafeBytes ?? 0) <= 0
+    ) {
+      return;
+    }
+    autoCleanTriggeredRef.current = true;
+    void runQuickCleanSafe();
+  }, [autoSmartClean, completed, scanId, quickCleanBusy, breakdown?.riskSafeBytes]);
+
   const applyBatchSelect = async (
     mode: "add" | "remove",
-    scope: { domain?: string; ruleId?: string; risk?: string },
+    scope: { query?: string; domain?: string; ruleId?: string; risk?: string; minBytes?: number },
     busyKey: string,
   ) => {
     if (!scanId) {
@@ -1166,24 +1265,60 @@ export default function ScanPage({
     try {
       const result = await bridge.selectScanCandidates({
         scanId,
+        query: scope.query,
         domain: scope.domain,
         ruleId: scope.ruleId,
         risk: scope.risk,
+        minBytes: scope.minBytes,
       });
       const ids = result.ids ?? [];
+      const resultBytes = result.bytes ?? 0;
+      const isWholeScan =
+        !scope.query && !scope.domain && !scope.ruleId && !scope.risk && !scope.minBytes;
       setSelectedIds((previous) => {
         const next = new Set(previous);
+        let deltaCount = 0;
         for (const id of ids) {
           if (mode === "add") {
-            next.add(id);
-          } else {
+            if (!next.has(id)) {
+              next.add(id);
+              deltaCount++;
+            }
+          } else if (next.has(id)) {
             next.delete(id);
+            deltaCount++;
           }
+        }
+        if (next.size === 0) {
+          setSelectedTotalBytes(0);
+        } else if (mode === "add" && isWholeScan) {
+          setSelectedTotalBytes(resultBytes);
+        } else if (ids.length > 0 && deltaCount > 0) {
+          const deltaBytes = Math.round((resultBytes * deltaCount) / ids.length);
+          setSelectedTotalBytes((prev) =>
+            Math.max(0, prev + (mode === "add" ? deltaBytes : -deltaBytes)),
+          );
         }
         return next;
       });
       const targetDomain = scope.domain ?? (scope.ruleId ? inferRuleDomain(scope.ruleId) : undefined);
-      if (targetDomain) {
+      if (isWholeScan) {
+        if (mode === "add") {
+          setWholeScanSelectedDomains(new Set(domainGroups.map((g) => g.domain)));
+        } else {
+          setWholeScanSelectedDomains(new Set());
+          setSelectedByDomain({});
+          setSelectedByRule({});
+        }
+      } else if (targetDomain) {
+        if (mode === "remove") {
+          setWholeScanSelectedDomains((prev) => {
+            if (!prev.has(targetDomain)) return prev;
+            const next = new Set(prev);
+            next.delete(targetDomain);
+            return next;
+          });
+        }
         setSelectedByDomain((prev) => {
           const next = { ...prev };
           const set = new Set(next[targetDomain] ?? []);
@@ -1292,41 +1427,61 @@ export default function ScanPage({
     t("scan.quick.tip4"),
   ];
 
+  const toggleSimpleDomain = async (domain: string) => {
+    const isCurrentlyOpen = expandedSimpleDomains.has(domain);
+    setExpandedSimpleDomains((prev) => {
+      const next = new Set(prev);
+      if (isCurrentlyOpen) next.delete(domain);
+      else next.add(domain);
+      return next;
+    });
+    if (!isCurrentlyOpen && scanId && !simpleDomainItems[domain] && !simpleDomainLoading[domain]) {
+      setSimpleDomainLoading((prev) => ({ ...prev, [domain]: true }));
+      try {
+        const res = await bridge.getScanPage({
+          scanId,
+          domain,
+          offset: 0,
+          limit: 40,
+          sortBy: "largest",
+        });
+        setSimpleDomainItems((prev) => ({ ...prev, [domain]: res.candidates ?? [] }));
+      } catch {
+        // Ignore individual accordion fetch errors; user can re-toggle.
+      } finally {
+        setSimpleDomainLoading((prev) => ({ ...prev, [domain]: false }));
+      }
+    }
+  };
+
   return (
     <div className="scan-page">
-      {scanId && !scanInFlight ? (
+      {scanId && !scanInFlight && uiMode !== "everyday" ? (
         <div className="scan-topbar">
           <div className="subtabs" role="tablist" aria-label="Scan views">
             <button
               type="button"
               role="tab"
-              aria-selected={scanTab === "candidates"}
-              className={`subtab${scanTab === "candidates" ? " is-active" : ""}`}
+              aria-selected
+              className="subtab is-active"
               onClick={() => setScanTab("candidates")}
             >
               {t("scan.tab.candidates")} ({total})
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scanTab === "quick"}
-              className={`subtab${scanTab === "quick" ? " is-active" : ""}`}
-              onClick={() => setScanTab("quick")}
-            >
-              {t("scan.tab.quickSelect")}
-              {selectedCount > 0 ? ` (${selectedCount})` : ""}
-            </button>
           </div>
           <div className="scan-topbar__actions">
-            {completed && (breakdown?.riskSafeBytes ?? 0) > 0 && uiMode === "everyday" ? (
+            {completed ? (
               <Button
                 size="sm"
-                variant="primary"
-                loading={quickCleanBusy}
-                disabled={quickCleanBusy}
-                onClick={() => void runQuickCleanSafe()}
+                variant="ghost"
+                disabled={starting || quickCleanBusy}
+                onClick={() => {
+                  autoCleanTriggeredRef.current = false;
+                  void startScan();
+                }}
               >
-                {t("scan.quickClean.button", { size: formatBytes(breakdown?.riskSafeBytes ?? 0) })}
+                <span className="btn-icon" aria-hidden="true">{MenuIcons.refresh}</span>
+                {t("scan.rescan")}
               </Button>
             ) : null}
             {scanTab === "candidates" && domainGroups.length > 0 ? (
@@ -1592,18 +1747,34 @@ export default function ScanPage({
             {page.error || "The scanner returned an error."}
           </Alert>
         ) : null}
-        {scanInFlight ? (
-          <TaskProgress
-            title={t("scan.working")}
-            showTimer
-            meta={`${t("scan.stat.filesDirs", {
-              files: page?.progress.files ?? 0,
-              dirs: page?.progress.dirs ?? 0,
-            })} · ${formatBytes(page?.progress.bytes ?? 0)}`}
-            cancelLabel={t("scan.cancelScan")}
-            onCancel={() => void cancelScan()}
-          />
-        ) : null}
+        {scanInFlight ? (() => {
+          const completedRules = page?.progress.completedRules ?? 0;
+          const totalRules = page?.progress.totalRules ?? 0;
+          const progressFraction = totalRules > 0 ? completedRules / totalRules : 0;
+          const liveEta = formatEtaText(
+            computeDynamicEta({
+              key: "scan:cleanup",
+              elapsedSec,
+              progressFraction,
+              fallbackRangeSec: [5, 12],
+            }),
+            t,
+          );
+          return (
+            <TaskProgress
+              title={t("scan.working")}
+              showTimer
+              percent={totalRules > 0 && completedRules > 0 ? Math.min(99, Math.round(progressFraction * 100)) : undefined}
+              etaText={liveEta}
+              meta={`${t("scan.stat.filesDirs", {
+                files: page?.progress.files ?? 0,
+                dirs: page?.progress.dirs ?? 0,
+              })} · ${formatBytes(page?.progress.bytes ?? 0)}`}
+              cancelLabel={t("scan.cancelScan")}
+              onCancel={() => void cancelScan()}
+            />
+          );
+        })() : null}
       </section>
       ) : null}
 
@@ -1736,17 +1907,45 @@ export default function ScanPage({
                     <span className="scan-stage-hero__icon">{MenuIcons.scan}</span>
                   </div>
                   <div className="scan-stage-hero__body">
-                    <div className="scan-stage-hero__top">
-                      <h3 className="scan-stage-hero__title">{t("scan.working")}</h3>
-                      <div className="digit-clock" aria-label={`Elapsed ${mins}:${secs}`}>
-                        <span className="digit-cell">{mins[0]}</span>
-                        <span className="digit-cell">{mins[1]}</span>
-                        <span className="digit-sep">:</span>
-                        <span className="digit-cell">{secs[0]}</span>
-                        <span className="digit-cell">{secs[1]}</span>
-                      </div>
-                    </div>
-                    <Progress indeterminate label="Scan progress" />
+                    {(() => {
+                      const completedRules = page?.progress.completedRules ?? 0;
+                      const totalRules = page?.progress.totalRules ?? 0;
+                      const progressFraction = totalRules > 0 ? completedRules / totalRules : 0;
+                      const rulePct = totalRules > 0 && completedRules > 0
+                        ? Math.min(99, Math.round(progressFraction * 100))
+                        : undefined;
+                      const liveEta = formatEtaText(
+                        computeDynamicEta({
+                          key: "scan:cleanup",
+                          elapsedSec,
+                          progressFraction,
+                          fallbackRangeSec: [5, 12],
+                        }),
+                        t,
+                      );
+                      return (
+                        <>
+                          <div className="scan-stage-hero__top">
+                            <h3 className="scan-stage-hero__title">{t("scan.working")}</h3>
+                            <div className="scan-stage-hero__clock-row">
+                              <span className="scan-stage-hero__eta muted">{liveEta}</span>
+                              <div className="digit-clock" aria-label={`Elapsed ${mins}:${secs}`}>
+                                <span className="digit-cell">{mins[0]}</span>
+                                <span className="digit-cell">{mins[1]}</span>
+                                <span className="digit-sep">:</span>
+                                <span className="digit-cell">{secs[0]}</span>
+                                <span className="digit-cell">{secs[1]}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <Progress
+                            value={rulePct}
+                            indeterminate={rulePct === undefined}
+                            label="Scan progress"
+                          />
+                        </>
+                      );
+                    })()}
                     <div className="scan-stage-hero__meta">
                       <span>
                         {t("scan.stat.filesDirs", {
@@ -1802,7 +2001,190 @@ export default function ScanPage({
           })() : null}
 
           {!scanInFlight && scanTab === "candidates" ? (
-            completed && candidates.length === 0 && !hasActiveFilters ? (
+            uiMode === "everyday" && completed ? (
+              <div className="everyday-scan-view">
+                <div className="simple-result-hero">
+                  <div className={`simple-result-hero__badge${quickCleanResult && quickCleanResult.cleaned > 0 ? " is-done" : ""}`} aria-hidden="true">
+                    {quickCleanResult && quickCleanResult.cleaned > 0 ? "✓" : MenuIcons.sparkles}
+                  </div>
+                  <h2 className="simple-result-hero__title">
+                    {quickCleanResult && quickCleanResult.cleaned > 0
+                      ? t("scan.simple.cleanedHero", { size: formatBytes(quickCleanResult.bytes) })
+                      : (breakdown?.riskSafeBytes ?? 0) > 0
+                        ? t("scan.simple.foundHero", { size: formatBytes(breakdown?.riskSafeBytes ?? 0) })
+                        : t("scan.simple.allCleanHero")}
+                  </h2>
+                  <p className="muted simple-result-hero__sub">
+                    {domainGroups.length > 0
+                      ? t("scan.simple.reviewRemainingHint", { count: total.toLocaleString(locale) })
+                      : t("scan.empty.noneDesc")}
+                  </p>
+                  <div className="simple-result-hero__actions">
+                    {selectedCount > 0 ? (
+                      <Button
+                        variant="primary"
+                        loading={building}
+                        disabled={building}
+                        onClick={() => void buildPlan()}
+                      >
+                        {t("scan.simple.cleanSelected", {
+                          count: selectedCount.toLocaleString(locale),
+                          size: formatBytes(selectedSummary),
+                        })}
+                      </Button>
+                    ) : (breakdown?.riskSafeBytes ?? 0) > 0 ? (
+                      <Button
+                        variant="primary"
+                        loading={quickCleanBusy}
+                        disabled={quickCleanBusy}
+                        onClick={() => void runQuickCleanSafe()}
+                      >
+                        {t("scan.quickClean.button", { size: formatBytes(breakdown?.riskSafeBytes ?? 0) })}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        disabled={starting || quickCleanBusy}
+                        onClick={() => {
+                          autoCleanTriggeredRef.current = false;
+                          setExpandedSimpleDomains(new Set());
+                          setSimpleDomainItems({});
+                          clearAllSelection();
+                          void startScan();
+                        }}
+                      >
+                        <span className="btn-icon" aria-hidden="true">{MenuIcons.refresh}</span>
+                        {t("scan.rescan")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {domainGroups.length > 0 ? (
+                  <div className="everyday-scan-list">
+                    <div className="simple-batch-bar">
+                      <span className="muted" style={{ fontSize: "0.82rem" }}>
+                        {selectedCount > 0
+                          ? t("scan.quick.selectedBadge", { selected: selectedCount, total })
+                          : t("scan.simple.batchHint")}
+                      </span>
+                      <div className="simple-batch-bar__actions">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={batchBusy === "simple:all"}
+                          disabled={batchBusy !== null}
+                          onClick={() => void applyBatchSelect("add", {}, "simple:all")}
+                        >
+                          {t("scan.batch.selectAllRemaining")}
+                        </Button>
+                        {selectedCount > 0 ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={batchBusy !== null}
+                            onClick={clearAllSelection}
+                          >
+                            {t("scan.batch.clearAll")}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {domainGroups.map((group) => {
+                      const isExpanded = expandedSimpleDomains.has(group.domain);
+                      const items = simpleDomainItems[group.domain] ?? [];
+                      const isLoadingGroup = !!simpleDomainLoading[group.domain];
+                      const isDomainAll = wholeScanSelectedDomains.has(group.domain);
+                      const domSelCount = isDomainAll
+                        ? group.candidates
+                        : (selectedByDomain[group.domain]?.size ?? 0);
+                      const groupChecked = domSelCount > 0 && domSelCount >= group.candidates;
+                      return (
+                        <div key={group.domain} className={`simple-group-card${isExpanded ? " is-expanded" : ""}`}>
+                          <div className="simple-group-card__row">
+                            <span
+                              className="simple-group-card__check"
+                              onClick={(ev) => ev.stopPropagation()}
+                            >
+                              <Checkbox
+                                checked={groupChecked}
+                                disabled={batchBusy !== null}
+                                label=""
+                                onCheckedChange={(next) =>
+                                  void applyBatchSelect(
+                                    next ? "add" : "remove",
+                                    { domain: group.domain },
+                                    `simple:${group.domain}`,
+                                  )
+                                }
+                              />
+                            </span>
+                            <button
+                              type="button"
+                              className="simple-group-card__head"
+                              aria-expanded={isExpanded}
+                              onClick={() => void toggleSimpleDomain(group.domain)}
+                            >
+                              <span className="simple-group-card__chev" aria-hidden="true">
+                                {isExpanded ? "▾" : "▸"}
+                              </span>
+                              <span className="everyday-scan-row__info">
+                                <strong>{domainLabel(group.domain)}</strong>
+                                <span className="muted">
+                                  {group.candidates.toLocaleString(locale)} {t("scan.stat.candidates").toLowerCase()}
+                                  {domSelCount > 0
+                                    ? ` · ${t("scan.quick.selectedBadge", { selected: domSelCount, total: group.candidates })}`
+                                    : ""}
+                                </span>
+                              </span>
+                              <strong className="mono">{formatBytes(group.bytes)}</strong>
+                            </button>
+                          </div>
+                          {isExpanded ? (
+                            <div className="simple-group-card__body">
+                              {isLoadingGroup ? (
+                                <p className="muted" style={{ margin: "6px 0", fontSize: "0.82rem" }}>
+                                  {t("scan.working")}
+                                </p>
+                              ) : items.length === 0 ? (
+                                <p className="muted" style={{ margin: "6px 0", fontSize: "0.82rem" }}>
+                                  {t("scan.empty.noneTitle")}
+                                </p>
+                              ) : (
+                                <ul className="simple-group-items">
+                                  {items.map((cand) => {
+                                    const checked = selectedIds.has(cand.id);
+                                    return (
+                                      <li key={cand.id} className="simple-group-item">
+                                        <Checkbox
+                                          checked={checked}
+                                          disabled={cand.protected}
+                                          label=""
+                                          onCheckedChange={(next) => toggleCandidate(cand.id, next)}
+                                        />
+                                        <span className="simple-group-item__path mono" title={cand.path}>
+                                          {cand.path}
+                                        </span>
+                                        <Badge tone={riskTone(cand.risk)}>
+                                          {translateRisk(locale, cand.risk)}
+                                        </Badge>
+                                        <span className="mono simple-group-item__size">
+                                          {formatBytes(cand.size)}
+                                        </span>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : completed && candidates.length === 0 && !hasActiveFilters ? (
               <EmptyState
                 eyebrow={t("scan.empty.noneEyebrow")}
                 title={t("scan.empty.noneTitle")}
@@ -1812,35 +2194,6 @@ export default function ScanPage({
               </EmptyState>
             ) : (
               <div className="scan-workspace">
-                {uiMode === "everyday" && completed && domainGroups.length > 0 ? (
-                  <div className="everyday-scan-view">
-                    <div className="everyday-scan-list">
-                      {domainGroups.map((group) => (
-                        <div key={group.domain} className="everyday-scan-row">
-                          <div className="everyday-scan-row__info">
-                            <strong>{domainLabel(group.domain)}</strong>
-                            <span className="muted">
-                              {group.candidates.toLocaleString(locale)} {t("scan.stat.candidates").toLowerCase()}
-                            </span>
-                          </div>
-                          <div className="everyday-scan-row__right">
-                            <strong className="mono">{formatBytes(group.bytes)}</strong>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                selectDomainFilter(group.domain);
-                                setScanTab("quick");
-                              }}
-                            >
-                              {t("action.inspect")}
-                            </Button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
                 <DockWorkbench
                   defaultLayout={DEFAULT_SCAN_DOCK}
                   layoutJson={dockLayout}
@@ -2303,6 +2656,49 @@ export default function ScanPage({
                     >
                       {sortBy === "size-asc" ? "↑" : "↓"}
                     </button>
+                    {completed && total > 0 ? (() => {
+                      const activeScope = {
+                        query: query.trim() || undefined,
+                        domain: domainFilter !== "all" ? domainFilter : undefined,
+                        risk: riskFilter !== "all" ? riskFilter : undefined,
+                        ruleId: ruleFilter !== "all" ? ruleFilter : undefined,
+                        minBytes: Number(minSizeFilter) > 0 ? Number(minSizeFilter) : undefined,
+                      };
+                      return (
+                        <div className="scan-batch-inline">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            loading={batchBusy === "filtered:add"}
+                            disabled={batchBusy !== null}
+                            onClick={() => void applyBatchSelect("add", activeScope, "filtered:add")}
+                          >
+                            {t("scan.batch.selectMatching", { count: total.toLocaleString(locale) })}
+                          </Button>
+                          {selectedCount > 0 && hasActiveFilters ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              loading={batchBusy === "filtered:rm"}
+                              disabled={batchBusy !== null}
+                              onClick={() => void applyBatchSelect("remove", activeScope, "filtered:rm")}
+                            >
+                              {t("scan.batch.deselectMatching")}
+                            </Button>
+                          ) : null}
+                          {selectedCount > 0 ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={batchBusy !== null}
+                              onClick={clearAllSelection}
+                            >
+                              {t("scan.batch.clearAll")} ({selectedCount})
+                            </Button>
+                          ) : null}
+                        </div>
+                      );
+                    })() : null}
                     {domainFilter !== "all" ? (
                       <button
                         type="button"
@@ -2363,8 +2759,8 @@ export default function ScanPage({
                             <th className="index-cell" aria-label="Row number">#</th>
                             <th>{t("scan.col.path")}</th>
                             <th>{t("scan.col.risk")}</th>
-                            <th>{t("scan.col.size")}</th>
-                            <th>{t("scan.col.files")}</th>
+                            <th className="num">{t("scan.col.size")}</th>
+                            <th className="num">{t("scan.col.files")}</th>
                             <th>{t("scan.col.rules")}</th>
                             <th aria-label="Actions" />
                           </tr>
@@ -2590,7 +2986,6 @@ export default function ScanPage({
                   </div>
                 </div>
                 </DockWorkbench>
-                )}
               </div>
             )
           ) : null}
